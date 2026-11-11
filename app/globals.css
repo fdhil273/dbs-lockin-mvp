@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --color-planetary: #334EAC;
+  --color-venus: #BAD6EB;
+  --color-universe: #7096D1;
+  --color-meteor: #F7F2EB;
+  --color-galaxy: #081F5C;
+  --color-milkyway: #FFF9F0;
+  --color-sky: #D0E3FF;
+}
+
+/* Token dari DESIGN.md (LockIn Warm Paper).
+   Dinamai "paper-*" / "marker-*" supaya tidak menimpa skala radius, spacing,
+   dan font bawaan Tailwind yang dipakai halaman dashboard. */
+@theme {
+  --color-paper: #FDFBF9;
+  --color-paper-surface: #FFFFFF;
+  --color-paper-tint: #F7EFE9;
+  --color-paper-ink: #2B1A07;
+  --color-paper-muted: #6B625B;
+  --color-marker: #FF6F1E;
+  --color-marker-deep: #B4440A;
+  --color-brand: #334EAC;
+  --font-paper: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Custom Scrollbar untuk Matriks */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #BAD6EB; /* Warna Venus */
+  border-radius: 20px;
+}
