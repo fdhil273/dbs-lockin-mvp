@@ -8,7 +8,39 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "desktop": "electron .",
+    "pack": "next build --webpack && node scripts/prepare-standalone.js && electron-builder --win",
     "lint": "eslint"
+  },
+  "build": {
+    "appId": "id.lockin.waicy",
+    "productName": "LockIn",
+    "directories": {
+      "output": "dist-exe"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "pack-next",
+        "to": "app"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/assets/icon.png"
+    },
+    "compression": "normal",
+    "electronDist": "node_modules/electron/dist"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -26,6 +58,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "electron": "^45.3.0",
+    "electron-builder": "^26.18.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
     "prisma": "^5.22.0",

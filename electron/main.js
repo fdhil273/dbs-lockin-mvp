@@ -1,10 +1,41 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, session } = require("electron");
 const path = require("path");
 const fs = require("fs");
+const { spawn } = require("child_process");
 
 // ponytail: desktop ini memuat dev server Next yang sudah jalan di :3001.
 // Nanti (potongan akhir) diubah jadi memuat build produksi + spawn server sendiri.
-const APP_URL = process.env.LOCKIN_URL || "http://localhost:3001";
+const IS_PROD = app.isPackaged;
+const APP_URL = process.env.LOCKIN_URL || (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001");
+
+// Di .exe: server Next (standalone) dijalankan sendiri, lalu dimatikan saat keluar.
+let serverProc = null;
+async function startServer() {
+  if (!IS_PROD) return;
+  const dir = path.join(process.resourcesPath, "app");
+  serverProc = spawn(process.execPath, [path.join(dir, "server.js")], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      PORT: "3001",
+      HOSTNAME: "127.0.0.1",
+      NODE_OPTIONS: "--dns-result-order=ipv4first",
+      ELECTRON_RUN_AS_NODE: "1",
+    },
+    stdio: "ignore",
+  });
+  for (let i = 0; i < 120; i++) {
+    try {
+      const r = await fetch(APP_URL + "/login");
+      if (r.ok) {
+        console.log("SERVER siap");
+        return;
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log("SERVER tidak menjawab");
+}
 
 let mainWindow = null;
 let pillWindow = null;
@@ -17,7 +48,21 @@ const PILL_H = 556;
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
   try {
-    const t = fs.readFileSync(path.join(__dirname, "..", ".env"), "utf8");
+    const kandidat = [
+      path.join(__dirname, "..", ".env"),
+      path.join(process.resourcesPath || "", "app", ".env"),
+    ];
+    const isi = kandidat
+      .map((f) => {
+        try {
+          return fs.readFileSync(f, "utf8");
+        } catch {
+          return null;
+        }
+      })
+      .find(Boolean);
+    if (!isi) return "";
+    const t = isi;
     const m = t.match(new RegExp("^" + key + '="?([^"\\n]*)"?', "m"));
     return m ? m[1].trim() : "";
   } catch {
@@ -118,7 +163,8 @@ function showMain(route = "/dashboard") {
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await startServer();
   // Pill butuh mikrofon; izin lain tetap ditolak.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     cb(permission === "media" || permission === "audioCapture");
@@ -219,6 +265,13 @@ ipcMain.handle("island:data", async () => {
   }
 });
 
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+  if (serverProc) {
+    try {
+      serverProc.kill();
+    } catch {}
+  }
+});
 // Pill tetap hidup walau jendela app ditutup.
 app.on("window-all-closed", () => {});

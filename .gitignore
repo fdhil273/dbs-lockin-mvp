@@ -45,3 +45,8 @@ next-env.d.ts
 
 # database lokal SQLite
 /prisma/dev.db*
+
+# hasil build
+/dist-exe
+/pack-next
+/.next
