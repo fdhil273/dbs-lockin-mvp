@@ -11,21 +11,23 @@ export default async function DashboardPage() {
     redirect("/login");
   }
 
-  // 2. AMBIL SEMUA DATA DARI DATABASE
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { name: true }
-  });
-
-  const allData = await prisma.task.findMany({
-    where: { userId }
-  });
-
-  const aiHistory = await prisma.aiChat.findMany({ 
-    where: { userId }, 
-    orderBy: { createdAt: 'desc' },
-    take: 3 
-  });
+  // 2. AMBIL SEMUA DATA DARI DATABASE (sekaligus, bukan satu per satu)
+  const [user, allData, aiHistory] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true }
+    }),
+    prisma.task.findMany({
+      where: { userId },
+      select: { id: true, title: true, type: true, status: true, quadrant: true, dueDate: true, endDate: true, completedAt: true, updatedAt: true }
+    }),
+    prisma.aiChat.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 3,
+      select: { id: true, prompt: true, response: true, createdAt: true }
+    })
+  ]);
 
   // 3. HITUNG STATISTIK TUGAS (HANYA TYPE "TASK")
   const tasks = allData.filter(d => d.type === "TASK" || !d.type);

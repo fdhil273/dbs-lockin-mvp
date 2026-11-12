@@ -1,9 +1,9 @@
 "use server";
 
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 
-const prisma = new PrismaClient();
+
 
 // ==========================================
 // 1. MENDAPATKAN USER ID DARI SESSION LOGIN

@@ -1,10 +1,10 @@
 "use server";
 
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/password";
 import { getSessionUserId } from "@/lib/session";
 
-const prisma = new PrismaClient();
+
 
 // Ambil ID User yang sedang aktif (Membaca session cookie)
 const getUserId = async () => getSessionUserId();

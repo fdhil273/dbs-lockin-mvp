@@ -1,11 +1,11 @@
+import { prisma } from "@/lib/prisma";
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { PrismaClient } from '@prisma/client';
 import { cookies } from 'next/headers';
 import { saveAiChat } from '@/app/actions/ai';
 import { getSessionUserId } from "@/lib/session";
 
-const prisma = new PrismaClient();
+
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 // Dulu fungsi ini memakai prisma.user.findFirst() → konteks & simpanan chat
