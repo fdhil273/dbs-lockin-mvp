@@ -1,6 +1,9 @@
 // Alat bantu: render pill.html di jendela sungguhan lalu simpan PNG-nya.
 // Pakai: electron.exe electron/shot.js --out=hasil.png [--open]
 const { app, BrowserWindow, ipcMain } = require("electron");
+const os = require("os");
+// Folder data sendiri: kalau app asli sedang jalan, cache-nya tak bentrok.
+app.setPath("userData", path0 = require("path").join(os.tmpdir(), "lockin-shot"));
 const path = require("path");
 const fs = require("fs");
 
@@ -25,6 +28,13 @@ const DEMO = {
   overdueCount: 1,
   soon: [{ id: "4", title: "Latihan Q&A juri", at: new Date(Date.now() + 86400e3).toISOString(), quadrant: "Q1" }],
   noDate: [],
+  week: Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(Date.now() + i * 86400e3).toISOString(),
+    count: [2, 1, 0, 3, 1, 0, 2][i],
+    event: i % 3 === 0,
+    late: i === 0,
+  })),
+  dueSoon: [{ id: "5", title: "Kirim link Drive ke juri", at: new Date(Date.now() + 25 * 60e3).toISOString() }],
   counts: { open: 5, done: 2, events: 3 },
 };
 
@@ -38,7 +48,7 @@ ipcMain.on("pill:quit", () => {});
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 520,
-    height: 500,
+    height: 556,
     show: false,
     frame: false,
     transparent: true,
@@ -53,7 +63,10 @@ app.whenReady().then(async () => {
 
   await win.loadFile(path.join(__dirname, "pill.html"));
   win.webContents.send("pill:state", OPEN);
-  await new Promise((r) => setTimeout(r, 1200));
+  // Matikan animasi supaya tangkapan layar tak menangkap momen tengah transisi.
+  await win.webContents.insertCSS("*,*::before,*::after{transition:none !important;animation:none !important}");
+  await win.webContents.executeJavaScript("document.body.getBoundingClientRect().width");
+  await new Promise((r) => setTimeout(r, 900));
 
   const img = await win.webContents.capturePage();
   fs.writeFileSync(OUT, img.toPNG());
@@ -68,7 +81,9 @@ app.whenReady().then(async () => {
       panel: [Math.round(p.width), Math.round(p.height)],
       cap: [Math.round(c.width), Math.round(c.height)],
       open: document.body.classList.contains('open'),
-      capText: document.querySelector('.cap').innerText.replace(/\\n/g, ' | ')
+      capText: document.querySelector('.cap').innerText.replace(/\\n/g, ' | '),
+      anakPanel: [...document.querySelector('.panel').children].map(e =>
+        e.className + ':' + Math.round(e.getBoundingClientRect().height))
     });
   })()`);
 

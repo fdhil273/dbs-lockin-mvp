@@ -12,7 +12,7 @@ let expanded = false;
 let lastToggle = 0;
 
 const PILL_W = 520;
-const PILL_H = 500;
+const PILL_H = 556;
 
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
@@ -74,6 +74,13 @@ function createPill() {
   pillWindow.loadFile(path.join(__dirname, "pill.html"));
 
   pillWindow.on("closed", () => { pillWindow = null; });
+  // Kalau renderer mati (crash), jendela dibuat ulang supaya pulau tak hilang diam-diam.
+  pillWindow.webContents.on("render-process-gone", (_e, d) => {
+    console.log("PILL renderer gone: " + JSON.stringify(d));
+    try { pillWindow.destroy(); } catch {}
+    pillWindow = null;
+    setTimeout(() => { if (!pillWindow) createPill(); }, 800);
+  });
   // Kalau halaman sempat dimuat ulang, status buka/tutup dikirim lagi.
   pillWindow.webContents.on("did-finish-load", () => {
     pillWindow.webContents.send("pill:state", expanded);
@@ -146,9 +153,19 @@ ipcMain.handle("pill:toggle", (_e, next) => {
 });
 
 // Halaman memberi tahu kapan kursor di atas pulau: di luar itu klik menembus jendela.
+let hovering = false;
 ipcMain.on("pill:hover", (_e, over) => {
+  hovering = !!over;
   if (!pillWindow) return;
-  pillWindow.setIgnoreMouseEvents(!over, { forward: true });
+  pillWindow.setIgnoreMouseEvents(!hovering, { forward: true });
+});
+
+// Pengingat: pulau membuka diri 8 detik. Kalau kursor di atasnya, biarkan terbuka.
+ipcMain.on("pill:remind", () => {
+  if (!pillWindow || expanded) return;
+  console.log("PILL remind");
+  setExpanded(true);
+  setTimeout(() => { if (!hovering) setExpanded(false); }, 8000);
 });
 
 // Bicara -> teks -> simpan ke DB lewat API Next. Cookie sesi disuntik dari sini

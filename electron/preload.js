@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("lockin", {
   quit: () => ipcRenderer.send("pill:quit"),
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),
   hover: (over) => ipcRenderer.send("pill:hover", over),
+  remind: () => ipcRenderer.send("pill:remind"),
   // Rekaman suara -> { transcript, created, error }
   speak: (uint8) => ipcRenderer.invoke("voice:add", uint8),
   // Ringkasan jadwal/tugas untuk pulau

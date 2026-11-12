@@ -7,7 +7,8 @@ if not exist node_modules (
   call npm install
 )
 
-echo Menyalakan server di port 3001...
+set NODE_OPTIONS=--dns-result-order=ipv4first
+echo Menyalakan server di port 3001... (IPv4 lebih dulu)
 start "LockIn Server" /min cmd /c "npx next dev --webpack -p 3001"
 
 echo Menunggu server siap...

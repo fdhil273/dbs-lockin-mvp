@@ -45,6 +45,28 @@ export async function GET() {
 
   const noDate = open.filter((t) => !t.dueDate).slice(0, 3).map((t) => ({ id: t.id, title: t.title, quadrant: t.quadrant }));
 
+  // Strip 7 hari ke depan: berapa banyak yang jatuh tempo tiap hari.
+  const week = [];
+  for (let i = 0; i < 7; i++) {
+    const d0 = new Date(startOfDay);
+    d0.setDate(d0.getDate() + i);
+    const d1 = new Date(d0);
+    d1.setDate(d1.getDate() + 1);
+    const items = all.filter((t) => t.dueDate && t.dueDate >= d0 && t.dueDate < d1);
+    week.push({
+      date: d0.toISOString(),
+      count: items.length,
+      event: items.some((t) => t.type === "EVENT"),
+      late: i === 0 && items.some((t) => t.status !== "DONE" && t.dueDate && t.dueDate < now),
+    });
+  }
+
+  // Yang perlu diingatkan sekarang: telat, atau jatuh tempo < 30 menit lagi.
+  const in30 = new Date(now.getTime() + 30 * 60 * 1000);
+  const dueSoon = open
+    .filter((t) => t.dueDate && t.dueDate >= now && t.dueDate <= in30)
+    .map((t) => ({ id: t.id, title: t.title, at: t.dueDate }));
+
   return NextResponse.json({
     name: me?.name || "",
     now: now.toISOString(),
@@ -54,6 +76,8 @@ export async function GET() {
     overdueCount: overdue.length,
     soon,
     noDate,
+    week,
+    dueSoon,
     counts: { open: open.length, done: tasks.length - open.length, events: events.length },
   });
 }

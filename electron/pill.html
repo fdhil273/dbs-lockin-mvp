@@ -31,26 +31,31 @@
     box-shadow: 0 8px 26px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
     display: flex; align-items: center; justify-content: center;
     overflow: hidden;
-    transition: width .28s var(--spring), height .3s var(--spring),
-                border-radius .24s ease, background .2s ease;
+    transition: width .30s var(--spring), height .34s var(--spring),
+                border-radius .24s ease, background .2s ease,
+                box-shadow .3s ease, transform .34s var(--spring);
+    transform: scale(1);
   }
   body.open .island {
-    width: 432px; height: 428px;
+    transform: scale(1);
+    width: 432px; height: 486px;
     border-radius: 26px;
     background: linear-gradient(180deg, #0b0b0e 0%, #060608 100%);
     box-shadow: 0 22px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.07);
   }
 
   /* ---- isi kapsul (tertutup) ---- */
+  .island:hover { box-shadow: 0 10px 32px rgba(111,91,255,.28), inset 0 1px 0 rgba(255,255,255,.08); }
   .cap { position: absolute; inset: 0; display: flex; align-items: center;
     justify-content: center; gap: 7px; padding: 0 12px;
     font-size: 12px; font-weight: 600; letter-spacing: .2px;
     opacity: 1; transition: opacity .12s ease; pointer-events: none; }
   body.open .cap { opacity: 0; }
 
-  .dot { width: 18px; height: 18px; border-radius: 6px; flex: none;
-    background: conic-gradient(from 140deg, #6f5bff, #37c9ff, #6f5bff);
-    box-shadow: 0 0 12px rgba(111,91,255,.55); }
+  .dot { width: 20px; height: 20px; flex: none; border-radius: 60%;
+    background: url("assets/logo.png") center/contain no-repeat;
+    filter: drop-shadow(0 0 6px rgba(111,91,255,.45)); }
+  .dot.big { width: 22px; height: 22px; }
   .led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok);
     box-shadow: 0 0 8px var(--ok); }
   .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -68,13 +73,31 @@
   .row.late { background: rgba(255,93,108,.12); }
   .row.late .t { color: #ff9aa4; }
   .empty { font-size: 10.5px; color: var(--dim); padding: 2px 2px 4px; }
+
+  /* kalender mini 7 hari */
+  .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .day { display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 5px 0 6px; border-radius: 10px; background: rgba(255,255,255,.035);
+    font-size: 9px; color: var(--dim); }
+  .day b { font-size: 11.5px; color: var(--txt); font-weight: 600; }
+  .day.today { background: rgba(111,91,255,.22); color: #cfc4ff; }
+  .day .dots { display: flex; gap: 2px; height: 4px; }
+  .day .dots i { width: 4px; height: 4px; border-radius: 50%; background: #9c8cff; }
+  .day .dots i.ev { background: #37c9ff; }
+
+  /* pengingat */
+  .remind { display: none; align-items: center; gap: 8px; padding: 8px 10px;
+    border-radius: 11px; font-size: 11px;
+    background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
+  .remind.tampil { display: flex; }
+  .remind b { color: #ffb3ba; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 2px; }
   .scroll::-webkit-scrollbar { width: 5px; }
   .scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
 
   /* ---- panel (terbuka) ---- */
-  .panel { position: absolute; inset: 0; width: 100%; height: 100%; padding: 14px; display: none;
-    flex-direction: column; gap: 10px; }
+  .panel { position: absolute; inset: 0; width: 100%; height: 100%; padding: 13px; display: none;
+    flex-direction: column; gap: 8px; }
   body.open .panel { display: flex; }
 
   .head { display: flex; align-items: center; gap: 9px; }
@@ -86,7 +109,7 @@
   .close:hover { background: rgba(255,255,255,.16); color: var(--txt); }
 
   .talk { display: flex; align-items: center; gap: 10px; width: 100%;
-    padding: 11px 13px; border-radius: 15px; cursor: pointer; font: inherit;
+    padding: 9px 12px; border-radius: 14px; cursor: pointer; font: inherit;
     border: 1px solid rgba(111,91,255,.35);
     background: linear-gradient(180deg, rgba(111,91,255,.16), rgba(111,91,255,.06));
     color: var(--txt); text-align: left; }
@@ -112,13 +135,13 @@
     background: rgba(111,91,255,.3); color: #d3cbff; }
   .err { color: var(--bad); }
 
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-  .card { text-align: left; padding: 10px 11px; border-radius: 12px; cursor: pointer;
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .card { text-align: center; padding: 7px 5px; border-radius: 11px; cursor: pointer;
     border: 1px solid var(--line); background: rgba(255,255,255,.035); color: var(--txt); font: inherit;
     transition: background .15s ease, border-color .15s ease, transform .15s ease; }
   .card:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); transform: translateY(-1px); }
-  .card b { display: block; font-size: 12px; font-weight: 600; }
-  .card span { display: block; font-size: 10px; color: var(--dim); margin-top: 2px; }
+  .card b { display: block; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .card span { display: none; }
 
   .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between;
     font-size: 10px; color: var(--dim); }
@@ -156,6 +179,8 @@
 
         <div class="hasil" id="hasil"></div>
 
+        <div class="remind" id="remind"></div>
+        <div class="week" id="week"></div>
         <div class="scroll">
         <div class="sect">
           <h4>Hari ini</h4>
@@ -192,11 +217,23 @@
   const talkTitle = document.getElementById("talkTitle");
   const talkSub = document.getElementById("talkSub");
   const hasil = document.getElementById("hasil");
+  let lastRemind = "";
 
   // Klik menembus hanya di luar pulau.
   const tellHover = (over) => window.lockin.hover(over);
-  island.addEventListener("mouseenter", () => tellHover(true));
-  island.addEventListener("mouseleave", () => tellHover(false));
+
+  // Hover sebentar -> pulau terbuka sendiri (ala ReyLand), tapi tak menutup sendiri.
+  let hoverTimer = null;
+  island.addEventListener("mouseenter", () => {
+    tellHover(true);
+    if (document.body.classList.contains("open")) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => window.lockin.toggle(true), 400);
+  });
+  island.addEventListener("mouseleave", () => {
+    clearTimeout(hoverTimer);
+    tellHover(false);
+  });
   tellHover(false);
 
   setInterval(() => {
@@ -261,6 +298,41 @@
     hSoon.textContent = late.length ? "Telat & mendekat" : "Mendekat";
     const items = late.map((t) => row(t.at, t.title, true)).concat(soon.map((t) => row(t.at, t.title, false)));
     listSoon.innerHTML = items.length ? items.join("") : '<div class="empty">tak ada tugas mendesak</div>';
+
+    // kalender mini 7 hari
+    const weekEl = document.getElementById("week");
+    const hari = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    weekEl.innerHTML = (d.week || [])
+      .map((w, i) => {
+        const dt = new Date(w.date);
+        const dots = (w.count > 0 ? '<i class="' + (w.event ? "ev" : "") + '"></i>' : "") +
+                     (w.count > 1 ? '<i class="' + (w.event ? "ev" : "") + '"></i>' : "");
+        return '<div class="day' + (i === 0 ? " today" : "") + '"><b>' + dt.getDate() + "</b>" +
+               hari[dt.getDay()] + '<div class="dots">' + dots + "</div></div>";
+      })
+      .join("");
+
+    // pengingat: tugas telat, atau jatuh tempo < 30 menit
+    const remind = document.getElementById("remind");
+    const telatCount = d.overdueCount || 0;
+    const soonDue = d.dueSoon || [];
+    if (telatCount > 0) {
+      remind.className = "remind tampil";
+      remind.innerHTML = "⚠️ <span><b>" + telatCount + " tugas telat</b> — buka Tugas untuk bereskan</span>";
+    } else if (soonDue.length > 0) {
+      const menit = Math.max(1, Math.round((new Date(soonDue[0].at) - new Date(d.now)) / 60000));
+      remind.className = "remind tampil";
+      remind.innerHTML = "⏰ <span><b>" + soonDue[0].title + "</b> — " + jam(soonDue[0].at) + " (" + menit + " menit lagi)</span>";
+    } else {
+      remind.className = "remind";
+    }
+
+    // buka pulau sebentar kalau ada yang mendesak dan belum pernah diberitahukan
+    const kunci = telatCount > 0 ? "telat:" + telatCount : (soonDue[0] ? "due:" + soonDue[0].id : "");
+    if (kunci && kunci !== lastRemind) {
+      lastRemind = kunci;
+      if (window.lockin.remind) window.lockin.remind();
+    }
   }
 
   muat();
