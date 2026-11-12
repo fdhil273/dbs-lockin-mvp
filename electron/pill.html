@@ -34,7 +34,7 @@
                 border-radius .24s ease, background .2s ease;
   }
   body.open .island {
-    width: 432px; height: 372px;
+    width: 432px; height: 428px;
     border-radius: 26px;
     background: linear-gradient(180deg, #0b0b0e 0%, #060608 100%);
     box-shadow: 0 22px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.07);
@@ -51,6 +51,24 @@
     box-shadow: 0 0 12px rgba(111,91,255,.55); }
   .led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok);
     box-shadow: 0 0 8px var(--ok); }
+  .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 999px;
+    background: var(--bad); color: #fff; }
+
+  /* daftar isi island */
+  .sect { display: flex; flex-direction: column; gap: 4px; }
+  .sect h4 { margin: 0; font-size: 9.5px; letter-spacing: .7px; text-transform: uppercase;
+    color: var(--dim); font-weight: 600; }
+  .row { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 9px;
+    background: rgba(255,255,255,.04); font-size: 11.5px; }
+  .row .t { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 10.5px; min-width: 38px; }
+  .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.late { background: rgba(255,93,108,.12); }
+  .row.late .t { color: #ff9aa4; }
+  .empty { font-size: 10.5px; color: var(--dim); padding: 2px 2px 4px; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 2px; }
+  .scroll::-webkit-scrollbar { width: 5px; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
 
   /* ---- panel (terbuka) ---- */
   .panel { width: 100%; height: 100%; padding: 14px; display: none;
@@ -113,6 +131,8 @@
       <div class="cap">
         <div class="dot"></div>
         <span>LockIn</span>
+        <span class="nx" id="capNext"></span>
+        <span class="badge" id="capBadge" style="display:none">0</span>
         <span class="led" id="led"></span>
       </div>
 
@@ -133,6 +153,18 @@
         </button>
 
         <div class="hasil" id="hasil"></div>
+
+        <div class="scroll">
+        <div class="sect">
+          <h4>Hari ini</h4>
+          <div id="listToday"><div class="empty">memuat…</div></div>
+        </div>
+
+        <div class="sect">
+          <h4 id="hSoon">Mendekat</h4>
+          <div id="listSoon"></div>
+        </div>
+        </div>
 
         <div class="grid">
           <button class="card" data-route="/dashboard/task"><b>Tugas</b><span>matriks prioritas</span></button>
@@ -183,11 +215,59 @@
   });
   document.getElementById("quit").addEventListener("click", () => window.lockin.quit());
 
+  // ---- data island: jadwal hari ini + tugas mendekat ----
+  const capNext = document.getElementById("capNext");
+  const capBadge = document.getElementById("capBadge");
+  const listToday = document.getElementById("listToday");
+  const listSoon = document.getElementById("listSoon");
+  const hSoon = document.getElementById("hSoon");
+
+  const jam = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const tgl = (iso) => new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+
+  function row(at, title, late) {
+    return '<div class="row' + (late ? " late" : "") + '"><span class="t">' +
+      (at ? (late ? tgl(at) : jam(at)) : "—") + '</span><span class="ti">' + title + "</span></div>";
+  }
+
+  async function muat() {
+    const d = await window.lockin.data();
+    if (!d || d.error) {
+      capNext.textContent = "";
+      listToday.innerHTML = '<div class="empty">' + (d && d.error ? d.error : "tidak bisa memuat") + "</div>";
+      return;
+    }
+    // kapsul: agenda berikutnya atau jumlah yang telat
+    if (d.overdueCount > 0) {
+      capBadge.style.display = "";
+      capBadge.textContent = d.overdueCount;
+    } else {
+      capBadge.style.display = "none";
+    }
+    const nxt = (d.todayEvents && d.todayEvents[0]) || (d.nextEvents && d.nextEvents[0]);
+    capNext.textContent = nxt ? "· " + jam(nxt.at) : "";
+
+    // hari ini
+    const ev = d.todayEvents || [];
+    listToday.innerHTML = ev.length
+      ? ev.map((e) => row(e.at, e.title, false)).join("")
+      : '<div class="empty">tak ada acara hari ini</div>';
+
+    // mendekat: yang telat dulu, lalu tugas 3 hari ke depan
+    const late = d.overdue || [];
+    const soon = d.soon || [];
+    hSoon.textContent = late.length ? "Telat & mendekat" : "Mendekat";
+    const items = late.map((t) => row(t.at, t.title, true)).concat(soon.map((t) => row(t.at, t.title, false)));
+    listSoon.innerHTML = items.length ? items.join("") : '<div class="empty">tak ada tugas mendesak</div>';
+  }
+
+  muat();
+  setInterval(muat, 60000);
+
   window.lockin.onState((open) => {
     document.body.classList.toggle("open", open);
-    // Judul jendela ikut status: dipakai untuk memverifikasi tanpa melihat layar.
     document.title = "LockIn Island " + (open ? "BUKA" : "TUTUP");
-    if (open) tellHover(true);
+    if (open) { tellHover(true); muat(); }
   });
 
   // ---- bicara ----

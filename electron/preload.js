@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld("lockin", {
   hover: (over) => ipcRenderer.send("pill:hover", over),
   // Rekaman suara -> { transcript, created, error }
   speak: (uint8) => ipcRenderer.invoke("voice:add", uint8),
+  // Ringkasan jadwal/tugas untuk pulau
+  data: () => ipcRenderer.invoke("island:data"),
 });

@@ -9,9 +9,10 @@ const APP_URL = process.env.LOCKIN_URL || "http://localhost:3001";
 let mainWindow = null;
 let pillWindow = null;
 let expanded = false;
+let lastToggle = 0;
 
 const PILL_W = 520;
-const PILL_H = 460;
+const PILL_H = 500;
 
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
@@ -73,6 +74,10 @@ function createPill() {
   pillWindow.loadFile(path.join(__dirname, "pill.html"));
 
   pillWindow.on("closed", () => { pillWindow = null; });
+  // Kalau halaman sempat dimuat ulang, status buka/tutup dikirim lagi.
+  pillWindow.webContents.on("did-finish-load", () => {
+    pillWindow.webContents.send("pill:state", expanded);
+  });
 }
 
 // Ukuran pulau diatur CSS; main process cuma menyimpan status buka/tutup.
@@ -116,7 +121,11 @@ app.whenReady().then(() => {
 
   const okToggle = globalShortcut.register("Control+Space", () => {
     if (!pillWindow) return createPill();
+    const now = Date.now();
+    if (now - lastToggle < 700) { console.log("TOGGLE diabaikan, jarak " + (now-lastToggle) + "ms"); return; }
+    lastToggle = now;
     pillWindow.show();
+    console.log("TOGGLE hotkey -> " + (!expanded) + " @ " + now);
     setExpanded(!expanded);
   });
 
@@ -131,6 +140,7 @@ app.whenReady().then(() => {
 });
 
 ipcMain.handle("pill:toggle", (_e, next) => {
+  console.log("TOGGLE klik -> " + next);
   setExpanded(typeof next === "boolean" ? next : !expanded);
   return expanded;
 });
@@ -177,6 +187,20 @@ ipcMain.handle("voice:add", async (_e, bytes) => {
 
 ipcMain.on("pill:open", (_e, route) => showMain(route || "/dashboard"));
 ipcMain.on("pill:quit", () => app.quit());
+
+// Data untuk pulau: jadwal hari ini, tugas mendekat, yang telat.
+ipcMain.handle("island:data", async () => {
+  try {
+    const r = await fetch(APP_URL + "/api/island", {
+      headers: { Cookie: await cookieHeader() },
+      cache: "no-store",
+    });
+    if (!r.ok) return { error: "belum login (" + r.status + ")" };
+    return await r.json();
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
 
 app.on("will-quit", () => globalShortcut.unregisterAll());
 // Pill tetap hidup walau jendela app ditutup.
