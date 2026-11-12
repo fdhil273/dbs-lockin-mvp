@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld("lockin", {
   open: (route) => ipcRenderer.send("pill:open", route),
   quit: () => ipcRenderer.send("pill:quit"),
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),
+  hover: (over) => ipcRenderer.send("pill:hover", over),
   // Rekaman suara -> { transcript, created, error }
   speak: (uint8) => ipcRenderer.invoke("voice:add", uint8),
 });

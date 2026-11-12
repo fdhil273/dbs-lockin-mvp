@@ -34,6 +34,7 @@ Balas HANYA JSON:
 Aturan: "besok"/"senin" dihitung dari waktu sekarang. Kalau tidak ada tugas/acara/uang, kembalikan array kosong.
 Uang: "50rb" = 50000, "1,5jt" = 1500000. "habis/belanja/bayar" = OUT, "gaji/dapat/dikasih" = IN.
 PENTING: "nabung/menabung/target/infaq buat X" BUKAN uang masuk. Itu savingTargets, dan money harus kosong.
+PENTING: kalau ada jam/sebutan waktu (mis. "jam delapan pagi", "besok sore"), WAJIB isi dueDate/date, jangan null.
 Teks: "${text.replace(/"/g, "'")}"`;
 
     const result = await model.generateContent(prompt);

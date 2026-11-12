@@ -10,9 +10,8 @@ let mainWindow = null;
 let pillWindow = null;
 let expanded = false;
 
-const PILL_W = 460;
-const PILL_H = 92;
-const PILL_H_OPEN = 420;
+const PILL_W = 520;
+const PILL_H = 460;
 
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
@@ -48,7 +47,7 @@ function createPill() {
     width: PILL_W,
     height: PILL_H,
     x: Math.round((width - PILL_W) / 2),
-    y: 8,
+    y: 0,
     frame: false,
     transparent: true,
     resizable: false,
@@ -65,6 +64,9 @@ function createPill() {
     },
   });
 
+  // Jendela selebar 520px, tapi hanya pulau kecil yang boleh menangkap klik.
+  pillWindow.setIgnoreMouseEvents(true, { forward: true });
+
   // Jangan pernah hilang di belakang jendela lain.
   pillWindow.setAlwaysOnTop(true, "screen-saver");
   pillWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -73,16 +75,10 @@ function createPill() {
   pillWindow.on("closed", () => { pillWindow = null; });
 }
 
+// Ukuran pulau diatur CSS; main process cuma menyimpan status buka/tutup.
 function setExpanded(next) {
   expanded = next;
   if (!pillWindow) return;
-  const { width } = screen.getPrimaryDisplay().workAreaSize;
-  pillWindow.setBounds({
-    x: Math.round((width - PILL_W) / 2),
-    y: 8,
-    width: PILL_W,
-    height: next ? PILL_H_OPEN : PILL_H,
-  });
   pillWindow.webContents.send("pill:state", next);
 }
 
@@ -137,6 +133,12 @@ app.whenReady().then(() => {
 ipcMain.handle("pill:toggle", (_e, next) => {
   setExpanded(typeof next === "boolean" ? next : !expanded);
   return expanded;
+});
+
+// Halaman memberi tahu kapan kursor di atas pulau: di luar itu klik menembus jendela.
+ipcMain.on("pill:hover", (_e, over) => {
+  if (!pillWindow) return;
+  pillWindow.setIgnoreMouseEvents(!over, { forward: true });
 });
 
 // Bicara -> teks -> simpan ke DB lewat API Next. Cookie sesi disuntik dari sini

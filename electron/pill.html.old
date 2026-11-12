@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:" />
+<title>LockIn Island</title>
+<style>
+  :root {
+    --bg: rgba(12, 12, 16, 0.92);
+    --line: rgba(255, 255, 255, 0.10);
+    --txt: #f2f2f5;
+    --dim: #9a9aa8;
+    --acc: #7c5cff;
+  }
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Segoe UI", system-ui, sans-serif; color: var(--txt); }
+
+  .island {
+    height: 100%; border-radius: 26px;
+    background: var(--bg); border: 1px solid var(--line);
+    backdrop-filter: blur(18px);
+    display: flex; flex-direction: column;
+    box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    transition: border-radius .18s ease;
+  }
+  body.open .island { border-radius: 22px; }
+
+  /* --- baris atas (selalu tampil) --- */
+  .bar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 90px; cursor: pointer; }
+  .dot { width: 30px; height: 30px; border-radius: 10px; flex: none;
+    background: linear-gradient(135deg, #7c5cff, #3ad0ff); display: grid; place-items: center;
+    font-weight: 700; font-size: 14px; }
+  .who { flex: 1; min-width: 0; }
+  .who b { display: block; font-size: 13px; letter-spacing: .2px; }
+  .who span { display: block; font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .mic { width: 38px; height: 38px; border-radius: 12px; flex: none; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--txt);
+    font-size: 16px; display: grid; place-items: center; }
+  .mic:hover { background: rgba(255,255,255,.12); }
+  .mic.on { background: var(--acc); border-color: transparent; }
+
+  /* --- isi (hanya saat terbuka) --- */
+  .body { display: none; padding: 0 14px 14px; gap: 10px; flex-direction: column; }
+  body.open .body { display: flex; }
+
+  .hint { font-size: 11px; color: var(--dim); padding: 0 2px 4px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { text-align: left; padding: 12px; border-radius: 14px; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--txt);
+    font: inherit; }
+  .card:hover { background: rgba(255,255,255,.10); }
+  .card b { display: block; font-size: 12.5px; }
+  .card span { display: block; font-size: 10.5px; color: var(--dim); margin-top: 3px; }
+  .foot { display: flex; justify-content: space-between; align-items: center;
+    font-size: 10.5px; color: var(--dim); padding-top: 2px; }
+  .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; }
+  .foot button:hover { color: var(--txt); }
+
+  /* hasil bicara */
+  .hasil { display: none; flex-direction: column; gap: 6px; padding: 10px 12px;
+    border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    font-size: 11.5px; max-height: 150px; overflow: auto; }
+  .hasil.tampil { display: flex; }
+  .hasil .kutip { color: var(--dim); font-style: italic; }
+  .hasil .item { display: flex; gap: 6px; align-items: baseline; }
+  .hasil .tag { font-size: 9.5px; padding: 1px 6px; border-radius: 6px;
+    background: rgba(124,92,255,.25); color: #cfc4ff; flex: none; }
+  .hasil .err { color: #ff9a9a; }
+  .mic.rec { background: #e5484d; border-color: transparent; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+</style>
+</head>
+<body>
+  <div class="island">
+    <div class="bar" id="bar">
+      <div class="dot">L</div>
+      <div class="who">
+        <b>LockIn</b>
+        <span id="status">Siap · Ctrl+Space</span>
+      </div>
+      <button class="mic" id="mic" title="Bicara (AI menyusul)">🎙</button>
+    </div>
+
+    <div class="body">
+      <div class="hint">Bicara atau pilih cepat</div>
+      <div class="hasil" id="hasil"></div>
+      <div class="grid">
+        <button class="card" data-route="/dashboard/task"><b>Tugas</b><span>tambah &amp; lihat</span></button>
+        <button class="card" data-route="/dashboard/jadwal"><b>Jadwal</b><span>acara hari ini</span></button>
+        <button class="card" data-route="/dashboard/notes"><b>Catatan</b><span>rapat &amp; ide</span></button>
+        <button class="card" data-route="/dashboard/ai-agent"><b>AI Agent</b><span>tanya apa saja</span></button>
+      </div>
+      <div class="foot">
+        <span>Ctrl+Shift+L buka app</span>
+        <button id="quit">keluar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const status = document.getElementById("status");
+  const bar = document.getElementById("bar");
+  const mic = document.getElementById("mic");
+  const hasil = document.getElementById("hasil");
+
+  // Buka/tutup: klik bar, atau Ctrl+Space dari mana saja.
+  bar.addEventListener("click", (e) => {
+    if (e.target === mic) return;
+    window.lockin.toggle();
+  });
+
+  // --- bicara: klik sekali mulai, klik lagi berhenti & kirim ---
+  let rec = null, chunks = [], stream = null;
+
+  function tampil(html) {
+    hasil.className = "hasil tampil";
+    hasil.innerHTML = html;
+  }
+
+  async function mulai() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      tampil('<span class="err">Mikrofon tidak bisa dibuka: ' + err.name + "</span>");
+      return;
+    }
+    chunks = [];
+    rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      mic.classList.remove("rec");
+      const blob = new Blob(chunks, { type: "audio/webm" });
+      status.textContent = "Memproses…";
+      tampil('<span class="kutip">memproses ' + Math.round(blob.size / 1024) + " KB…</span>");
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      const r = await window.lockin.speak(buf);
+      if (r.error) {
+        status.textContent = "Gagal";
+        tampil('<span class="err">' + r.error + "</span>");
+        return;
+      }
+      status.textContent = "Siap · Ctrl+Space";
+      const items = (r.created || [])
+        .map((c) => '<div class="item"><span class="tag">' + c.type + "</span><span>" + c.title + "</span></div>")
+        .join("");
+      tampil(
+        (r.transcript ? '<span class="kutip">“' + r.transcript + "”</span>" : "") +
+        (items || '<span class="err">tidak ada tugas/jadwal terdeteksi</span>')
+      );
+    };
+    rec.start();
+    mic.classList.add("rec");
+    status.textContent = "Merekam… klik untuk berhenti";
+  }
+
+  mic.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (rec && rec.state === "recording") rec.stop();
+    else mulai();
+  });
+
+  document.querySelectorAll(".card").forEach((b) => {
+    b.addEventListener("click", () => window.lockin.open(b.dataset.route));
+  });
+  document.getElementById("quit").addEventListener("click", () => window.lockin.quit());
+
+  window.lockin.onState((open) => {
+    document.body.classList.toggle("open", open);
+  });
+</script>
+</body>
+</html>
