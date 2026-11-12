@@ -1,0 +1,75 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { getSessionUserId } from "@/lib/session";
+import { revalidatePath } from "next/cache";
+
+async function uid() {
+  const id = await getSessionUserId();
+  if (!id) throw new Error("belum login");
+  return id;
+}
+
+export async function getFinances() {
+  const userId = await uid();
+  return prisma.finance.findMany({ where: { userId }, orderBy: { date: "desc" }, take: 300 });
+}
+
+export async function getFinanceTargets() {
+  const userId = await uid();
+  return prisma.financeTarget.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+}
+
+export async function addFinance(type: string, amount: number, description: string, dateStr: string) {
+  const userId = await uid();
+  const nominal = Math.round(Number(amount));
+  if (!Number.isFinite(nominal) || nominal <= 0) return { error: "nominal harus lebih dari 0" };
+  if (type !== "IN" && type !== "OUT") return { error: "jenis tidak dikenal" };
+
+  const d = dateStr ? new Date(dateStr) : new Date();
+  await prisma.finance.create({
+    data: {
+      userId,
+      type,
+      amount: nominal,
+      description: (description || "").slice(0, 200) || null,
+      date: isNaN(d.getTime()) ? new Date() : d,
+    },
+  });
+  revalidatePath("/dashboard/keuangan");
+  return { success: true };
+}
+
+export async function deleteFinance(id: string) {
+  const userId = await uid();
+  // deleteMany + userId: baris milik orang lain tak akan ikut terhapus.
+  const r = await prisma.finance.deleteMany({ where: { id, userId } });
+  revalidatePath("/dashboard/keuangan");
+  return { success: r.count > 0 };
+}
+
+export async function setFinanceTarget(name: string, targetAmount: number, deadlineStr: string) {
+  const userId = await uid();
+  const nominal = Math.round(Number(targetAmount));
+  if (!name?.trim()) return { error: "nama target kosong" };
+  if (!Number.isFinite(nominal) || nominal <= 0) return { error: "target harus lebih dari 0" };
+  const dl = deadlineStr ? new Date(deadlineStr) : null;
+
+  await prisma.financeTarget.create({
+    data: {
+      userId,
+      name: name.trim().slice(0, 100),
+      targetAmount: nominal,
+      deadline: dl && !isNaN(dl.getTime()) ? dl : null,
+    },
+  });
+  revalidatePath("/dashboard/keuangan");
+  return { success: true };
+}
+
+export async function deleteFinanceTarget(id: string) {
+  const userId = await uid();
+  const r = await prisma.financeTarget.deleteMany({ where: { id, userId } });
+  revalidatePath("/dashboard/keuangan");
+  return { success: r.count > 0 };
+}

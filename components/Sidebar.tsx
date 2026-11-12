@@ -11,6 +11,7 @@ import {
   Folder, 
   FileText, 
   Calendar, 
+  Wallet,
   Settings, 
   LogOut,
   ChevronLeft,
@@ -66,6 +67,7 @@ export default function Sidebar() {
     { name: "Project", icon: Folder, path: "/dashboard/project" },
     { name: "Notes", icon: FileText, path: "/dashboard/notes" },
     { name: "Jadwal", icon: Calendar, path: "/dashboard/jadwal" },
+    { name: "Keuangan", icon: Wallet, path: "/dashboard/keuangan" },
   ];
 
   return (

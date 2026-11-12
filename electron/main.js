@@ -34,7 +34,7 @@ async function transcribe(buf) {
   const key = env("DEEPGRAM_API_KEY") || env("NEXT_PUBLIC_DEEPGRAM_API_KEY");
   if (!key) throw new Error("kunci Deepgram kosong di .env");
   const r = await fetch(
-    "https://api.deepgram.com/v1/listen?model=nova-2&language=id&smart_format=true&punctuate=true",
+    "https://api.deepgram.com/v1/listen?model=nova-3&language=id&smart_format=true&punctuate=true",
     { method: "POST", headers: { Authorization: "Token " + key, "Content-Type": "audio/webm" }, body: buf }
   );
   if (!r.ok) throw new Error("Deepgram " + r.status);
@@ -144,20 +144,31 @@ ipcMain.handle("pill:toggle", (_e, next) => {
 ipcMain.handle("voice:add", async (_e, bytes) => {
   try {
     const buf = Buffer.from(bytes);
-    if (buf.length < 2000) return { error: "rekaman terlalu pendek" };
+    console.log("VOICE bytes=" + buf.length);
+    if (buf.length < 1000) return { error: "rekaman terlalu pendek (" + buf.length + " byte)" };
 
     const transcript = (await transcribe(buf)).trim();
-    if (!transcript) return { error: "tak ada suara terdeteksi" };
+    console.log("VOICE transcript=" + JSON.stringify(transcript));
+    if (!transcript) {
+      // Simpan rekaman terakhir supaya bisa diperiksa: suara kosong atau mic salah perangkat.
+      try { fs.writeFileSync(path.join(app.getPath("temp"), "lockin-last.webm"), buf); console.log("VOICE dump=" + path.join(app.getPath("temp"), "lockin-last.webm")); } catch {}
+      return { error: "tak ada suara terdeteksi (" + Math.round(buf.length / 1024) + " KB)" };
+    }
+
+    const ck = await cookieHeader();
+    console.log("VOICE cookie=" + (ck ? ck.split(";")[0].split("=")[0] : "KOSONG"));
 
     const r = await fetch(APP_URL + "/api/quick-add", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Cookie: await cookieHeader() },
+      headers: { "Content-Type": "application/json", Cookie: ck },
       body: JSON.stringify({ transcript }),
     });
     const data = await r.json();
-    if (!r.ok) return { error: data?.error || "gagal simpan", transcript };
+    console.log("VOICE quick-add status=" + r.status + " body=" + JSON.stringify(data).slice(0, 200));
+    if (!r.ok) return { error: data?.error || "gagal simpan (" + r.status + ")", transcript };
     return { transcript, message: data.message, created: data.created || [] };
   } catch (e) {
+    console.log("VOICE ERROR " + String((e && e.stack) || e).slice(0, 400));
     return { error: String((e && e.message) || e) };
   }
 });

@@ -21,6 +21,8 @@ model User {
   notes         Note[]
   aiChats       AiChat[]        // (BARU) Relasi ke riwayat AI
   attachments   Attachment[]    // (BARU) File yang user ini upload
+  finances      Finance[]
+  financeTargets FinanceTarget[]
 }
 
 model Project {
@@ -111,4 +113,30 @@ model Attachment {
   uploader   User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
 
   @@index([projectId, createdAt])
+}
+// ===== Keuangan (potongan 3) =====
+model Finance {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   // IN | OUT
+  amount      Int      // rupiah, tanpa desimal
+  description String?
+  projectId   String?
+  date        DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([userId, date])
+}
+
+model FinanceTarget {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  targetAmount Int
+  deadline     DateTime?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
 }
