@@ -5,6 +5,41 @@ import { getSessionUserId } from "@/lib/session";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
+// Pilih mesin sesuai setelan user: API Gemini atau server lokal (OpenAI-compatible).
+async function jalankanAi(userId: string, prompt: string): Promise<string> {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { aiProvider: true, aiBaseUrl: true, aiModel: true },
+  });
+
+  if (u?.aiProvider === "lokal") {
+    const base = (u.aiBaseUrl || "http://127.0.0.1:8080").replace(/\/+$/, "");
+    const r = await fetch(base + "/v1/chat/completions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: u.aiModel || "local",
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: "Balas hanya JSON valid, tanpa penjelasan." },
+          { role: "user", content: prompt },
+        ],
+      }),
+    });
+    if (!r.ok) throw new Error("AI lokal HTTP " + r.status);
+    const j = await r.json();
+    return j?.choices?.[0]?.message?.content || "{}";
+  }
+
+  const model = genAI.getGenerativeModel({
+    model: "gemini-3.5-flash-lite",
+    generationConfig: { responseMimeType: "application/json" },
+  });
+  const result = await model.generateContent(prompt);
+  return result.response.text();
+}
+
 // Satu pintu: teks bebas (hasil bicara) -> tugas/jadwal/catatan di DB.
 export async function POST(req: NextRequest) {
   try {
@@ -14,11 +49,6 @@ export async function POST(req: NextRequest) {
     const { transcript } = await req.json();
     const text = typeof transcript === "string" ? transcript.trim() : "";
     if (!text) return NextResponse.json({ error: "teks kosong" }, { status: 400 });
-
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash-lite",
-      generationConfig: { responseMimeType: "application/json" },
-    });
 
     const prompt = `Anda asisten yang mengubah ucapan santai orang Indonesia menjadi data terstruktur.
 Waktu sekarang: ${new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}
@@ -37,10 +67,10 @@ PENTING: "nabung/menabung/target/infaq buat X" BUKAN uang masuk. Itu savingTarge
 PENTING: kalau ada jam/sebutan waktu (mis. "jam delapan pagi", "besok sore"), WAJIB isi dueDate/date, jangan null.
 Teks: "${text.replace(/"/g, "'")}"`;
 
-    const result = await model.generateContent(prompt);
+    const raw = await jalankanAi(userId, prompt);
     let data: any = {};
     try {
-      data = JSON.parse(result.response.text());
+      data = JSON.parse(raw);
     } catch {
       return NextResponse.json({ error: "AI tak bisa diurai" }, { status: 502 });
     }

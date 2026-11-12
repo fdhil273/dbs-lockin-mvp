@@ -12,6 +12,7 @@ import {
   FileText, 
   Calendar, 
   Wallet,
+  Cpu,
   Settings, 
   LogOut,
   ChevronLeft,
@@ -68,6 +69,7 @@ export default function Sidebar() {
     { name: "Notes", icon: FileText, path: "/dashboard/notes" },
     { name: "Jadwal", icon: Calendar, path: "/dashboard/jadwal" },
     { name: "Keuangan", icon: Wallet, path: "/dashboard/keuangan" },
+    { name: "Mesin AI", icon: Cpu, path: "/dashboard/pengaturan-ai" },
   ];
 
   return (

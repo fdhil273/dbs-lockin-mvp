@@ -14,6 +14,10 @@ model User {
   name          String?
   birthDate     String?
   role          String?         @default("MEMBER")
+  // Mesin AI: "gemini" (API) atau "lokal" (llama.cpp / server OpenAI-compatible)
+  aiProvider    String          @default("gemini")
+  aiBaseUrl     String?         @default("http://127.0.0.1:8080")
+  aiModel       String?         @default("local")
   password      String          
   projectsOwned Project[]       @relation("ProjectOwner")
   memberships   ProjectMember[]
