@@ -46,10 +46,13 @@ export default function TaskMatrixPage() {
 
   const handleDrop = async (id: string, quad: string) => {
     if (!id) return;
-    startTransition(async () => {
+    // Pindahkan langsung di layar: kartu hilang dari kolom lama tanpa menunggu server.
+    setTasks((prev: any[]) => prev.map((t) => (t.id === id ? { ...t, quadrant: quad } : t)));
+    try {
       await moveTask(id, quad);
+    } finally {
       await fetchData();
-    });
+    }
   };
 
   const openAddModal = (quad = "Q1") => {
@@ -109,7 +112,7 @@ export default function TaskMatrixPage() {
     const displayDate = task.dueDate ? new Date(task.dueDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : null;
 
     return (
-      <div draggable data-id={task.id} onDragStart={(e) => e.dataTransfer.setData("text/plain", task.id)} className={`bg-[#F8F9FB] rounded-xl p-4 mb-3 border border-transparent hover:border-venus/50 hover:bg-white transition-all group flex justify-between items-start shrink-0 cursor-grab active:cursor-grabbing ${isPending ? "opacity-50" : ""}`}>
+      <div draggable data-id={task.id} onDragStart={(e) => e.dataTransfer.setData("text/plain", task.id)} className={`bg-[#F8F9FB] rounded-xl p-4 mb-3 border border-transparent hover:border-venus/50 hover:bg-white transition-all group flex justify-between items-start shrink-0 ${isPending ? "opacity-50" : ""}`}>
         <div>
           <h4 className={`font-bold text-sm mb-2 ${isDone ? 'text-galaxy/40 line-through' : 'text-galaxy'}`}>{task.title}</h4>
           <div className="flex flex-wrap gap-3">

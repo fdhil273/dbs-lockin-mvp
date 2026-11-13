@@ -26,6 +26,8 @@ export default function LoginPage() {
     }
 
     const result = await loginUser(email, password);
+    // Jangan bawa state akun sebelumnya ke akun baru.
+    if ((result as any)?.success) { try { localStorage.clear(); sessionStorage.clear(); } catch {} }
     
     if (result?.error) {
       setError(result.error);

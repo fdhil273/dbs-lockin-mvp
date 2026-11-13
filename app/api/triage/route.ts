@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
       WAJIB membalas dengan JSON skema ini:
       {
         "type": "chat" atau "triage",
+        "project": { "name": "nama project" } atau null,
         "message": "Balasan obrolan ATAU ringkasan rapat",
         "tasks": [ 
           { "title": "Nama", "quadrant": "Q1/Q2/Q3/Q4", "assignee": "Nama", "dueDate": "YYYY-MM-DDTHH:mm:ssZ (Opsional isi jika ada)" } 
@@ -82,11 +83,25 @@ export async function POST(req: NextRequest) {
           { "title": "Deskripsi", "date": "YYYY-MM-DDTHH:mm:ssZ (Wajib diisi jika ada informasi waktu acara/jadwal)" } 
         ]
       }
+      Aturan judul: tulis judul yang spesifik dan bervariasi (jangan selalu diawali "Belajar"/"Meeting"),
+      maksimal 8 kata, bahasa Indonesia.
+      Jika pengguna minta MEMBUAT PROJECT baru, isi "project" dan taruh tugasnya di "tasks".
       Teks Pengguna: "${transcript}"
     `;
 
     const result = await model.generateContent(prompt);
     const triageData = JSON.parse(result.response.text());
+
+    // 3b. Kalau AI mengusulkan project baru, buat sekarang.
+    let projectId: string | null = null;
+    const namaProject = (triageData as any)?.project?.name;
+    if (userId && typeof namaProject === "string" && namaProject.trim()) {
+      const proj = await prisma.project.create({
+        data: { name: namaProject.trim().slice(0, 80), ownerId: userId },
+      });
+      projectId = proj.id;
+      (triageData as any).project = { id: proj.id, name: proj.name };
+    }
 
     // 4. Simpan ke Database
     let returnedSessionId = sessionId;

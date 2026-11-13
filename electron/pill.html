@@ -58,7 +58,8 @@
   .dot.big { width: 22px; height: 22px; }
   .led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok);
     box-shadow: 0 0 8px var(--ok); }
-  .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 74px; }
   .badge { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 999px;
     background: var(--bad); color: #fff; }
 
@@ -91,7 +92,7 @@
     background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
   .remind.tampil { display: flex; }
   .remind b { color: #ffb3ba; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 2px; }
+  .scroll { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; padding-right: 2px; }
   .scroll::-webkit-scrollbar { width: 5px; }
   .scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
 
@@ -143,7 +144,7 @@
   .card b { display: block; font-size: 11px; font-weight: 600; white-space: nowrap; }
   .card span { display: none; }
 
-  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between;
+  .foot { margin-top: auto; position: relative; z-index: 5; display: flex; align-items: center; justify-content: space-between;
     font-size: 10px; color: var(--dim); }
   .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; padding: 2px 0; }
   .foot button:hover { color: var(--txt); }
@@ -156,7 +157,7 @@
       <div class="cap">
         <div class="dot"></div>
         <span>LockIn</span>
-        <span class="nx" id="capNext"></span>
+        <span class="nx" id="capNext">--:--</span>
         <span class="badge" id="capBadge" style="display:none">0</span>
         <span class="led" id="led"></span>
       </div>
@@ -194,10 +195,10 @@
         </div>
 
         <div class="grid">
-          <button class="card" data-route="/dashboard/task"><b>Tugas</b><span>matriks prioritas</span></button>
-          <button class="card" data-route="/dashboard/jadwal"><b>Jadwal</b><span>agenda &amp; acara</span></button>
-          <button class="card" data-route="/dashboard/keuangan"><b>Keuangan</b><span>masuk · keluar · target</span></button>
-          <button class="card" data-route="/dashboard/ai-agent"><b>AI Agent</b><span>tanya apa saja</span></button>
+          <button class="card" id="btnKalender"><b>Kalender</b></button>
+          <button class="card" id="btnJadwal"><b>+ Jadwal</b></button>
+          <button class="card" id="btnTranskrip"><b>Transkrip</b></button>
+          <button class="card" data-route="/dashboard/task"><b>Tugas</b></button>
         </div>
 
         <div class="foot">
@@ -236,9 +237,16 @@
   });
   tellHover(false);
 
+  const capNextEl = document.getElementById("capNext");
+  const jamSekarang = () =>
+    new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
   setInterval(() => {
-    clock.textContent = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    clock.textContent = jamSekarang();
+    // Kapsul ikut jam sekarang, jadi tetap sinkron walau panel tertutup.
+    if (capNextEl) capNextEl.textContent = jamSekarang();
   }, 1000);
+  if (capNextEl) capNextEl.textContent = jamSekarang();
 
   island.addEventListener("click", (e) => {
     if (document.body.classList.contains("open")) return;
@@ -249,8 +257,17 @@
     window.lockin.toggle(false);
   });
 
-  document.querySelectorAll(".card").forEach((b) => {
+  document.querySelectorAll(".card[data-route]").forEach((b) => {
     b.addEventListener("click", () => window.lockin.open(b.dataset.route));
+  });
+
+  document.getElementById("btnKalender").addEventListener("click", () => window.lockin.open("/dashboard/jadwal"));
+  document.getElementById("btnTranskrip").addEventListener("click", () => window.lockin.open("/dashboard/ai-agent"));
+  document.getElementById("btnJadwal").addEventListener("click", async () => {
+    // Langsung mulai merekam: ucapkan jadwalnya.
+    talkTitle.textContent = "Bicara jadwal…";
+    talkSub.textContent = "contoh: rapat besok jam tiga sore";
+    mulai();
   });
   document.getElementById("quit").addEventListener("click", () => window.lockin.quit());
 

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, screen, ipcMain, session } = require("electron");
+const { app, BrowserWindow, globalShortcut, screen, ipcMain, session, desktopCapturer } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -179,8 +179,18 @@ app.whenReady().then(async () => {
   await startServer();
   // Pill butuh mikrofon; izin lain tetap ditolak.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
-    cb(permission === "media" || permission === "audioCapture");
+    cb(permission === "media" || permission === "audioCapture" || permission === "display-capture");
   });
+
+  // Share screen / rekam layar: tanpa ini getDisplayMedia gagal di Electron.
+  session.defaultSession.setDisplayMediaRequestHandler(
+    async (_req, cb) => {
+      const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
+      const layar = sources.find((s) => s.name.toLowerCase().includes("entire screen")) || sources[0];
+      cb({ video: layar, audio: "loopback" });
+    },
+    { useSystemPicker: false },
+  );
 
   // Jendela app dibuka dulu, pill muncul setelahnya (lebih jelas saat start).
   setTimeout(() => {

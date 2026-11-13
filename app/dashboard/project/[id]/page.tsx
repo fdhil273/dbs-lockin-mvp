@@ -36,7 +36,7 @@ const ALLOWED_UPLOAD_EXT = [
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const extOf = (name: string) => (name.split(".").pop() || "").toLowerCase();
-const fileUrl = (file: AttachmentRow) => `/uploads/${file.projectId}/${file.storedName}`;
+const fileUrl = (file: AttachmentRow) => `/api/file/${file.projectId}/${file.storedName}`;
 
 function FilePreviewModal({ file, onClose }: { file: AttachmentRow; onClose: () => void }) {
   const ext = extOf(file.name);
@@ -524,7 +524,7 @@ export default function ProjectDetail() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <a href={`/uploads/${file.projectId}/${file.storedName}`} download={file.name} target="_blank" rel="noreferrer" className="text-[11px] font-extrabold text-planetary hover:underline">Unduh</a>
+                      <a href={`/api/file/${file.projectId}/${file.storedName}`} download={file.name} target="_blank" rel="noreferrer" className="text-[11px] font-extrabold text-planetary hover:underline">Unduh</a>
                       {canEdit && (
                         <button onClick={() => handleDeleteFile(file.id)} className="text-galaxy/30 hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
                       )}

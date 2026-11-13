@@ -162,7 +162,8 @@ export default function AIAgentWorkspace() {
   };
 
   const TriageCard = ({ data }: { data: any }) => {
-    const [selectedProject, setSelectedProject] = useState("");
+    // Kalau AI membuat project baru, langsung pilih itu.
+    const [selectedProject, setSelectedProject] = useState(data?.project?.id || "");
     const [isSaving, setIsSaving] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
 
