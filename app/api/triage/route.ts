@@ -81,11 +81,17 @@ export async function POST(req: NextRequest) {
         ],
         "events": [ 
           { "title": "Deskripsi", "date": "YYYY-MM-DDTHH:mm:ssZ (Wajib diisi jika ada informasi waktu acara/jadwal)" } 
-        ]
+        ],
+        "money": [ { "type": "IN" atau "OUT", "amount": 50000, "description": "keterangan" } ],
+        "savingTargets": [ { "name": "nama target", "targetAmount": 2000000, "deadline": "ISO8601 atau null" } ],
+        "note": { "title": "judul", "content": "isi" } atau null
       }
       Aturan judul: tulis judul yang spesifik dan bervariasi (jangan selalu diawali "Belajar"/"Meeting"),
       maksimal 8 kata, bahasa Indonesia.
       Jika pengguna minta MEMBUAT PROJECT baru, isi "project" dan taruh tugasnya di "tasks".
+      Uang: "50rb" = 50000, "1,5jt" = 1500000. "nabung/target buat X" masuk savingTargets, BUKAN money.
+      Isi "note" hanya kalau pengguna minta dicatatkan (mis. ringkasan rapat). Obrolan biasa: note null.
+      Jangan mengarang data yang tidak disebut pengguna.
       Teks Pengguna: "${transcript}"
     `;
 

@@ -12,7 +12,26 @@ async function uid() {
 
 export async function getFinances() {
   const userId = await uid();
-  return prisma.finance.findMany({ where: { userId }, orderBy: { date: "desc" }, take: 300 });
+  return prisma.finance.findMany({
+    where: { userId },
+    orderBy: { date: "desc" },
+    take: 300,
+  });
+}
+
+// Project yang bisa dipilih untuk menempelkan transaksi.
+export async function getFinanceProjects() {
+  const userId = await uid();
+  const [milik, anggota] = await Promise.all([
+    prisma.project.findMany({ where: { ownerId: userId }, select: { id: true, name: true } }),
+    prisma.projectMember.findMany({
+      where: { userId },
+      select: { project: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const semua = [...milik, ...anggota.map((m) => m.project)];
+  const unik = new Map(semua.map((p) => [p.id, p]));
+  return [...unik.values()];
 }
 
 export async function getFinanceTargets() {
@@ -20,7 +39,7 @@ export async function getFinanceTargets() {
   return prisma.financeTarget.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
 }
 
-export async function addFinance(type: string, amount: number, description: string, dateStr: string) {
+export async function addFinance(type: string, amount: number, description: string, dateStr: string, projectId?: string) {
   const userId = await uid();
   const nominal = Math.round(Number(amount));
   if (!Number.isFinite(nominal) || nominal <= 0) return { error: "nominal harus lebih dari 0" };
@@ -33,6 +52,7 @@ export async function addFinance(type: string, amount: number, description: stri
       type,
       amount: nominal,
       description: (description || "").slice(0, 200) || null,
+      projectId: projectId && projectId.trim() ? projectId : null,
       date: isNaN(d.getTime()) ? new Date() : d,
     },
   });

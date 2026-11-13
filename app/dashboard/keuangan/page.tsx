@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Wallet, ArrowDownLeft, ArrowUpRight, Target, Trash2, Plus, Loader2 } from "lucide-react";
 import {
   getFinances,
+  getFinanceProjects,
   getFinanceTargets,
   addFinance,
   deleteFinance,
@@ -20,15 +21,17 @@ export default function KeuanganPage() {
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
-  const [form, setForm] = useState({ type: "OUT", amount: "", description: "", date: "" });
+  const [form, setForm] = useState({ type: "OUT", amount: "", description: "", date: "", projectId: "" });
+  const [projects, setProjects] = useState<any[]>([]);
   const [tForm, setTForm] = useState({ name: "", amount: "", deadline: "" });
   const [msg, setMsg] = useState("");
 
   const load = async () => {
     setLoading(true);
-    const [f, t] = await Promise.all([getFinances(), getFinanceTargets()]);
+    const [f, t, p] = await Promise.all([getFinances(), getFinanceTargets(), getFinanceProjects()]);
     setRows(f);
     setTargets(t);
+    setProjects(p);
     setLoading(false);
   };
 
@@ -41,9 +44,9 @@ export default function KeuanganPage() {
   const simpan = () => {
     setMsg("");
     startTransition(async () => {
-      const r = await addFinance(form.type, Number(form.amount), form.description, form.date);
+      const r = await addFinance(form.type, Number(form.amount), form.description, form.date, form.projectId);
       if (r?.error) return setMsg(r.error);
-      setForm({ type: "OUT", amount: "", description: "", date: "" });
+      setForm({ type: "OUT", amount: "", description: "", date: "", projectId: "" });
       await load();
     });
   };
@@ -116,6 +119,16 @@ export default function KeuanganPage() {
             onChange={(e) => setForm({ ...form, date: e.target.value })}
             className="rounded-xl border border-planetary/20 px-3 py-2 text-sm"
           />
+          <select
+            value={form.projectId}
+            onChange={(e) => setForm({ ...form, projectId: e.target.value })}
+            className="rounded-xl border border-planetary/20 px-3 py-2 text-sm sm:col-span-2 bg-white"
+          >
+            <option value="">— tanpa project —</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
         </div>
         <button
           onClick={simpan}

@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { countUnread } from "@/app/actions/notification";
 import { 
   LayoutDashboard, 
   CheckSquare, 
@@ -12,6 +13,7 @@ import {
   FileText, 
   Calendar, 
   Wallet,
+  Bell,
   Cpu,
   Settings, 
   LogOut,
@@ -22,6 +24,10 @@ import {
 } from "lucide-react";
 
 export default function Sidebar() {
+  const [belumDibaca, setBelumDibaca] = useState(0);
+  useEffect(() => {
+    countUnread().then(setBelumDibaca).catch(() => {});
+  }, []);
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -69,6 +75,7 @@ export default function Sidebar() {
     { name: "Notes", icon: FileText, path: "/dashboard/notes" },
     { name: "Jadwal", icon: Calendar, path: "/dashboard/jadwal" },
     { name: "Keuangan", icon: Wallet, path: "/dashboard/keuangan" },
+    { name: "Notifikasi", icon: Bell, path: "/dashboard/notifikasi" },
   ];
 
   return (
@@ -127,7 +134,7 @@ export default function Sidebar() {
                   className={`flex items-center py-3 rounded-xl font-medium transition-all duration-200 ${isCollapsed ? "justify-center px-0" : "px-4"} ${isActive ? "bg-white/15 text-white shadow-sm" : "text-sky/70 hover:bg-white/5 hover:text-white"}`}
                 >
                   <item.icon className={`w-5 h-5 ${isCollapsed ? "" : "mr-4"} shrink-0 ${isActive ? "text-white" : "text-sky/70"}`} />
-                  {!isCollapsed && <span className="animate-in fade-in duration-300 whitespace-nowrap">{item.name}</span>}
+                  {!isCollapsed && <span className="animate-in fade-in duration-300 whitespace-nowrap">{item.name}{item.path === "/dashboard/notifikasi" && belumDibaca > 0 ? ` (${belumDibaca})` : ""}</span>}
                 </Link>
               );
             })}

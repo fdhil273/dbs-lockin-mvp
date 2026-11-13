@@ -1,9 +1,22 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
-import { StickyNote, Plus, Search, Loader2, Trash2, Edit, X, Folder } from "lucide-react";
+import { useState, useEffect, useTransition, useRef } from "react";
+import { StickyNote, Plus, Search, Loader2, Trash2, Edit, X, Folder, ImagePlus } from "lucide-react";
 import { getNotes, createNote, deleteNote, editNote } from "@/app/actions/note";
 import { getProjects } from "@/app/actions/project"; // Untuk mengambil daftar project di Dropdown
+
+// Isi catatan bisa memuat gambar: ![ket](data:image/...)
+function renderIsi(isi: string) {
+  const bagian = isi.split(/(!\[[^\]]*\]\([^)]*\))/g);
+  return bagian.map((b, i) => {
+    const m = b.match(/!\[[^\]]*\]\(([^)]*)\)/);
+    if (m && m[1].startsWith("data:image")) {
+      // eslint-disable-next-line @next/next/no-img-element
+      return <img key={i} src={m[1]} alt="gambar catatan" className="rounded-xl border border-venus/40 max-h-72 my-2" />;
+    }
+    return <span key={i}>{b}</span>;
+  });
+}
 
 export default function NotesPage() {
   const [notes, setNotes] = useState<any[]>([]);
@@ -16,6 +29,23 @@ export default function NotesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ title: "", content: "", projectId: "" });
+  const [unggahGambar, setUnggahGambar] = useState(false);
+  const gambarRef = useRef<HTMLInputElement | null>(null);
+
+  const sisipGambar = async (file?: File | null) => {
+    if (!file) return;
+    setUnggahGambar(true);
+    const bmp = await createImageBitmap(file);
+    const maks = 900;
+    const skala = Math.min(1, maks / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * skala);
+    c.height = Math.round(bmp.height * skala);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL("image/jpeg", 0.8);
+    setFormData((f) => ({ ...f, content: (f.content ? f.content + "\n" : "") + "![gambar](" + dataUrl + ")" }));
+    setUnggahGambar(false);
+  };
 
   const fetchData = async () => {
     setIsLoadingFetch(true);
@@ -129,7 +159,7 @@ export default function NotesPage() {
                   </div>
 
                   <h3 className="font-extrabold text-amber-950 text-lg mb-2 pr-16">{note.title}</h3>
-                  <p className="text-sm text-amber-900/80 whitespace-pre-wrap leading-relaxed mb-4">{note.content}</p>
+                  <div className="text-sm text-amber-900/80 whitespace-pre-wrap leading-relaxed mb-4">{renderIsi(note.content || "")}</div>
                   
                   {/* FOOTER KARTU (Tanggal & Project) */}
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-amber-100/50">
@@ -170,7 +200,24 @@ export default function NotesPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-galaxy/70 mb-1.5">Isi Catatan</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-galaxy/70">Isi Catatan</label>
+                  <input
+                    ref={gambarRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => sisipGambar(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => gambarRef.current?.click()}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-planetary hover:underline"
+                  >
+                    {unggahGambar ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3 h-3" />}
+                    Sisipkan gambar
+                  </button>
+                </div>
                 <textarea 
                   required rows={6}
                   value={formData.content} onChange={(e) => setFormData({...formData, content: e.target.value})} 

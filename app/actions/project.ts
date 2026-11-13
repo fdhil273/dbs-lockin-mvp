@@ -102,8 +102,28 @@ export async function addMemberToProject(projectId: string, email: string, role:
   await prisma.projectMember.create({
     data: { projectId, userId: userToAdd.id, role }
   });
+
+  // 5. Beri tahu keduanya (pemilik + anggota baru) lewat notifikasi in-app.
+  await prisma.notification.create({
+    data: {
+      userId: project!.ownerId,
+      title: `${userToAdd.name || userToAdd.email} bergabung ke project`,
+      body: `Sekarang menjadi ${role === "VIEWER" ? "pengamat" : "editor"} di "${project!.name}".`,
+      link: `/dashboard/project/${projectId}`,
+    },
+  });
+  await prisma.notification.create({
+    data: {
+      userId: userToAdd.id,
+      title: `Kamu ditambahkan ke "${project!.name}"`,
+      body: `Peranmu: ${role === "VIEWER" ? "pengamat" : "editor"}.`,
+      link: `/dashboard/project/${projectId}`,
+    },
+  });
+
   revalidatePath(`/dashboard/project/${projectId}`);
-  
+  revalidatePath("/dashboard/notifikasi");
+
   return { success: true };
 }
 

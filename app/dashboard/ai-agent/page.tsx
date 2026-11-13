@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { getSidebarSessions, getSessionChats, saveTriageResult, renameSession, deleteSession } from "@/app/actions/ai";
+import { createNote } from "@/app/actions/note";
 import { getProjects } from "@/app/actions/task";
 
 export default function AIAgentWorkspace() {
@@ -129,7 +130,7 @@ export default function AIAgentWorkspace() {
       setLiveTranscript("");
 
       const DEEPGRAM_KEY = process.env.NEXT_PUBLIC_DEEPGRAM_API_KEY;
-      socketRef.current = new WebSocket('wss://api.deepgram.com/v1/listen?model=nova-2&language=id', ['token', DEEPGRAM_KEY as string]);
+      socketRef.current = new WebSocket('wss://api.deepgram.com/v1/listen?model=nova-3&language=id&smart_format=true&punctuate=true', ['token', DEEPGRAM_KEY as string]);
 
       socketRef.current.onopen = () => {
         const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
@@ -149,6 +150,17 @@ export default function AIAgentWorkspace() {
       };
       stream.getVideoTracks()[0]?.addEventListener('ended', () => handleStopRecording());
     } catch (error) { alert("Akses dibatalkan."); }
+  };
+
+  const simpanTranskrip = async () => {
+    const isi = (liveTranscript || inputText).trim();
+    if (!isi) return alert("Belum ada transkrip.");
+    await createNote(
+      "Transkrip rapat " + new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long" }),
+      isi,
+      "",
+    );
+    alert("Transkrip disimpan ke Notes.");
   };
 
   const handleStopRecording = () => {
@@ -352,6 +364,14 @@ export default function AIAgentWorkspace() {
         <div className="p-6 bg-white absolute bottom-0 left-0 w-full bg-gradient-to-t from-white via-white to-transparent pt-10">
           <div className="max-w-3xl mx-auto">
             <div className="bg-gray-50 border border-gray-300 rounded-3xl flex items-center px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-blue-500 transition-all gap-2">
+              {(isRecording || liveTranscript) && (
+                <div className="flex items-center gap-2 text-[11px] text-gray-500 bg-white border border-gray-200 rounded-full px-3 py-1">
+                  <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                  <span className="max-w-[220px] truncate">{liveTranscript || "mendengarkan…"}</span>
+                  <button onClick={simpanTranskrip} className="font-bold text-blue-600 hover:underline">simpan</button>
+                </div>
+              )}
+
               <button onClick={() => isRecording && recordMode === "mic" ? handleStopRecording() : handleStartRecording("mic")} disabled={isProcessing} className={`p-2.5 rounded-full ${isRecording && recordMode === "mic" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
                 {isRecording && recordMode === "mic" ? <StopCircle className="w-5 h-5"/> : <Mic className="w-5 h-5"/>}
               </button>

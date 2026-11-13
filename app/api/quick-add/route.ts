@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { bangunPrompt } from "@/lib/ai-prompt";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -50,22 +51,36 @@ export async function POST(req: NextRequest) {
     const text = typeof transcript === "string" ? transcript.trim() : "";
     if (!text) return NextResponse.json({ error: "teks kosong" }, { status: 400 });
 
-    const prompt = `Anda asisten yang mengubah ucapan santai orang Indonesia menjadi data terstruktur.
-Waktu sekarang: ${new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}
+    // Konteks nyata: tugas terbuka, acara, project, saldo — supaya AI nyambung
+    // dengan isi aplikasi, bukan cuma dengan pesan terakhir.
+    const [tugas, projectRows, masuk, keluar] = await Promise.all([
+      prisma.task.findMany({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: { title: true, type: true, quadrant: true, status: true, dueDate: true },
+      }),
+      prisma.project.findMany({ where: { ownerId: userId }, select: { name: true }, take: 10 }),
+      prisma.finance.aggregate({ where: { userId, type: "IN" }, _sum: { amount: true } }),
+      prisma.finance.aggregate({ where: { userId, type: "OUT" }, _sum: { amount: true } }),
+    ]);
 
-Balas HANYA JSON:
-{
-  "message": "ringkasan 1 kalimat",
-  "tasks": [ { "title": "judul singkat", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "ISO8601 atau null" } ],
-  "events": [ { "title": "judul", "date": "ISO8601 atau null" } ],
-  "money": [ { "type": "IN|OUT", "amount": 50000, "description": "makan" } ],
-  "savingTargets": [ { "name": "laptop baru", "targetAmount": 2000000, "deadline": "ISO8601 atau null" } ]
-}
-Aturan: "besok"/"senin" dihitung dari waktu sekarang. Kalau tidak ada tugas/acara/uang, kembalikan array kosong.
-Uang: "50rb" = 50000, "1,5jt" = 1500000. "habis/belanja/bayar" = OUT, "gaji/dapat/dikasih" = IN.
-PENTING: "nabung/menabung/target/infaq buat X" BUKAN uang masuk. Itu savingTargets, dan money harus kosong.
-PENTING: kalau ada jam/sebutan waktu (mis. "jam delapan pagi", "besok sore"), WAJIB isi dueDate/date, jangan null.
-Teks: "${text.replace(/"/g, "'")}"`;
+    const saldo = (masuk._sum.amount || 0) - (keluar._sum.amount || 0);
+    const prompt = bangunPrompt(text, {
+      waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+      tugasTerbuka: tugas
+        .filter((x) => x.type !== "EVENT" && x.status !== "DONE")
+        .map((x) => ({
+          title: x.title,
+          quadrant: x.quadrant,
+          dueDate: x.dueDate ? x.dueDate.toISOString().slice(0, 10) : null,
+        })),
+      acaraMendatang: tugas
+        .filter((x) => x.type === "EVENT" && x.dueDate)
+        .map((x) => ({ title: x.title, at: x.dueDate!.toISOString().slice(0, 16).replace("T", " ") })),
+      namaProject: projectRows.map((x) => x.name),
+      saldo,
+    });
 
     const raw = await jalankanAi(userId, prompt);
     let data: any = {};
@@ -117,6 +132,19 @@ Teks: "${text.replace(/"/g, "'")}"`;
     await prisma.aiChat.create({
       data: { userId, prompt: text, response: JSON.stringify(data), title: text.slice(0, 25) },
     });
+
+    // Catatan: hanya dibuat kalau pengguna memang minta catatan.
+    if (data.note && (data.note.title || data.note.content)) {
+      await prisma.note.create({
+        data: {
+          userId,
+          title: String(data.note.title || "Catatan").slice(0, 120),
+          content: String(data.note.content || "").slice(0, 5000),
+          aiSummary: String(data.note.content || "").slice(0, 500),
+        },
+      });
+      created.push({ type: "catatan", title: String(data.note.title || "Catatan") });
+    }
 
     // Uang: "aku habis 50rb buat makan" -> satu baris Finance
     const money = Array.isArray(data.money) ? data.money.slice(0, 10) : [];
