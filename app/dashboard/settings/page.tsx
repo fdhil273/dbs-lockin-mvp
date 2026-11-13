@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { UserCircle2, CalendarDays, Lock, Camera, Edit, LogOut, Save, X, Loader2, CheckCircle2 } from "lucide-react";
-import { getUserProfile, updateUserProfile } from "@/app/actions/settings";
+import { getUserProfile, updateUserProfile, saveAvatar } from "@/app/actions/settings";
+import AiEngineSettings from "@/components/AiEngineSettings";
 
 export default function SettingsPage() {
   const [formData, setFormData] = useState({
@@ -16,6 +17,9 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [isLoadingFetch, setIsLoadingFetch] = useState(true);
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
   // 1. AMBIL DATA DARI DATABASE SAAT HALAMAN DIBUKA
   useEffect(() => {
@@ -28,6 +32,7 @@ export default function SettingsPage() {
           birthDate: user.birthDate || "Belum diatur",
           password: "••••••••"
         });
+        if ((user as any).avatar) setAvatar((user as any).avatar);
       }
       setIsLoadingFetch(false);
     };
@@ -57,6 +62,24 @@ export default function SettingsPage() {
     }
   };
 
+  const pilihFoto = async (file?: File | null) => {
+    if (!file) return;
+    setUploading(true);
+    const bmp = await createImageBitmap(file);
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d")!;
+    const side = Math.min(bmp.width, bmp.height);
+    ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    const r = await saveAvatar(dataUrl);
+    if (r.success) setAvatar(dataUrl);
+    else alert("Gagal menyimpan foto.");
+    setUploading(false);
+  };
+
   const handleCancel = () => {
     setIsEditing(false);
   };
@@ -82,11 +105,26 @@ export default function SettingsPage() {
           
           <div className="flex justify-center mb-12">
             <div className="relative">
-              <div className="w-24 h-24 bg-[#e0e7ff] text-[#2e42a5] rounded-full flex items-center justify-center text-4xl font-bold">
-                {formData.name.charAt(0).toUpperCase()}
+              <div className="w-24 h-24 bg-[#e0e7ff] text-[#2e42a5] rounded-full flex items-center justify-center text-4xl font-bold overflow-hidden">
+                {avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={avatar} alt="Foto profil" className="w-full h-full object-cover" />
+                ) : (
+                  formData.name.charAt(0).toUpperCase()
+                )}
               </div>
-              <button className={`absolute bottom-0 right-0 p-1.5 rounded-full border-[3px] border-white transition-colors shadow-sm ${isEditing ? "bg-blue-600 hover:bg-blue-700 cursor-pointer" : "bg-[#2e42a5] opacity-70 cursor-not-allowed"}`}>
-                <Camera className="w-4 h-4 text-white" />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => pilihFoto(e.target.files?.[0])}
+              />
+              <button
+                onClick={() => (isEditing ? fileRef.current?.click() : null)}
+                className={`absolute bottom-0 right-0 p-1.5 rounded-full border-[3px] border-white transition-colors shadow-sm ${isEditing ? "bg-blue-600 hover:bg-blue-700 cursor-pointer" : "bg-[#2e42a5] opacity-70 cursor-not-allowed"}`}
+              >
+                {uploading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Camera className="w-4 h-4 text-white" />}
               </button>
             </div>
           </div>
@@ -174,6 +212,8 @@ export default function SettingsPage() {
             </section>
 
           </div>
+
+          <AiEngineSettings />
 
           <div className="mt-12 pt-6 flex flex-wrap items-center justify-end gap-4">
             {isEditing ? (

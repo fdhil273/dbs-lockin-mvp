@@ -166,10 +166,16 @@ export default function AIAgentWorkspace() {
     const [isSaving, setIsSaving] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
 
-    const handleApprove = async () => {
+    const handleApprove = async (simpanCatatan = false) => {
       setIsSaving(true);
-      try { await saveTriageResult(data, selectedProject); setIsSaved(true); } 
-      catch (error) { alert("Gagal menyimpan ke Database."); } 
+      try {
+        // Tugas & jadwal selalu disimpan; catatan meeting hanya kalau diminta.
+        await saveTriageResult(data, selectedProject, {
+          simpanCatatan,
+          judulCatatan: "Rekaman meeting",
+        });
+        setIsSaved(true);
+      } catch (error) { alert("Gagal menyimpan ke Database."); }
       finally { setIsSaving(false); }
     };
 
@@ -206,8 +212,11 @@ export default function AIAgentWorkspace() {
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
-            <button onClick={handleApprove} disabled={isSaving} className="bg-gray-900 text-white px-4 py-2 rounded-lg font-bold text-xs hover:bg-blue-600 flex items-center shadow-sm">
-              {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />} Simpan
+            <button onClick={() => handleApprove(false)} disabled={isSaving} className="bg-gray-900 text-white px-4 py-2 rounded-lg font-bold text-xs hover:bg-blue-600 flex items-center shadow-sm">
+              {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />} Simpan Tugas
+            </button>
+            <button onClick={() => handleApprove(true)} disabled={isSaving} className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg font-bold text-xs hover:bg-gray-50 flex items-center shadow-sm">
+              📝 Simpan + Catatan
             </button>
           </div>
         )}

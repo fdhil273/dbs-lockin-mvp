@@ -20,11 +20,11 @@
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--txt); }
 
   /* jendela transparan 520x460; pulau di tengah atas, sisanya tak menangkap klik */
-  .stage { height: 100%; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; }
+  .stage { height: 100%; display: flex; justify-content: center; align-items: flex-start; padding-top: 4px; }
 
   .island {
     position: relative;            /* acuan .cap & .panel */
-    width: 150px; height: 36px;
+    width: 126px; height: 30px;
     border-radius: 999px;
     background: var(--ink);
     border: 1px solid rgba(255,255,255,.07);
@@ -47,12 +47,12 @@
   /* ---- isi kapsul (tertutup) ---- */
   .island:hover { box-shadow: 0 10px 32px rgba(111,91,255,.28), inset 0 1px 0 rgba(255,255,255,.08); }
   .cap { position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: center; gap: 7px; padding: 0 12px;
-    font-size: 12px; font-weight: 600; letter-spacing: .2px;
+    justify-content: center; gap: 6px; padding: 0 10px;
+    font-size: 11px; font-weight: 600; letter-spacing: .2px;
     opacity: 1; transition: opacity .12s ease; pointer-events: none; }
   body.open .cap { opacity: 0; }
 
-  .dot { width: 20px; height: 20px; flex: none; border-radius: 60%;
+  .dot { width: 17px; height: 17px; flex: none; border-radius: 60%;
     background: url("assets/logo.png") center/contain no-repeat;
     filter: drop-shadow(0 0 6px rgba(111,91,255,.45)); }
   .dot.big { width: 22px; height: 22px; }

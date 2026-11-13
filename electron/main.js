@@ -2,6 +2,14 @@ const { app, BrowserWindow, globalShortcut, screen, ipcMain, session } = require
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
+const os = require("os");
+const LOG = path.join(os.tmpdir(), "lockin-main.log");
+const log = (m) => {
+  try {
+    fs.appendFileSync(LOG, new Date().toISOString() + " " + m + "\n");
+  } catch {}
+};
+log("=== mulai (packaged=" + app.isPackaged + ") ===");
 
 // ponytail: desktop ini memuat dev server Next yang sudah jalan di :3001.
 // Nanti (potongan akhir) diubah jadi memuat build produksi + spawn server sendiri.
@@ -159,7 +167,11 @@ function showMain(route = "/dashboard") {
       sandbox: true,
     },
   });
-  mainWindow.loadURL(APP_URL + route);
+  mainWindow.loadURL(APP_URL + route).catch((e) => log("loadURL gagal: " + e.message));
+  mainWindow.webContents.on("did-fail-load", (_e, code, desc) => log("did-fail-load " + code + " " + desc));
+  mainWindow.webContents.on("did-finish-load", () => log("main selesai memuat"));
+  mainWindow.on("closed", () => log("main ditutup"));
+  log("main window dibuat " + mainWindow.getBounds().width + "x" + mainWindow.getBounds().height);
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
@@ -170,7 +182,17 @@ app.whenReady().then(async () => {
     cb(permission === "media" || permission === "audioCapture");
   });
 
-  createPill();
+  // Jendela app dibuka dulu, pill muncul setelahnya (lebih jelas saat start).
+  setTimeout(() => {
+    console.log("BUKA jendela app");
+    showMain("/dashboard");
+  }, 600);
+  setTimeout(() => {
+    if (!pillWindow) {
+      console.log("BUKA pill");
+      createPill();
+    }
+  }, 2600);
 
   const okToggle = globalShortcut.register("Control+Space", () => {
     if (!pillWindow) return createPill();

@@ -119,3 +119,12 @@ export async function deleteTask(id: string) {
   revalidatePath('/dashboard/task')
   revalidatePath('/dashboard/jadwal')
 }
+
+// Pindah kuadran lewat drag & drop (tanpa mengubah field lain).
+export async function moveTask(id: string, quadrant: string) {
+  await assertTaskWritable(id)
+  if (!["Q1", "Q2", "Q3", "Q4"].includes(quadrant)) return { success: false }
+  await prisma.task.update({ where: { id }, data: { quadrant } })
+  revalidatePath("/dashboard/task")
+  return { success: true }
+}

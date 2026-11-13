@@ -51,3 +51,16 @@ export async function updateUserProfile(data: { name: string; birthDate: string;
     return { success: false };
   }
 }
+
+// Foto profil disimpan sebagai data URL (maks ~200 KB setelah diperkecil di browser).
+export async function saveAvatar(dataUrl: string | null) {
+  try {
+    const userId = await getUserId();
+    if (!userId) return { success: false };
+    if (dataUrl && dataUrl.length > 400_000) return { success: false, error: "gambar terlalu besar" };
+    await prisma.user.update({ where: { id: userId }, data: { avatar: dataUrl } });
+    return { success: true };
+  } catch {
+    return { success: false };
+  }
+}

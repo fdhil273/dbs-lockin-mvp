@@ -40,11 +40,17 @@ export async function POST(req: NextRequest) {
       try {
         const pastChats = await prisma.aiChat.findMany({
           where: { userId, OR: [{ sessionId: sessionId }, { id: sessionId }] },
-          orderBy: { createdAt: 'asc' },
-          take: 6
+          // Ambil yang TERBARU dulu, lalu balik urutannya: konteks tetap nyambung
+          // walau percakapan sudah lebih dari 6 pesan.
+          orderBy: { createdAt: 'desc' },
+          take: 8
         });
         if (pastChats.length > 0) {
-          chatContext = pastChats.map(c => `User: ${c.prompt}\nAI: ${c.response}`).join("\n\n");
+          chatContext = pastChats
+            .slice()
+            .reverse()
+            .map(c => `User: ${c.prompt}\nAI: ${c.response}`)
+            .join("\n\n");
         }
       } catch (e) { console.warn("Gagal ambil history sesi"); }
     }

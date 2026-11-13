@@ -120,15 +120,19 @@ export async function deleteSession(sessionId: string) {
 // ==========================================
 // 6. MENYIMPAN HASIL AI KE TABEL TASK/EVENT
 // ==========================================
-export async function saveTriageResult(data: any, projectId: string | null) {
+export async function saveTriageResult(
+  data: any,
+  projectId: string | null,
+  opsi: { simpanCatatan?: boolean; judulCatatan?: string } = {}
+) {
   try {
     const userId = await getUserId();
     if (!userId) throw new Error("Unauthorized");
     const validProjectId = projectId && projectId.trim() !== "" ? projectId : null;
 
-    // Simpan Ringkasan ke Notes
-    if (data.message || data.summary) {
-      await prisma.note.create({ data: { title: "AI Meeting Summary", content: data.message || data.summary, aiSummary: data.message || data.summary, userId, projectId: validProjectId } });
+    // Ringkasan hanya masuk Notes kalau diminta (tombol "Simpan ke Catatan").
+    if (opsi.simpanCatatan && (data.message || data.summary)) {
+      await prisma.note.create({ data: { title: opsi.judulCatatan || "Rekaman meeting", content: data.message || data.summary, aiSummary: data.message || data.summary, userId, projectId: validProjectId } });
     }
     
     // Simpan Tugas beserta Tanggalnya (jika ada)
