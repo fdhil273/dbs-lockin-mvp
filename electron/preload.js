@@ -12,4 +12,10 @@ contextBridge.exposeInMainWorld("lockin", {
   speak: (uint8) => ipcRenderer.invoke("voice:add", uint8),
   // Ringkasan jadwal/tugas untuk pulau
   data: () => ipcRenderer.invoke("island:data"),
+  // Pill mandiri: buat tugas/acara & kalender sebulan
+  create: (isi) => ipcRenderer.invoke("pill:create", isi),
+  month: (ym) => ipcRenderer.invoke("pill:month", ym),
+  // Kirim teks ke jalur AI yang sama dengan suara
+  ask: (teks) => ipcRenderer.invoke("pill:ask", teks),
+  notif: (tandai) => ipcRenderer.invoke("pill:notif", tandai),
 });

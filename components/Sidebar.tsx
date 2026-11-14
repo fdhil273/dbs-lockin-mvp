@@ -75,7 +75,6 @@ export default function Sidebar() {
     { name: "Notes", icon: FileText, path: "/dashboard/notes" },
     { name: "Jadwal", icon: Calendar, path: "/dashboard/jadwal" },
     { name: "Keuangan", icon: Wallet, path: "/dashboard/keuangan" },
-    { name: "Notifikasi", icon: Bell, path: "/dashboard/notifikasi" },
   ];
 
   return (

@@ -14,6 +14,7 @@ const arg = (name, def) => {
 
 const OUT = arg("out", path.join(__dirname, "..", "sync", "pill-shot.png"));
 const OPEN = !!arg("open", false);
+const SIZE = arg("size", "");
 
 // Data palsu supaya tampilan terisi, tanpa perlu server/DB.
 const DEMO = {
@@ -39,6 +40,22 @@ const DEMO = {
 };
 
 ipcMain.handle("island:data", () => DEMO);
+const bulanIni = new Date().toISOString().slice(0,7);
+ipcMain.handle("pill:month", () => ({
+  ym: bulanIni,
+  awal: new Date().toISOString(),
+  hari: {
+    [bulanIni + "-13"]: { tugas: [{ id: "a", title: "Rekam video demo", status: "TODO", at: new Date().toISOString() }], acara: [{ id: "b", title: "Rapat tim", at: new Date().toISOString() }] },
+    [bulanIni + "-17"]: { tugas: [{ id: "c", title: "Submit WAICY", status: "TODO", at: new Date().toISOString() }], acara: [] },
+    [bulanIni + "-21"]: { tugas: [], acara: [{ id: "d", title: "Konsultasi pembimbing", at: new Date().toISOString() }] },
+  },
+}));
+ipcMain.handle("pill:notif", () => ({ belum: 2, rows: [
+  { id: "1", title: "Budi bergabung ke project", body: "Sekarang editor di \"LockIn\".", read: false, createdAt: new Date().toISOString() },
+  { id: "2", title: "Kamu ditambahkan ke \"SmartRPL\"", body: "Peranmu: editor.", read: true, createdAt: new Date().toISOString() },
+] }));
+ipcMain.handle("pill:create", () => ({ ok: true, title: "contoh" }));
+ipcMain.handle("pill:ask", () => ({ transcript: "contoh", created: [] }));
 ipcMain.handle("pill:toggle", (_e, v) => v);
 ipcMain.handle("voice:add", () => ({ error: "mode tangkapan layar" }));
 ipcMain.on("pill:hover", () => {});
@@ -48,7 +65,7 @@ ipcMain.on("pill:quit", () => {});
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 520,
-    height: 556,
+    height: 800,
     show: false,
     frame: false,
     transparent: true,
@@ -66,6 +83,7 @@ app.whenReady().then(async () => {
   // Matikan animasi supaya tangkapan layar tak menangkap momen tengah transisi.
   await win.webContents.insertCSS("*,*::before,*::after{transition:none !important;animation:none !important}");
   await win.webContents.executeJavaScript("document.body.getBoundingClientRect().width");
+  if (SIZE) await win.webContents.executeJavaScript(`document.body.classList.remove("kecil","sedang","besar"); document.body.classList.add("${SIZE}");`);
   await new Promise((r) => setTimeout(r, 900));
 
   const img = await win.webContents.capturePage();
@@ -81,6 +99,7 @@ app.whenReady().then(async () => {
       panel: [Math.round(p.width), Math.round(p.height)],
       cap: [Math.round(c.width), Math.round(c.height)],
       open: document.body.classList.contains('open'),
+      luber: (() => { const el = document.querySelector(".panel"); return el.scrollHeight - el.clientHeight; })(),
       capText: document.querySelector('.cap').innerText.replace(/\\n/g, ' | '),
       anakPanel: [...document.querySelector('.panel').children].map(e =>
         e.className + ':' + Math.round(e.getBoundingClientRect().height))

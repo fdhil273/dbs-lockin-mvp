@@ -51,7 +51,7 @@ let expanded = false;
 let lastToggle = 0;
 
 const PILL_W = 520;
-const PILL_H = 556;
+const PILL_H = 660;
 
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
@@ -292,6 +292,57 @@ ipcMain.handle("island:data", async () => {
     });
     if (!r.ok) return { error: "belum login (" + r.status + ")" };
     return await r.json();
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
+
+// ---- API pill: semua permintaan menyuntikkan cookie sesi dari main ----
+async function apiJalan(pathUrl, opts = {}) {
+  const r = await fetch(APP_URL + pathUrl, {
+    ...opts,
+    headers: { "Content-Type": "application/json", Cookie: await cookieHeader(), ...(opts.headers || {}) },
+    cache: "no-store",
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+
+ipcMain.handle("pill:create", async (_e, isi) => {
+  try {
+    const r = await apiJalan("/api/pill/create", { method: "POST", body: JSON.stringify(isi) });
+    return r.ok ? { ok: true, ...r.data } : { error: r.data?.error || "gagal (" + r.status + ")" };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("pill:ask", async (_e, teks) => {
+  try {
+    const r = await apiJalan("/api/quick-add", { method: "POST", body: JSON.stringify({ transcript: String(teks || "") }) });
+    return r.ok ? { transcript: teks, ...r.data } : { error: r.data?.error || "gagal (" + r.status + ")" };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("pill:notif", async (_e, tandai) => {
+  try {
+    if (tandai) {
+      await apiJalan("/api/pill/notif", { method: "POST", body: "{}" });
+    }
+    const r = await apiJalan("/api/pill/notif");
+    return r.ok ? r.data : { error: r.data?.error || "gagal (" + r.status + ")" };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("pill:month", async (_e, ym) => {
+  try {
+    const r = await apiJalan("/api/pill/month?ym=" + encodeURIComponent(ym || ""));
+    return r.ok ? r.data : { error: r.data?.error || "gagal (" + r.status + ")" };
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
