@@ -90,6 +90,50 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "AI tak bisa diurai" }, { status: 502 });
     }
 
+    // Cadangan cepat: kalau AI mengembalikan kosong padahal teks jelas menyebut
+    // waktu/acara, sistem sendiri yang membuat jadwal (tanpa memanggil AI lagi).
+    const adaWaktu = /\b(besok|lusa|hari ini|senin|selasa|rabu|kamis|jumat|sabtu|minggu|jam|pukul|tanggal)\b/i.test(text);
+    const kosong = !(
+      data.tasks?.length || data.events?.length || data.money?.length || data.savingTargets?.length
+    );
+    if (kosong && adaWaktu) {
+      const ANGKA: Record<string, number> = {
+        satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7,
+        delapan: 8, sembilan: 9, sepuluh: 10, sebelas: 11, dua_belas: 12, duabelas: 12,
+      };
+      const d = new Date();
+      if (/lusa/i.test(text)) d.setDate(d.getDate() + 2);
+      else if (/besok/i.test(text)) d.setDate(d.getDate() + 1);
+
+      const jamAngka = /(?:jam|pukul)\s*(\d{1,2})/i.exec(text);
+      let jam = jamAngka ? Number(jamAngka[1]) : null;
+      if (jam === null) {
+        const jamKata = /(?:jam|pukul)\s+([a-z]+)/i.exec(text);
+        if (jamKata) jam = ANGKA[jamKata[1].toLowerCase()] ?? null;
+      }
+      if (jam !== null && jam >= 0 && jam <= 23) {
+        if (/sore|malam|petang/i.test(text) && jam < 12) jam += 12;
+        d.setHours(jam, 0, 0, 0);
+      } else {
+        d.setHours(9, 0, 0, 0);
+      }
+
+      const judul = text
+        .replace(
+          /\b(aku|saya|ada|jadwal|agenda|untuk|mengikuti|ikut|besok|lusa|hari ini|nanti|jam|pukul|pagi|siang|sore|malam|senin|selasa|rabu|kamis|jumat|sabtu|minggu|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|duabelas)\b/gi,
+          " ",
+        )
+        .replace(/\b\d{1,2}\b/g, " ")
+        .replace(/\s+/g, " ")
+        .replace(/^[\s,.:-]+|[\s,.:-]+$/g, "")
+        .trim()
+        .slice(0, 90);
+
+      data.events = [{ title: judul || text.slice(0, 60), date: d.toISOString() }];
+      data.message = (data.message || "") + " (dibuat otomatis dari kalimat)";
+      console.log("QUICK-ADD: cadangan waktu dipakai ->", judul);
+    }
+
     const created: { type: string; title: string }[] = [];
     const tasks = Array.isArray(data.tasks) ? data.tasks.slice(0, 10) : [];
     const events = Array.isArray(data.events) ? data.events.slice(0, 10) : [];
