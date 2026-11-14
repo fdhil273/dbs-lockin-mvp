@@ -18,6 +18,7 @@ const SIZE = arg("size", "");
 
 // Data palsu supaya tampilan terisi, tanpa perlu server/DB.
 const DEMO = {
+  todayTasks: [{ id: "t1", title: "Rekam video demo", at: new Date().toISOString(), quadrant: "Q1" }],
   name: "Achmad",
   now: new Date().toISOString(),
   todayEvents: [
@@ -50,6 +51,8 @@ ipcMain.handle("pill:month", () => ({
     [bulanIni + "-21"]: { tugas: [], acara: [{ id: "d", title: "Konsultasi pembimbing", at: new Date().toISOString() }] },
   },
 }));
+ipcMain.handle("pill:task", () => ({ ok: true }));
+ipcMain.handle("pill:meeting", () => ({ title: "Rapat 14 Nov 2026 09.10", summary: "Ringkasan: tim menyepakati demo direkam Minggu." }));
 ipcMain.handle("pill:notif", () => ({ belum: 2, rows: [
   { id: "1", title: "Budi bergabung ke project", body: "Sekarang editor di \"LockIn\".", read: false, createdAt: new Date().toISOString() },
   { id: "2", title: "Kamu ditambahkan ke \"SmartRPL\"", body: "Peranmu: editor.", read: true, createdAt: new Date().toISOString() },

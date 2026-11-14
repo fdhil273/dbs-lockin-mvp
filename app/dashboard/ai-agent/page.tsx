@@ -155,12 +155,24 @@ export default function AIAgentWorkspace() {
   const simpanTranskrip = async () => {
     const isi = (liveTranscript || inputText).trim();
     if (!isi) return alert("Belum ada transkrip.");
-    await createNote(
-      "Transkrip rapat " + new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long" }),
-      isi,
-      "",
-    );
-    alert("Transkrip disimpan ke Notes.");
+    try {
+      // Satu jalur dengan pill: ringkasan AI + transkrip utuh masuk Notes.
+      const r = await fetch("/api/meeting", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transcript: isi }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j?.error || "gagal");
+      alert("Tersimpan di Notes: " + j.title + "\n\n" + (j.summary || "").slice(0, 400));
+    } catch (e) {
+      await createNote(
+        "Transkrip rapat " + new Date().toLocaleDateString("id-ID", { day: "numeric", month: "long" }),
+        isi,
+        "",
+      );
+      alert("Ringkasan AI gagal, transkrip tetap disimpan ke Notes.");
+    }
   };
 
   const handleStopRecording = () => {

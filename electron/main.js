@@ -339,6 +339,32 @@ ipcMain.handle("pill:notif", async (_e, tandai) => {
   }
 });
 
+ipcMain.handle("pill:task", async (_e, isi) => {
+  try {
+    const { id, hapus, selesai } = isi || {};
+    if (!id) return { error: "id kosong" };
+    const r = hapus
+      ? await apiJalan("/api/pill/task?id=" + encodeURIComponent(id), { method: "DELETE" })
+      : await apiJalan("/api/pill/task", { method: "PATCH", body: JSON.stringify({ id, status: selesai ? "DONE" : "TODO" }) });
+    return r.ok ? { ok: true } : { error: r.data?.error || "gagal (" + r.status + ")" };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
+ipcMain.handle("pill:meeting", async (_e, data) => {
+  try {
+    const buf = Buffer.from(data);
+    if (buf.length < 4000) return { error: "rekaman terlalu pendek" };
+    const transcript = await transcribe(buf);
+    if (!transcript || transcript.trim().length < 15) return { error: "suara tidak terbaca, coba lagi" };
+    const r = await apiJalan("/api/meeting", { method: "POST", body: JSON.stringify({ transcript }) });
+    return r.ok ? r.data : { error: r.data?.error || "gagal (" + r.status + ")" };
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+});
+
 ipcMain.handle("pill:month", async (_e, ym) => {
   try {
     const r = await apiJalan("/api/pill/month?ym=" + encodeURIComponent(ym || ""));

@@ -18,4 +18,7 @@ contextBridge.exposeInMainWorld("lockin", {
   // Kirim teks ke jalur AI yang sama dengan suara
   ask: (teks) => ipcRenderer.invoke("pill:ask", teks),
   notif: (tandai) => ipcRenderer.invoke("pill:notif", tandai),
+  // Tandai selesai / hapus tugas, dan rekam rapat -> ringkasan di Notes
+  task: (isi) => ipcRenderer.invoke("pill:task", isi),
+  meeting: (data) => ipcRenderer.invoke("pill:meeting", data),
 });

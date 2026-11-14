@@ -6,20 +6,14 @@
 <title>LockIn Island</title>
 <style>
   :root {
-    --ink: #050506;
-    --line: rgba(255,255,255,.10);
-    --txt: #f4f4f7;
-    --dim: rgba(244,244,247,.55);
-    --acc: #6f5bff;
-    --ok: #3ddc97;
-    --bad: #ff5d6c;
+    --ink: #050506; --line: rgba(255,255,255,.10); --txt: #f4f4f7;
+    --dim: rgba(244,244,247,.55); --acc: #6f5bff; --ok: #3ddc97; --bad: #ff5d6c;
     --spring: cubic-bezier(.34, 1.32, .5, 1);
-    --pw: 460px;  /* lebar panel, diubah mode ukuran */
-    --ph: 664px;  /* tinggi panel */
+    --pw: 460px; --ph: 640px;
   }
-  body.kecil  { --pw: 400px; --ph: 560px; }
-  body.sedang { --pw: 460px; --ph: 664px; }
-  body.besar  { --pw: 540px; --ph: 752px; }
+  body.kecil  { --pw: 400px; --ph: 540px; }
+  body.sedang { --pw: 460px; --ph: 640px; }
+  body.besar  { --pw: 520px; --ph: 730px; }
 
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
@@ -40,7 +34,7 @@
   }
   .island:hover { box-shadow: 0 10px 32px rgba(111,91,255,.28), inset 0 1px 0 rgba(255,255,255,.08); }
 
-  /* kapsul */
+  /* kapsul tertutup */
   .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     gap: 6px; padding: 0 10px; font-size: 11px; font-weight: 600; opacity: 1; pointer-events: none; }
   body.open .cap { opacity: 0; }
@@ -50,7 +44,18 @@
   .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: var(--bad); color: #fff; }
 
-  /* panel */
+  /* gelombang rekam: tampil juga saat pill TERTUTUP */
+  .wave { display: none; align-items: flex-end; gap: 2px; height: 14px; }
+  body.rec .wave { display: flex; }
+  body.rec .led { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  body.rec .nx { color: #ff9aa4; }
+  .wave i { width: 2px; border-radius: 2px; background: #9c8cff; height: 4px; }
+  body.rec .wave i { animation: bar .9s ease-in-out infinite; background: #ff8090; }
+  body.rec .wave i:nth-child(2) { animation-delay: .15s; }
+  body.rec .wave i:nth-child(3) { animation-delay: .3s; }
+  body.rec .wave i:nth-child(4) { animation-delay: .45s; }
+  @keyframes bar { 0%,100% { height: 4px } 50% { height: 14px } }
+
   .panel { position: absolute; inset: 0; padding: 10px; display: none; flex-direction: column; gap: 7px; }
   body.open .panel { display: flex; }
 
@@ -66,35 +71,37 @@
   .iconbtn .n { position: absolute; top: -3px; right: -3px; background: var(--bad); color: #fff;
     font-size: 8px; padding: 0 3px; border-radius: 999px; }
 
-  /* BICARA — fitur unggulan, selalu di atas */
-  .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px;
-    border-radius: 15px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
+  /* bicara: fitur utama */
+  .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px;
+    border-radius: 14px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
     border: 1px solid rgba(111,91,255,.45);
     background: linear-gradient(180deg, rgba(111,91,255,.22), rgba(111,91,255,.07)); }
   .talk:hover { border-color: rgba(111,91,255,.75); }
-  .talk b { font-size: 12.5px; display: block; }
-  .talk span { font-size: 10px; color: var(--dim); }
-  .talk .wave { margin-left: auto; display: flex; align-items: flex-end; gap: 2px; height: 16px; }
-  .talk .wave i { width: 2px; border-radius: 2px; background: #9c8cff; height: 4px; }
-  .talk.rec .wave i { animation: bar .9s ease-in-out infinite; }
-  .talk.rec .wave i:nth-child(2) { animation-delay: .15s; }
-  .talk.rec .wave i:nth-child(3) { animation-delay: .3s; }
-  .talk.rec .wave i:nth-child(4) { animation-delay: .45s; }
-  @keyframes bar { 0%,100% { height: 4px } 50% { height: 16px } }
+  .talk b { font-size: 12px; display: block; }
+  .talk span { font-size: 9.5px; color: var(--dim); }
+  .talk .wave { margin-left: auto; }
 
   .airow { display: flex; gap: 6px; }
   .inp { width: 100%; background: rgba(255,255,255,.05); border: 1px solid var(--line);
-    color: var(--txt); border-radius: 10px; padding: 7px 9px; font: inherit; font-size: 11.5px; }
+    color: var(--txt); border-radius: 10px; padding: 6px 9px; font: inherit; font-size: 11px; }
   .inp:focus { outline: none; border-color: rgba(111,91,255,.6); }
   select.inp { appearance: none; }
   .btn { border: 1px solid rgba(111,91,255,.4); background: rgba(111,91,255,.18); color: #fff;
-    border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+    border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
   .btn:hover { background: rgba(111,91,255,.3); }
   .btn.mini { padding: 6px 9px; font-size: 10.5px; }
 
-  .hasil { display: none; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 10px;
+  .rapat { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 1px 2px;
+    color: var(--dim); font: inherit; font-size: 9.5px; cursor: pointer; }
+  .rapat:hover { color: var(--txt); }
+  .rapatbar { display: flex; align-items: center; gap: 12px; }
+  .rapat .titik { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+  .rapat.on .titik { animation: kedip 1s infinite; }
+  @keyframes kedip { 50% { opacity: .25 } }
+
+  .hasil { display: none; flex-direction: column; gap: 4px; padding: 7px 9px; border-radius: 10px;
     border: 1px solid var(--line); background: rgba(255,255,255,.04); font-size: 10.5px;
-    max-height: 120px; overflow: auto; }
+    max-height: 110px; overflow: auto; }
   .hasil.tampil { display: flex; }
   .hasil .kutip { color: var(--dim); font-style: italic; }
   .hasil .item { display: flex; gap: 5px; align-items: baseline; }
@@ -102,61 +109,70 @@
     background: rgba(111,91,255,.3); color: #d3cbff; }
   .err { color: var(--bad); }
 
-  /* tab */
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
     background: rgba(255,255,255,.05); padding: 3px; border-radius: 12px; }
   .tab { border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 10.5px;
     padding: 6px 3px; border-radius: 9px; cursor: pointer; }
   .tab.on { background: rgba(111,91,255,.28); color: #fff; font-weight: 600; }
-  .view { flex: 1; min-height: 0; display: none; flex-direction: column; gap: 7px; overflow-y: auto; }
+  .view { flex: 1; min-height: 0; display: none; flex-direction: column; gap: 6px; overflow-y: auto; }
   .view.on { display: flex; }
   .view::-webkit-scrollbar { width: 5px; }
   .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
 
-  .remind { display: none; align-items: center; gap: 7px; padding: 7px 9px; border-radius: 10px;
-    font-size: 10.5px; background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
+  .remind { display: none; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 10px;
+    font-size: 10px; background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
   .remind.tampil { display: flex; }
   .remind b { color: #ffb3ba; }
 
-  .sect h4 { margin: 0 0 4px; font-size: 9px; letter-spacing: .7px; text-transform: uppercase;
+  .sect h4 { margin: 0 0 3px; font-size: 8.5px; letter-spacing: .7px; text-transform: uppercase;
     color: var(--dim); font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 9px;
-    background: rgba(255,255,255,.04); font-size: 11px; margin-bottom: 3px; }
-  .row .t { color: var(--dim); font-size: 10px; min-width: 42px; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px;
+    background: rgba(255,255,255,.04); font-size: 10.5px; margin-bottom: 3px; }
+  .row .t { color: var(--dim); font-size: 9.5px; min-width: 38px; font-variant-numeric: tabular-nums; }
   .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row.late { background: rgba(255,93,108,.12); }
   .row.late .t { color: #ff9aa4; }
-  .empty { font-size: 10.5px; color: var(--dim); padding: 2px; }
+  .cek { width: 15px; height: 15px; flex: none; border-radius: 5px; border: 1px solid rgba(255,255,255,.25);
+    background: transparent; color: transparent; cursor: pointer; font-size: 9px; display: grid;
+    place-items: center; padding: 0; }
+  .cek:hover { border-color: var(--ok); color: var(--ok); }
+  .x { border: 0; background: none; color: rgba(255,255,255,.28); cursor: pointer; font-size: 11px;
+    padding: 0 2px; }
+  .x:hover { color: var(--bad); }
+  .empty { font-size: 10px; color: var(--dim); padding: 2px; }
 
   /* kalender */
   .calbar { display: flex; align-items: center; gap: 6px; }
   .calbar b { font-size: 11.5px; }
   .calbar .spacer { flex: 1; }
+  .calbar .iconbtn { width: auto; padding: 0 8px; height: 22px; border-radius: 8px; font-size: 9.5px; }
   .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
   .cal .dow { text-align: center; font-size: 8.5px; color: var(--dim); padding-bottom: 2px; }
-  .cal .d { position: relative; height: 30px; border-radius: 8px; border: 1px solid transparent;
-    background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 10.5px; cursor: pointer; }
+  .cal .d { position: relative; height: 28px; border-radius: 8px; border: 1px solid transparent;
+    background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 10px; cursor: pointer; }
   .cal .d.pad { background: transparent; cursor: default; }
   .cal .d.today { border-color: rgba(111,91,255,.7); color: #cfc4ff; font-weight: 700; }
   .cal .d.sel { background: rgba(111,91,255,.32); }
-  .cal .d .dot2 { position: absolute; bottom: 4px; display: flex; gap: 2px; }
+  .cal .d .dot2 { position: absolute; bottom: 3px; display: flex; gap: 2px; }
   .cal .d .dot2 i { width: 3px; height: 3px; border-radius: 50%; background: #9c8cff; }
   .cal .d .dot2 i.ev { background: #37c9ff; }
 
-  /* form */
   .form { display: flex; flex-direction: column; gap: 6px; }
   .baris { display: flex; gap: 6px; }
 
-  /* notif */
   .notif { display: flex; flex-direction: column; gap: 5px; }
-  .notif .n { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
-    background: rgba(255,255,255,.04); font-size: 11px; }
+  .notif .n { padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.04); font-size: 10.5px; }
   .notif .n.baru { border-color: rgba(111,91,255,.5); background: rgba(111,91,255,.10); }
   .notif .n p { margin: 0; }
   .notif .n .waktu { font-size: 9px; color: var(--dim); margin-top: 2px; }
+  .notif .n .aksi { display: flex; gap: 6px; margin-top: 5px; }
+  .notif .n .aksi button { border: 1px solid var(--line); background: rgba(255,255,255,.05);
+    color: var(--dim); border-radius: 7px; font: inherit; font-size: 9.5px; padding: 3px 7px; cursor: pointer; }
+  .notif .n .aksi button:hover { color: var(--txt); border-color: rgba(255,255,255,.3); }
 
-  .foot { margin-top: auto; position: relative; z-index: 5; display: flex; align-items: center;
-    justify-content: space-between; font-size: 9.5px; color: var(--dim); }
+  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between;
+    font-size: 9.5px; color: var(--dim); }
   .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; }
   .foot button:hover { color: var(--txt); }
   .kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 9px; }
@@ -168,6 +184,7 @@
       <div class="cap">
         <div class="dot"></div>
         <span>LockIn</span>
+        <div class="wave"><i></i><i></i><i></i><i></i></div>
         <span class="nx" id="capTime">--:--</span>
         <span class="badge" id="capBadge" style="display:none">0</span>
         <span class="led" id="led"></span>
@@ -183,7 +200,6 @@
           <button class="iconbtn" id="close" title="Tutup">✕</button>
         </div>
 
-        <!-- FITUR UNGGULAN: bicara -->
         <button class="talk" id="talk">
           <div><b id="talkTitle">Bicara sekarang</b><span id="talkSub">tekan, ucapkan, tekan lagi</span></div>
           <div class="wave"><i></i><i></i><i></i><i></i></div>
@@ -192,13 +208,16 @@
           <input class="inp" id="aiText" placeholder="atau tulis: rapat besok jam 3 sore" />
           <button class="btn mini" id="aiKirim">Kirim</button>
         </div>
+        <div class="rapatbar">
+          <button class="rapat" id="btnRapat"><span class="titik"></span><span id="rapatTxt">Rekam rapat (mic)</span></button>
+          <button class="rapat" id="btnRapatOnline"><span class="titik"></span><span id="rapatOnlineTxt">rapat online</span></button>
+        </div>
         <div class="hasil" id="hasil"></div>
 
         <div class="tabs">
           <button class="tab on" data-tab="hari">Hari ini</button>
           <button class="tab" data-tab="kalender">Kalender</button>
           <button class="tab" data-tab="buat">Buat</button>
-          <button class="tab" data-tab="notif">Notif</button>
         </div>
 
         <div class="view on" id="v-hari">
@@ -244,7 +263,7 @@
           <div class="calbar">
             <b style="font-size:11.5px">Notifikasi</b>
             <span class="spacer"></span>
-            <button class="iconbtn" id="btnRead" title="Tandai dibaca">✓</button>
+            <button class="iconbtn" id="btnRead">tandai dibaca</button>
           </div>
           <div class="notif" id="notifList"></div>
         </div>
@@ -258,16 +277,9 @@
   </div>
 
 <script>
-  const island = document.getElementById("island");
-  const led = document.getElementById("led");
-  const clock = document.getElementById("clock");
-  const dateNow = document.getElementById("dateNow");
-  const capTime = document.getElementById("capTime");
-  const capBadge = document.getElementById("capBadge");
-  const hasil = document.getElementById("hasil");
-  const talk = document.getElementById("talk");
-  const talkTitle = document.getElementById("talkTitle");
-  const talkSub = document.getElementById("talkSub");
+  const $ = (id) => document.getElementById(id);
+  const island = $("island"), led = $("led"), hasil = $("hasil");
+  const talk = $("talk"), talkTitle = $("talkTitle"), talkSub = $("talkSub");
 
   const tellHover = (over) => window.lockin.hover(over);
   let hoverTimer = null;
@@ -286,32 +298,29 @@
   function jamTampil() {
     const d = new Date();
     const t = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    clock.textContent = t;
-    capTime.textContent = t;
-    dateNow.textContent = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+    $("clock").textContent = t; $("capTime").textContent = t;
+    $("dateNow").textContent = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
   }
-  jamTampil();
-  setInterval(jamTampil, 1000);
+  jamTampil(); setInterval(jamTampil, 1000);
 
-  // ukuran panel: kecil / sedang / besar (diingat di localStorage)
+  // ukuran panel: kecil / sedang / besar
   const URUT = ["kecil", "sedang", "besar"];
   function setUkuran(nama) {
     document.body.classList.remove("kecil", "sedang", "besar");
     document.body.classList.add(nama);
     try { localStorage.setItem("lockin-ukuran", nama); } catch {}
-    document.getElementById("btnSize").textContent = nama === "besar" ? "⤡" : "⤢";
+    $("btnSize").textContent = nama === "besar" ? "⤡" : "⤢";
   }
   try { setUkuran(localStorage.getItem("lockin-ukuran") || "sedang"); } catch { setUkuran("sedang"); }
-  document.getElementById("btnSize").addEventListener("click", () => {
+  $("btnSize").addEventListener("click", () => {
     const kini = URUT.find((u) => document.body.classList.contains(u)) || "sedang";
     setUkuran(URUT[(URUT.indexOf(kini) + 1) % URUT.length]);
   });
 
   island.addEventListener("click", () => { if (!document.body.classList.contains("open")) window.lockin.toggle(); });
-  document.getElementById("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
-  document.getElementById("quit").addEventListener("click", () => window.lockin.quit());
+  $("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
+  $("quit").addEventListener("click", () => window.lockin.quit());
 
-  // tab
   function bukaTab(nama) {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.tab === nama));
     document.querySelectorAll(".view").forEach((x) => x.classList.toggle("on", x.id === "v-" + nama));
@@ -319,56 +328,72 @@
     if (nama === "notif") muatNotif(false);
   }
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => bukaTab(b.dataset.tab)));
-  document.getElementById("btnNotif").addEventListener("click", () => { bukaTab("notif"); });
+  $("btnNotif").addEventListener("click", () => bukaTab("notif"));
 
-  function baris(at, judul, late) {
-    return '<div class="row' + (late ? " late" : "") + '"><span class="t">' +
-      (at ? (late ? tglPendek(at) : jam(at)) : "—") + '</span><span class="ti">' + judul + "</span></div>";
+  function baris(at, judul, opt = {}) {
+    const kelas = "row" + (opt.late ? " late" : "");
+    const cek = opt.id && !opt.ev
+      ? '<button class="cek" data-selesai="' + opt.id + '" title="Tandai selesai">✓</button>' : "";
+    const hapus = opt.id ? '<button class="x" data-hapus="' + opt.id + '" title="Hapus">✕</button>' : "";
+    return '<div class="' + kelas + '"><span class="t">' +
+      (at ? (opt.late ? tglPendek(at) : jam(at)) : "—") + "</span>" + cek +
+      '<span class="ti">' + judul + "</span>" + hapus + "</div>";
   }
 
-  // ---------- HARI INI ----------
+  // satu pendengar untuk semua tombol selesai/hapus di dalam pill
+  document.addEventListener("click", async (e) => {
+    const selesai = e.target.closest("[data-selesai]");
+    const hapus = e.target.closest("[data-hapus]");
+    if (!selesai && !hapus) return;
+    e.stopPropagation();
+    const id = (selesai || hapus).dataset.selesai || (selesai || hapus).dataset.hapus;
+    const r = selesai ? await window.lockin.task({ id, selesai: true }) : await window.lockin.task({ id, hapus: true });
+    if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
+    muatHari(); muatNotif(false);
+    if (calYM) muatKalender(calYM);
+  });
+
   let lastRemind = "";
   async function muatHari() {
     const d = await window.lockin.data();
-    const listToday = document.getElementById("listToday");
-    const listSoon = document.getElementById("listSoon");
-    const remind = document.getElementById("remind");
-    const hSoon = document.getElementById("hSoon");
+    const listToday = $("listToday"), listSoon = $("listSoon"), remind = $("remind");
     if (!d || d.error) { listToday.innerHTML = '<div class="empty">' + (d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
 
     const ev = d.todayEvents || [];
-    listToday.innerHTML = ev.length ? ev.map((e) => baris(e.at, e.title, false)).join("") : '<div class="empty">tak ada acara hari ini</div>';
+    const hariTugas = (d.todayTasks || []).filter((t) => !ev.some((x) => x.id === t.id));
+    const isiHari = ev.map((x) => baris(x.at, x.title, { id: x.id, ev: true }))
+      .concat(hariTugas.map((x) => baris(x.at, x.title, { id: x.id })));
+    listToday.innerHTML = isiHari.length ? isiHari.join("") : '<div class="empty">tak ada agenda hari ini</div>';
 
-    const late = d.overdue || [];
-    const soon = d.soon || [];
-    hSoon.textContent = late.length ? "Telat & mendekat" : "Mendekat";
-    const items = late.map((t) => baris(t.at, t.title, true)).concat(soon.map((t) => baris(t.at, t.title, false)));
+    const late = d.overdue || [], soon = d.soon || [];
+    $("hSoon").textContent = late.length ? "Telat & mendekat" : "Mendekat";
+    const items = late.map((t) => baris(t.at, t.title, { id: t.id, late: true }))
+      .concat(soon.map((t) => baris(t.at, t.title, { id: t.id })));
     listSoon.innerHTML = items.length ? items.join("") : '<div class="empty">tak ada tugas mendesak</div>';
 
-    const telat = d.overdueCount || 0;
-    const soonDue = d.dueSoon || [];
+    const telat = d.overdueCount || 0, soonDue = d.dueSoon || [];
     if (telat > 0) {
       remind.className = "remind tampil";
-      remind.innerHTML = "⚠️ <span><b>" + telat + " tugas telat</b> — cek tab Hari ini</span>";
-      capBadge.style.display = ""; capBadge.textContent = telat;
+      remind.innerHTML = "⚠️ <span><b>" + telat + " tugas telat</b> — sudah masuk notifikasi</span>";
+      $("capBadge").style.display = ""; $("capBadge").textContent = telat;
     } else if (soonDue.length) {
       const menit = Math.max(1, Math.round((new Date(soonDue[0].at) - new Date(d.now)) / 60000));
       remind.className = "remind tampil";
       remind.innerHTML = "⏰ <span><b>" + soonDue[0].title + "</b> — " + jam(soonDue[0].at) + " (" + menit + " mnt)</span>";
-      capBadge.style.display = "none";
-    } else { remind.className = "remind"; capBadge.style.display = "none"; }
+      $("capBadge").style.display = "none";
+    } else { remind.className = "remind"; $("capBadge").style.display = "none"; }
 
     const kunci = telat > 0 ? "telat:" + telat : (soonDue[0] ? "due:" + soonDue[0].id : "");
     if (kunci && kunci !== lastRemind) { lastRemind = kunci; if (window.lockin.remind) window.lockin.remind(); }
   }
 
-  // ---------- KALENDER ----------
+  // ---------- kalender ----------
   let calYM = null, calData = null, calPilih = null;
   const hariIniKey = () => new Date().toISOString().slice(0, 10);
 
   async function muatKalender(ym) {
     const d = await window.lockin.month(ym || calYM || "");
-    if (!d || d.error) { document.getElementById("calGrid").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
+    if (!d || d.error) { $("calGrid").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
     calYM = d.ym; calData = d.hari;
     if (!calPilih || calPilih.slice(0, 7) !== calYM) calPilih = hariIniKey().slice(0, 7) === calYM ? hariIniKey() : null;
     gambarKalender();
@@ -376,15 +401,12 @@
 
   function gambarKalender() {
     const [th, bl] = calYM.split("-").map(Number);
-    document.getElementById("calTitle").textContent =
-      new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-
-    const grid = document.getElementById("calGrid");
+    $("calTitle").textContent = new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+    const grid = $("calGrid");
     const dow = ["S", "S", "R", "K", "J", "S", "M"].map((x) => '<div class="dow">' + x + "</div>").join("");
     const mulai = new Date(th, bl - 1, 1).getDay();
     const jml = new Date(th, bl, 0).getDate();
     const kini = hariIniKey();
-
     let sel = "";
     for (let i = 0; i < mulai; i++) sel += '<div class="d pad"></div>';
     for (let t = 1; t <= jml; t++) {
@@ -402,14 +424,13 @@
   }
 
   function tampilHari() {
-    const box = document.getElementById("calDay");
-    const judul = document.getElementById("calDayTitle");
+    const box = $("calDay"), judul = $("calDayTitle");
     if (!calPilih) { judul.textContent = "Pilih tanggal"; box.innerHTML = ""; return; }
     judul.textContent = new Date(calPilih + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
     const isi = (calData && calData[calPilih]) || { tugas: [], acara: [] };
-    const semua = [...isi.acara.map((x) => ({ ...x, _ev: true })), ...isi.tugas];
+    const semua = isi.acara.map((x) => ({ ...x, ev: true })).concat(isi.tugas);
     box.innerHTML = semua.length
-      ? semua.map((x) => baris(x.at, x.title, !x._ev && x.status !== "DONE" && new Date(x.at) < new Date())).join("")
+      ? semua.map((x) => baris(x.at, x.title, { id: x.id, ev: x.ev, late: !x.ev && x.status !== "DONE" && new Date(x.at) < new Date() })).join("")
       : '<div class="empty">kosong</div>';
   }
 
@@ -419,88 +440,123 @@
     calPilih = null;
     muatKalender(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
   }
-  document.getElementById("prevM").addEventListener("click", () => geserBulan(-1));
-  document.getElementById("nextM").addEventListener("click", () => geserBulan(1));
-  document.getElementById("todayBtn").addEventListener("click", () => {
-    const k = hariIniKey();
-    calPilih = k;
-    muatKalender(k.slice(0, 7));
-  });
+  $("prevM").addEventListener("click", () => geserBulan(-1));
+  $("nextM").addEventListener("click", () => geserBulan(1));
+  $("todayBtn").addEventListener("click", () => { const k = hariIniKey(); calPilih = k; muatKalender(k.slice(0, 7)); });
 
-  // ---------- BUAT ----------
-  document.getElementById("fSimpan").addEventListener("click", async () => {
-    const msg = document.getElementById("fMsg");
-    const title = document.getElementById("fTitle").value.trim();
-    const type = document.getElementById("fType").value;
-    const quad = document.getElementById("fQuad").value;
-    const d = document.getElementById("fDate").value;
-    const t = document.getElementById("fTime").value;
+  // ---------- buat ----------
+  $("fSimpan").addEventListener("click", async () => {
+    const msg = $("fMsg");
+    const title = $("fTitle").value.trim();
     if (!title) { msg.className = "err"; msg.textContent = "judul belum diisi"; return; }
-
-    const when = d ? d + (t ? "T" + t : "T09:00") : "";
-    const r = await window.lockin.create({ title, type, quadrant: quad, when });
+    const when = $("fDate").value
+      ? $("fDate").value + ($("fTime").value ? "T" + $("fTime").value : "T09:00") : "";
+    const r = await window.lockin.create({ title, type: $("fType").value, quadrant: $("fQuad").value, when });
     if (r.error) { msg.className = "err"; msg.textContent = r.error; return; }
-
-    msg.className = "empty";
-    msg.textContent = "tersimpan: " + r.title;
-    document.getElementById("fTitle").value = "";
+    msg.className = "empty"; msg.textContent = "tersimpan: " + (r.title || title);
+    $("fTitle").value = "";
     muatHari();
     if (calYM) muatKalender(calYM);
   });
 
-  // ---------- NOTIFIKASI ----------
+  // ---------- notifikasi ----------
   async function muatNotif(tandai) {
     const d = await window.lockin.notif(tandai);
-    const box = document.getElementById("notifList");
+    const box = $("notifList");
     if (!d || d.error) { box.innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
-    const n = d.belum || 0;
-    const nb = document.getElementById("notifN");
-    nb.style.display = n > 0 ? "" : "none";
-    nb.textContent = n;
+    const n = d.belum || 0, nb = $("notifN");
+    nb.style.display = n > 0 ? "" : "none"; nb.textContent = n;
     box.innerHTML = (d.rows || []).length
-      ? d.rows.map((x) =>
-          '<div class="n' + (x.read ? "" : " baru") + '"><p>' + x.title + "</p>" +
-          (x.body ? '<p class="waktu">' + x.body + "</p>" : "") +
-          '<p class="waktu">' + new Date(x.createdAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</p></div>"
-        ).join("")
+      ? d.rows.map((x) => {
+          const idTugas = (x.link || "").startsWith("task:") ? x.link.slice(5) : "";
+          const aksi = idTugas
+            ? '<div class="aksi"><button data-selesai="' + idTugas + '">selesai</button>' +
+              '<button data-hapus="' + idTugas + '">hapus</button></div>' : "";
+          return '<div class="n' + (x.read ? "" : " baru") + '"><p>' + x.title + "</p>" +
+            (x.body ? '<p class="waktu">' + x.body + "</p>" : "") +
+            '<p class="waktu">' + new Date(x.createdAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</p>" + aksi + "</div>";
+        }).join("")
       : '<div class="empty">belum ada notifikasi</div>';
   }
-  document.getElementById("btnRead").addEventListener("click", () => muatNotif(true));
+  $("btnRead").addEventListener("click", () => muatNotif(true));
 
-  // ---------- AI: suara + teks ----------
-  let rec = null, chunks = [], stream = null;
+  // ---------- AI: suara, teks, rapat ----------
+  let rec = null, chunks = [], stream = null, mode = "cepat", mulaiRapat = 0;
   function tampil(html) { hasil.className = "hasil tampil"; hasil.innerHTML = html; }
   function tampilHasil(r) {
     const items = (r.created || []).map((c) => '<div class="item"><span class="tag">' + c.type + "</span><span>" + c.title + "</span></div>").join("");
     tampil((r.transcript ? '<span class="kutip">“' + r.transcript + "”</span>" : "") + (items || '<span class="err">tidak ada yang tercatat</span>'));
   }
+  function statusBicara(on, judul, sub) {
+    document.body.classList.toggle("rec", on);
+    talk.classList.toggle("rec", on);
+    talkTitle.textContent = judul; talkSub.textContent = sub;
+    led.style.background = on ? "var(--bad)" : "var(--ok)";
+  }
 
-  async function mulai() {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch (err) { led.style.background = "var(--bad)"; tampil('<span class="err">Mikrofon tidak bisa dibuka: ' + err.name + "</span>"); return; }
-    chunks = [];
+  async function mulaiRekam(jenis) {
+    mode = jenis;
+    try {
+      if (jenis === "rapat-online") {
+        // Suara dari Zoom/Meet/YouTube: rekam audio sistem (loopback), bukan mikrofon.
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream.getVideoTracks().forEach((v) => v.stop());
+        if (!stream.getAudioTracks().length) {
+          tampil('<span class="err">Suara sistem tidak tertangkap. Coba lagi lalu pilih "Entire Screen" + centang "Share audio".</span>');
+          return;
+        }
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) {
+      tampil('<span class="err">Rekaman gagal dibuka: ' + err.name + "</span>");
+      return;
+    }
+    chunks = []; mulaiRapat = Date.now();
     rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
-      talk.classList.remove("rec");
-      talkTitle.textContent = "Memproses…"; talkSub.textContent = "sebentar";
       const blob = new Blob(chunks, { type: "audio/webm" });
-      const r = await window.lockin.speak(new Uint8Array(await blob.arrayBuffer()));
-      if (r.error) { led.style.background = "var(--bad)"; talkTitle.textContent = "Gagal"; talkSub.textContent = "coba lagi"; tampil('<span class="err">' + r.error + "</span>"); return; }
-      led.style.background = "var(--ok)";
-      talkTitle.textContent = "Bicara sekarang"; talkSub.textContent = "tekan, ucapkan, tekan lagi";
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (jenis === "rapat" || jenis === "rapat-online") {
+        statusBicara(false, "Menyusun ringkasan…", "rapat " + Math.max(1, Math.round((Date.now() - mulaiRapat) / 60000)) + " menit");
+        $("rapatTxt").textContent = "Rekam rapat (mic)";
+        $("rapatOnlineTxt").textContent = "rapat online";
+        $("btnRapat").classList.remove("on");
+        $("btnRapatOnline").classList.remove("on");
+        const r = await window.lockin.meeting(bytes);
+        if (r.error) { tampil('<span class="err">' + r.error + "</span>"); statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi"); return; }
+        tampil('<b>' + r.title + '</b><span class="kutip">tersimpan di Notes</span>' +
+          '<div class="item"><span>' + (r.summary || "").replace(/\n/g, "<br>").slice(0, 500) + "</span></div>");
+        statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi");
+        muatNotif(false);
+        return;
+      }
+      statusBicara(false, "Memproses…", "sebentar");
+      const r = await window.lockin.speak(bytes);
+      if (r.error) { statusBicara(false, "Gagal", "coba lagi"); tampil('<span class="err">' + r.error + "</span>"); return; }
+      statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi");
       tampilHasil(r); muatHari();
     };
     rec.start();
-    talk.classList.add("rec"); led.style.background = "var(--bad)";
-    talkTitle.textContent = "Merekam…"; talkSub.textContent = "tekan lagi untuk berhenti";
+    if (jenis === "rapat" || jenis === "rapat-online") {
+      const tombol = jenis === "rapat-online" ? $("btnRapatOnline") : $("btnRapat");
+      tombol.classList.add("on");
+      if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "merekam suara sistem…";
+      else $("rapatTxt").textContent = "merekam rapat… tekan untuk berhenti";
+      statusBicara(true, "Merekam rapat…", "pill boleh ditutup, rekaman lanjut");
+    } else {
+      statusBicara(true, "Merekam…", "tekan lagi untuk berhenti");
+    }
   }
-  talk.addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulai(); });
 
-  document.getElementById("aiKirim").addEventListener("click", async () => {
-    const inp = document.getElementById("aiText");
-    const teks = inp.value.trim();
+  talk.addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("cepat"); });
+  $("btnRapat").addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("rapat"); });
+  $("btnRapatOnline").addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("rapat-online"); });
+
+  $("aiKirim").addEventListener("click", async () => {
+    const inp = $("aiText"), teks = inp.value.trim();
     if (!teks) return;
     tampil('<span class="kutip">memproses…</span>');
     const r = await window.lockin.ask(teks);
@@ -514,8 +570,7 @@
     if (open) { tellHover(true); muatHari(); muatNotif(false); }
   });
 
-  muatHari();
-  muatNotif(false);
+  muatHari(); muatNotif(false);
   setInterval(muatHari, 60000);
   setInterval(() => muatNotif(false), 120000);
 </script>

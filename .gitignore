@@ -50,3 +50,6 @@ next-env.d.ts
 /dist-exe
 /pack-next
 /.next
+electron/shot.js
+electron/test_loopback.js
+electron/kosong.html

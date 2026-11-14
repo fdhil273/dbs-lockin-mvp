@@ -61,6 +61,34 @@ export async function GET() {
     });
   }
 
+  const todayTasks = open
+    .filter((t) => t.dueDate && t.dueDate >= startOfDay && t.dueDate < endOfDay)
+    .map((t) => ({ id: t.id, title: t.title, at: t.dueDate, quadrant: t.quadrant }));
+
+  // Tugas telat otomatis masuk notifikasi (sekali per hari per tugas).
+  try {
+    const tenggat = overdue.slice(0, 6);
+    if (tenggat.length) {
+      const judul = tenggat.map((t) => "Terlambat: " + t.title);
+      const sudah = await prisma.notification.findMany({
+        where: { userId, title: { in: judul }, createdAt: { gte: startOfDay } },
+        select: { title: true },
+      });
+      const ada = new Set(sudah.map((s) => s.title));
+      const baru = tenggat
+        .filter((t) => !ada.has("Terlambat: " + t.title))
+        .map((t) => ({
+          userId,
+          title: "Terlambat: " + t.title,
+          body: "Jatuh tempo " + (t.dueDate ? t.dueDate.toLocaleDateString("id-ID") : "-") + " — selesaikan atau hapus.",
+          link: "task:" + t.id,
+        }));
+      if (baru.length) await prisma.notification.createMany({ data: baru });
+    }
+  } catch (e) {
+    console.error("notif telat gagal:", e);
+  }
+
   // Yang perlu diingatkan sekarang: telat, atau jatuh tempo < 30 menit lagi.
   const in30 = new Date(now.getTime() + 30 * 60 * 1000);
   const dueSoon = open
@@ -72,7 +100,8 @@ export async function GET() {
     now: now.toISOString(),
     todayEvents,
     nextEvents,
-    overdue: overdue.slice(0, 4).map((t) => ({ id: t.id, title: t.title, at: t.dueDate })),
+    todayTasks,
+    overdue: overdue.slice(0, 6).map((t) => ({ id: t.id, title: t.title, at: t.dueDate })),
     overdueCount: overdue.length,
     soon,
     noDate,
