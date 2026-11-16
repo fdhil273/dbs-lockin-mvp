@@ -10,7 +10,7 @@ function renderIsi(isi: string) {
   const bagian = isi.split(/(!\[[^\]]*\]\([^)]*\))/g);
   return bagian.map((b, i) => {
     const m = b.match(/!\[[^\]]*\]\(([^)]*)\)/);
-    if (m && m[1].startsWith("data:image")) {
+    if (m && (m[1].startsWith("data:image") || m[1].startsWith("/api/file/"))) {
       // eslint-disable-next-line @next/next/no-img-element
       return <img key={i} src={m[1]} alt="gambar catatan" className="rounded-xl border border-venus/40 max-h-72 my-2" />;
     }
@@ -42,8 +42,13 @@ export default function NotesPage() {
     c.width = Math.round(bmp.width * skala);
     c.height = Math.round(bmp.height * skala);
     c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-    const dataUrl = c.toDataURL("image/jpeg", 0.8);
-    setFormData((f) => ({ ...f, content: (f.content ? f.content + "\n" : "") + "![gambar](" + dataUrl + ")" }));
+    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+    if (!blob) { setUnggahGambar(false); return; }
+    // Simpan sebagai file di server: isi catatan jadi tautan pendek, bukan teks panjang.
+    const r = await fetch("/api/notes/img", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) { alert(j.error || "gagal mengunggah gambar"); setUnggahGambar(false); return; }
+    setFormData((f) => ({ ...f, content: (f.content ? f.content + "\n" : "") + "![gambar](" + j.url + ")" }));
     setUnggahGambar(false);
   };
 
@@ -224,6 +229,20 @@ export default function NotesPage() {
                   placeholder="Tulis ide atau detail rapat di sini..."
                   className="w-full bg-amber-50/30 border border-amber-200/60 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-400/50 focus:outline-none text-amber-900 resize-none custom-scrollbar" 
                 />
+                {/* Pratinjau gambar: supaya orang awam tidak mengira tautannya teks error */}
+                {(() => {
+                  const srcs = [...formData.content.matchAll(/!\[[^\]]*\]\((\/api\/file\/[^)]+|data:image[^)]*)\)/g)].map((m) => m[1]);
+                  if (!srcs.length) return null;
+                  return (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {srcs.map((s, i) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img key={i} src={s} alt="pratinjau gambar" className="h-20 w-auto rounded-lg border border-amber-200 object-cover" />
+                      ))}
+                    </div>
+                  );
+                })()}
+                <p className="text-[10px] text-amber-900/40 mt-1">Gambar disimpan sebagai file; di isi catatan hanya muncul tautan pendek.</p>
               </div>
 
               <div>

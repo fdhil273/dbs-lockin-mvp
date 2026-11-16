@@ -8,6 +8,7 @@ import { getProjectById, addMemberToProject, updateMemberRole, removeMember, lea
 import { createTask, toggleTaskStatus, deleteTask, editTask } from "@/app/actions/task";
 import { createNote, deleteNote, editNote } from "@/app/actions/note";
 import { deleteAttachment } from "@/app/actions/attachment";
+import { getFinances, addFinance, deleteFinance } from "@/app/actions/finance";
 
 const formatFileSize = (bytes: number) =>
   bytes < 1024 * 1024
@@ -109,6 +110,10 @@ export default function ProjectDetail() {
   const [isDragging, setIsDragging] = useState(false);
   const [previewFile, setPreviewFile] = useState<AttachmentRow | null>(null);
 
+  // KEUANGAN PROJECT (masuk/keluar yang ditempel ke project ini)
+  const [keuangan, setKeuangan] = useState<any[]>([]);
+  const [uangForm, setUangForm] = useState({ type: "OUT", amount: "", description: "" });
+
   const fetchProjectDetail = async (showLoader = true) => {
     if (showLoader) setIsLoading(true);
     const data = await getProjectById(projectId);
@@ -118,6 +123,29 @@ export default function ProjectDetail() {
   };
 
   useEffect(() => { fetchProjectDetail(); }, [projectId]);
+
+  useEffect(() => {
+    getFinances().then((rows) => setKeuangan(rows.filter((r: any) => r.projectId === projectId))).catch(() => {});
+  }, [projectId]);
+
+  // ================= HANDLER KEUANGAN =================
+  const totalUang = keuangan.reduce((n, r) => n + (r.type === "IN" ? r.amount : -r.amount), 0);
+
+  const simpanUang = async () => {
+    const nominal = Number(String(uangForm.amount).replace(/\D/g, ""));
+    if (!nominal) return alert("Nominal belum diisi.");
+    const hari = new Date().toISOString().slice(0, 10);
+    await addFinance(uangForm.type, nominal, uangForm.description || "-", hari, projectId);
+    const rows = await getFinances();
+    setKeuangan(rows.filter((r: any) => r.projectId === projectId));
+    setUangForm({ type: "OUT", amount: "", description: "" });
+  };
+
+  const hapusUang = async (id: string) => {
+    if (!confirm("Hapus catatan keuangan ini?")) return;
+    await deleteFinance(id);
+    setKeuangan(keuangan.filter((r) => r.id !== id));
+  };
 
   // ================= HANDLER TASKS =================
   const handleToggleTask = (taskId: string, currentStatus: string) => {
@@ -460,6 +488,61 @@ export default function ProjectDetail() {
               </div>
             )}
           </div>
+          {/* KEUANGAN PROJECT */}
+          <div className="bg-white rounded-3xl p-6 shadow-sm border border-venus/30">
+            <div className="flex justify-between items-center mb-4 pb-4 border-b border-venus/30">
+              <h3 className="font-extrabold text-galaxy">Keuangan Project</h3>
+              <span className={`text-sm font-extrabold ${totalUang >= 0 ? "text-emerald-600" : "text-red-500"}`}>
+                {totalUang >= 0 ? "+" : "-"}Rp {Math.abs(totalUang).toLocaleString("id-ID")}
+              </span>
+            </div>
+
+            <div className="space-y-2 mb-4 max-h-56 overflow-auto">
+              {keuangan.length === 0 ? (
+                <p className="text-xs text-galaxy/40 py-4 text-center">Belum ada catatan uang untuk project ini.</p>
+              ) : (
+                keuangan.map((r) => (
+                  <div key={r.id} className="flex items-center gap-3 p-2.5 rounded-xl bg-[#F8F9FB] border border-venus/20">
+                    <span className={`text-[10px] font-extrabold px-2 py-1 rounded-lg ${r.type === "IN" ? "bg-emerald-100 text-emerald-700" : "bg-red-50 text-red-600"}`}>
+                      {r.type === "IN" ? "MASUK" : "KELUAR"}
+                    </span>
+                    <span className="flex-1 min-w-0 text-xs font-bold text-galaxy truncate">{r.description || "-"}</span>
+                    <span className="text-xs font-extrabold text-galaxy/70">Rp {r.amount.toLocaleString("id-ID")}</span>
+                    <button onClick={() => hapusUang(r.id)} className="text-galaxy/30 hover:text-red-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                value={uangForm.type}
+                onChange={(e) => setUangForm({ ...uangForm, type: e.target.value })}
+                className="px-3 py-2 rounded-xl border border-venus/50 text-xs font-bold text-galaxy bg-white"
+              >
+                <option value="OUT">Keluar</option>
+                <option value="IN">Masuk</option>
+              </select>
+              <input
+                value={uangForm.amount}
+                onChange={(e) => setUangForm({ ...uangForm, amount: e.target.value })}
+                placeholder="Nominal (Rp)"
+                inputMode="numeric"
+                className="flex-1 min-w-[110px] px-3 py-2 rounded-xl border border-venus/50 text-xs text-galaxy"
+              />
+              <input
+                value={uangForm.description}
+                onChange={(e) => setUangForm({ ...uangForm, description: e.target.value })}
+                placeholder="Keterangan"
+                className="flex-[2] min-w-[140px] px-3 py-2 rounded-xl border border-venus/50 text-xs text-galaxy"
+              />
+              <button onClick={simpanUang} className="px-4 py-2 rounded-xl bg-planetary text-white text-xs font-extrabold hover:bg-galaxy">Tambah</button>
+            </div>
+            <Link href="/dashboard/keuangan" className="inline-block mt-3 text-[11px] font-bold text-planetary hover:underline">
+              Buka halaman Keuangan lengkap →
+            </Link>
+          </div>
+
           {/* FILES */}
           <div
             className={`bg-white rounded-3xl p-6 shadow-sm border transition-colors ${isDragging ? "border-planetary bg-planetary/5" : "border-venus/30"}`}
