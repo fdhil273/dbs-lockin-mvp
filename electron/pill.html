@@ -270,7 +270,7 @@
 
         <div class="foot">
           <span><span class="kbd">Ctrl</span>+<span class="kbd">Space</span> buka/tutup</span>
-          <button id="quit">keluar</button>
+          <span style="display:flex;gap:8px"><button id="sembunyi">sembunyikan</button><button id="quit">keluar app</button></span>
         </div>
       </div>
     </div>
@@ -320,6 +320,7 @@
   island.addEventListener("click", () => { if (!document.body.classList.contains("open")) window.lockin.toggle(); });
   $("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
   $("quit").addEventListener("click", () => window.lockin.quit());
+  $("sembunyi").addEventListener("click", () => window.lockin.sembunyikan());
 
   function bukaTab(nama) {
     document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.tab === nama));

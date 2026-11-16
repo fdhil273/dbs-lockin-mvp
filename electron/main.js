@@ -177,6 +177,7 @@ function showMain(route = "/dashboard") {
 
 app.whenReady().then(async () => {
   await startServer();
+  setTimeout(cekPillAktif, 4000);
   // Pill butuh mikrofon; izin lain tetap ditolak.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
     cb(permission === "media" || permission === "audioCapture" || permission === "display-capture");
@@ -281,7 +282,16 @@ ipcMain.handle("voice:add", async (_e, bytes) => {
 });
 
 ipcMain.on("pill:open", (_e, route) => showMain(route || "/dashboard"));
-ipcMain.on("pill:quit", () => app.quit());
+// Tutup pill = sembunyikan saja. App tetap hidup (musik/rapat/notif lanjut).
+ipcMain.on("pill:sembunyi", () => {
+  if (pillWindow) pillWindow.hide();
+});
+
+// Keluar dari aplikasi: sengaja terpisah, harus ditekan di dalam pill.
+ipcMain.on("pill:quit", () => {
+  app.isQuitting = true;
+  app.quit();
+});
 
 // Data untuk pulau: jadwal hari ini, tugas mendekat, yang telat.
 ipcMain.handle("island:data", async () => {
@@ -373,6 +383,27 @@ ipcMain.handle("pill:month", async (_e, ym) => {
     return { error: String((e && e.message) || e) };
   }
 });
+
+// Setelan "tampilkan pill" dari halaman Setting: dipantau ringan.
+let pillAktifCache = true;
+async function cekPillAktif() {
+  try {
+    const r = await apiJalan("/api/prefs");
+    if (!r.ok || typeof r.data?.pillAktif !== "boolean") return;
+    const mau = r.data.pillAktif;
+    if (mau === pillAktifCache) return;
+    pillAktifCache = mau;
+    console.log("SETELAN pillAktif ->", mau);
+    if (!mau) {
+      if (pillWindow) pillWindow.hide();
+    } else if (pillWindow) {
+      pillWindow.show();
+    } else {
+      createPill();
+    }
+  } catch {}
+}
+setInterval(cekPillAktif, 20000);
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();

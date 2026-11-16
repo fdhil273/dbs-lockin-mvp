@@ -78,8 +78,12 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ noteId: note.id, title: judul, summary: summary.trim(), transcript });
-  } catch (e) {
+  } catch (e: any) {
     console.error("MEETING gagal:", e);
-    return NextResponse.json({ error: "gagal menyimpan catatan rapat" }, { status: 500 });
+    const m = String(e?.message || e);
+    const pesan = m.includes("AI lokal")
+      ? "Ringkasan gagal: AI lokal tidak menjawab. Cek Setting → Mesin AI → Uji mesin."
+      : "Ringkasan gagal dibuat. Transkrip masih bisa disimpan ulang.";
+    return NextResponse.json({ error: pesan }, { status: 503 });
   }
 }

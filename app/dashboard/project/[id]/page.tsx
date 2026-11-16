@@ -39,7 +39,11 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const extOf = (name: string) => (name.split(".").pop() || "").toLowerCase();
 const fileUrl = (file: AttachmentRow) => `/api/file/${file.projectId}/${file.storedName}`;
 
-function FilePreviewModal({ file, onClose }: { file: AttachmentRow; onClose: () => void }) {
+function FilePreviewModal({
+  file, onClose, onPrev, onNext, posisi,
+}: {
+  file: AttachmentRow; onClose: () => void; onPrev?: () => void; onNext?: () => void; posisi?: string;
+}) {
   const ext = extOf(file.name);
   const url = fileUrl(file);
 
@@ -47,10 +51,14 @@ function FilePreviewModal({ file, onClose }: { file: AttachmentRow; onClose: () 
     <div className="fixed inset-0 bg-galaxy/60 backdrop-blur-sm flex items-center justify-center z-[110] p-4" onClick={onClose}>
       <div className="bg-white w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-venus/40">
-          <div className="min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <button onClick={onPrev} disabled={!onPrev} className="w-8 h-8 rounded-lg border border-venus/50 text-galaxy/60 disabled:opacity-30 hover:border-planetary hover:text-planetary" title="File sebelumnya">‹</button>
+            <button onClick={onNext} disabled={!onNext} className="w-8 h-8 rounded-lg border border-venus/50 text-galaxy/60 disabled:opacity-30 hover:border-planetary hover:text-planetary" title="File berikutnya">›</button>
+          </div>
+          <div className="min-w-0 flex-1">
             <p className="font-extrabold text-galaxy text-sm truncate">{file.name}</p>
             <p className="text-[10px] font-bold text-galaxy/50 uppercase tracking-wider mt-0.5">
-              {formatFileSize(file.size)} · {file.uploader?.name || "Anggota"}
+              {formatFileSize(file.size)} · {file.uploader?.name || "Anggota"}{posisi ? " · " + posisi : ""}
             </p>
           </div>
           <div className="flex items-center gap-4 shrink-0">
@@ -728,7 +736,19 @@ export default function ProjectDetail() {
       )}
 
       {/* 4. MODAL PREVIEW FILE */}
-      {previewFile && <FilePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />}
+      {previewFile && (() => {
+        const daftar: AttachmentRow[] = project?.attachments || [];
+        const i = daftar.findIndex((f) => f.id === previewFile.id);
+        return (
+          <FilePreviewModal
+            file={previewFile}
+            posisi={i >= 0 ? `${i + 1} / ${daftar.length}` : undefined}
+            onClose={() => setPreviewFile(null)}
+            onPrev={i > 0 ? () => setPreviewFile(daftar[i - 1]) : undefined}
+            onNext={i >= 0 && i < daftar.length - 1 ? () => setPreviewFile(daftar[i + 1]) : undefined}
+          />
+        );
+      })()}
 
     </div>
   );

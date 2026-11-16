@@ -24,6 +24,27 @@ export default function AiEngineSettings() {
     })();
   }, []);
 
+  const [ujiMsg, setUjiMsg] = useState<{ ok: boolean; pesan: string } | null>(null);
+  const [ujiSibuk, setUjiSibuk] = useState(false);
+
+  // Cek mesin sebelum dipakai: kunci salah / server mati / model tanpa mode JSON.
+  const ujiMesin = async () => {
+    setUjiSibuk(true);
+    setUjiMsg(null);
+    try {
+      const r = await fetch("/api/ai/uji", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, baseUrl, model }),
+      });
+      const j = await r.json();
+      setUjiMsg({ ok: !!j.ok, pesan: j.pesan || (j.ok ? "Siap." : "Gagal.") });
+    } catch (e: any) {
+      setUjiMsg({ ok: false, pesan: "Uji gagal: " + String(e?.message || e) });
+    }
+    setUjiSibuk(false);
+  };
+
   const simpan = async () => {
     setSaving(true);
     setMsg("");
@@ -100,6 +121,13 @@ export default function AiEngineSettings() {
               className="bg-[#2e42a5] text-white px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 disabled:opacity-50"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Simpan Mesin AI
+            </button>
+            <button
+              onClick={ujiMesin}
+              disabled={ujiSibuk}
+              className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 text-sm font-bold hover:bg-gray-50 disabled:opacity-60"
+            >
+              {ujiSibuk ? "Menguji…" : "Uji mesin"}
             </button>
             {msg && (
               <span className={`text-sm flex items-center gap-1 ${msg === "Tersimpan" ? "text-emerald-600" : "text-rose-600"}`}>

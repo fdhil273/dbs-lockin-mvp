@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("lockin", {
   toggle: (next) => ipcRenderer.invoke("pill:toggle", next),
   open: (route) => ipcRenderer.send("pill:open", route),
   quit: () => ipcRenderer.send("pill:quit"),
+  sembunyikan: () => ipcRenderer.send("pill:sembunyi"),
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),
   hover: (over) => ipcRenderer.send("pill:hover", over),
   remind: () => ipcRenderer.send("pill:remind"),

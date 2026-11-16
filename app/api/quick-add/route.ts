@@ -215,8 +215,14 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ message: data.message || "", created });
-  } catch (e) {
+  } catch (e: any) {
     console.error("QUICK-ADD ERROR:", e);
-    return NextResponse.json({ error: "gagal memproses" }, { status: 500 });
+    const m = String(e?.message || e);
+    let pesan = "gagal memproses";
+    if (m.includes("AI lokal")) pesan = "AI lokal tidak menjawab. Nyalakan servernya (Setting → Mesin AI → Uji mesin).";
+    else if (m.includes("fetch failed") || m.includes("ENOTFOUND") || m.includes("ECONNREFUSED")) pesan = "Tak bisa menghubungi mesin AI. Periksa internet atau alamat server lokal.";
+    else if (m.includes("API key") || m.includes("401") || m.includes("403")) pesan = "Kunci AI ditolak. Periksa GEMINI_API_KEY di Setting.";
+    else if (m.includes("timeout") || m.includes("aborted")) pesan = "Mesin AI terlalu lama menjawab. Coba lagi atau pakai mesin lain.";
+    return NextResponse.json({ error: pesan }, { status: 503 });
   }
 }

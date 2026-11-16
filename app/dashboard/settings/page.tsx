@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { UserCircle2, CalendarDays, Lock, Camera, Edit, LogOut, Save, X, Loader2, CheckCircle2 } from "lucide-react";
 import { getUserProfile, updateUserProfile, saveAvatar } from "@/app/actions/settings";
 import AiEngineSettings from "@/components/AiEngineSettings";
+import PillSetting from "@/components/PillSetting";
 
 export default function SettingsPage() {
   const [formData, setFormData] = useState({
@@ -212,6 +213,8 @@ export default function SettingsPage() {
             </section>
 
           </div>
+
+          <PillSetting />
 
           <AiEngineSettings />
 
