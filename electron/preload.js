@@ -6,6 +6,9 @@ contextBridge.exposeInMainWorld("lockin", {
   open: (route) => ipcRenderer.send("pill:open", route),
   quit: () => ipcRenderer.send("pill:quit"),
   sembunyikan: () => ipcRenderer.send("pill:sembunyi"),
+  // Lagu yang sedang diputar + lirik sinkron
+  media: () => ipcRenderer.invoke("media:now"),
+  lirik: (isi) => ipcRenderer.invoke("media:lirik", isi),
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),
   hover: (over) => ipcRenderer.send("pill:hover", over),
   remind: () => ipcRenderer.send("pill:remind"),

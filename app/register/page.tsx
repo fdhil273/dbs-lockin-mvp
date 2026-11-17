@@ -32,7 +32,7 @@ export default function RegisterPage() {
       setError(result.error); 
       setIsLoading(false);
     } else {
-      router.push("/login"); 
+      router.push("/login?baru=1"); 
     }
   };
 

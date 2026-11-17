@@ -17,6 +17,7 @@ model User {
   // Mesin AI: "gemini" (API) atau "lokal" (llama.cpp / server OpenAI-compatible)
   avatar        String?         // foto profil (data URL, maks ~200 KB)
   pillAktif     Boolean         @default(true)   // tampilkan pill/island di desktop
+  persona       String?         // pelajar / pekerja / wirausaha / lainnya (dari onboarding)
   aiProvider    String          @default("gemini")
   aiBaseUrl     String?         @default("http://127.0.0.1:8080")
   aiModel       String?         @default("local")

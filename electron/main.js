@@ -423,6 +423,75 @@ async function cekPillAktif() {
 }
 setInterval(cekPillAktif, 20000);
 
+
+// ---- Musik: lagu yang sedang diputar di Windows (YouTube Music, Spotify, dll) ----
+function bacaMediaSekarang() {
+  return new Promise((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "media.ps1")],
+      { timeout: 8000, windowsHide: true },
+      (err, stdout) => {
+        if (err && !stdout) return resolve({ ada: false });
+        try {
+          resolve(JSON.parse(String(stdout).trim().split("\n").pop()));
+        } catch {
+          resolve({ ada: false });
+        }
+      }
+    );
+  });
+}
+
+ipcMain.handle("media:now", async () => {
+  try {
+    return await bacaMediaSekarang();
+  } catch {
+    return { ada: false };
+  }
+});
+
+// Lirik sinkron dari lrclib.net (gratis, tanpa kunci). Hasil disimpan sebentar.
+const cacheLirik = new Map();
+function uraiLrc(lrc) {
+  return String(lrc || "")
+    .split(/\r?\n/)
+    .map((baris) => {
+      const m = /^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$/.exec(baris.trim());
+      if (!m) return null;
+      const detik = Number(m[1]) * 60 + Number(m[2]) + Number(m[3].padEnd(3, "0")) / 1000;
+      const teks = m[4].trim();
+      return teks ? { t: detik, teks } : null;
+    })
+    .filter(Boolean);
+}
+
+ipcMain.handle("media:lirik", async (_e, isi) => {
+  const artis = String(isi?.artis || "").trim();
+  const judul = String(isi?.judul || "").trim();
+  if (!judul) return { baris: [] };
+  const kunci = artis + "|" + judul;
+  if (cacheLirik.has(kunci)) return cacheLirik.get(kunci);
+
+  try {
+    const url =
+      "https://lrclib.net/api/get?artist_name=" + encodeURIComponent(artis) +
+      "&track_name=" + encodeURIComponent(judul);
+    const r = await fetch(url, { signal: AbortSignal.timeout(9000) });
+    if (!r.ok) {
+      const kosong = { baris: [] };
+      cacheLirik.set(kunci, kosong);
+      return kosong;
+    }
+    const j = await r.json();
+    const hasil = { baris: uraiLrc(j.syncedLyrics), polos: j.plainLyrics || "" };
+    cacheLirik.set(kunci, hasil);
+    return hasil;
+  } catch {
+    return { baris: [] };
+  }
+});
+
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   if (serverProc) {

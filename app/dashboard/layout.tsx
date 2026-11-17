@@ -1,11 +1,21 @@
+import { redirect } from "next/navigation";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
+import { prisma } from "@/lib/prisma";
+import { getSessionUserId } from "@/lib/session";
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // User baru: sekali saja lewat halaman perkenalan (pilih mesin AI + peran).
+  const userId = await getSessionUserId();
+  if (userId) {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { persona: true } });
+    if (u && !u.persona) redirect("/onboarding");
+  }
+
   return (
     // Latar belakang aplikasi menggunakan abu-abu super muda agar kartu putih terlihat menonjol
     <div className="flex h-screen bg-[#F8F9FB] overflow-hidden font-sans selection:bg-planetary selection:text-white">

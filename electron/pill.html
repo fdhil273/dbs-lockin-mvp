@@ -72,6 +72,22 @@
     font-size: 8px; padding: 0 3px; border-radius: 999px; }
 
   /* bicara: fitur utama */
+
+  /* strip musik (lagu yang sedang diputar) */
+  .musik { display: none; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px;
+    border: 1px solid rgba(79,209,255,.28); background: rgba(79,209,255,.10); font-size: 10px; }
+  .musik.on { display: flex; }
+  .musik .ikon { font-size: 11px; }
+  .musik .teks { flex: 1; min-width: 0; }
+  .musik .lagu { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .musik .lirik { color: #9fe8ff; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* warna gelombang sesuai mode */
+  body.music .wave i { background: #4fd1ff; }
+  body.music .led { background: #4fd1ff; box-shadow: 0 0 8px #4fd1ff; }
+  body.rec .wave i { background: #ff8090; }
+  body.notifbaru .badge { animation: kedip 1.4s ease-in-out infinite; }
+
   .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px;
     border-radius: 14px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
     border: 1px solid rgba(111,91,255,.45);
@@ -198,6 +214,11 @@
           <button class="iconbtn" id="btnSize" title="Ukuran panel">⤢</button>
           <button class="iconbtn rel" id="btnNotif" title="Notifikasi">🔔<span class="n" id="notifN" style="display:none"></span></button>
           <button class="iconbtn" id="close" title="Tutup">✕</button>
+        </div>
+
+        <div class="musik" id="musik">
+          <span class="ikon">🎵</span>
+          <span class="teks"><span class="lagu" id="musikLagu">—</span><span class="lirik" id="musikLirik"></span></span>
         </div>
 
         <button class="talk" id="talk">
@@ -350,7 +371,49 @@
     const id = (selesai || hapus).dataset.selesai || (selesai || hapus).dataset.hapus;
     const r = selesai ? await window.lockin.task({ id, selesai: true }) : await window.lockin.task({ id, hapus: true });
     if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
-    muatHari(); muatNotif(false);
+  
+  // ---------- musik: lagu + lirik sinkron ----------
+  let laguKunci = "", barisLirik = [];
+
+  async function cekMusik() {
+    let m = null;
+    try { m = await window.lockin.media(); } catch { return; }
+    const strip = $("musik");
+    const putar = m && m.ada && m.status === "Playing" && m.judul;
+    if (!putar) {
+      document.body.classList.remove("music");
+      strip.classList.remove("on");
+      laguKunci = "";
+      return;
+    }
+
+    document.body.classList.add("music");
+    strip.classList.add("on");
+    $("musikLagu").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+
+    const kunci = (m.artis || "") + "|" + m.judul;
+    if (kunci !== laguKunci) {
+      laguKunci = kunci;
+      barisLirik = [];
+      try {
+        const l = await window.lockin.lirik({ artis: m.artis, judul: m.judul });
+        barisLirik = (l && l.baris) || [];
+      } catch { barisLirik = []; }
+    }
+
+    if (barisLirik.length) {
+      const pos = Number(m.posisi || 0);
+      let kini = "";
+      for (const b of barisLirik) { if (b.t <= pos + 0.4) kini = b.teks; else break; }
+      $("musikLirik").textContent = kini ? "“" + kini + "”" : "…";
+    } else {
+      $("musikLirik").textContent = "lirik tak tersedia";
+    }
+  }
+  cekMusik();
+  setInterval(cekMusik, 4000);
+
+  muatHari(); muatNotif(false);
     if (calYM) muatKalender(calYM);
   });
 
