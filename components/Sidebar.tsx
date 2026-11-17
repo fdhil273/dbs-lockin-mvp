@@ -39,7 +39,8 @@ export default function Sidebar() {
   // STATE UNTUK DATA USER DINAMIS
   const [userName, setUserName] = useState("Memuat...");
   const [userInitial, setUserInitial] = useState("-");
-  const [userRole, setUserRole] = useState("MEMBER"); 
+  const [userRole, setUserRole] = useState("MEMBER");
+  const [userAvatar, setUserAvatar] = useState<string | null>(null); 
 
   // AMBIL DATA DARI DATABASE SAAT SIDEBAR MUNCUL
   useEffect(() => {
@@ -55,7 +56,8 @@ export default function Sidebar() {
           setUserName(name);
           setUserInitial(name.charAt(0).toUpperCase());
           // Menarik role dari database (default ke "MEMBER" jika kosong)
-          setUserRole(user.role || "MEMBER"); 
+          setUserRole(user.role || "MEMBER");
+          setUserAvatar((user as any).avatar || null); 
         } else {
           setUserName("Tamu");
           setUserInitial("T");
@@ -152,9 +154,14 @@ export default function Sidebar() {
           >
             <div className="flex items-center overflow-hidden">
               {/* INISIAL DINAMIS */}
-              <div className="w-10 h-10 rounded-full bg-milkyway text-planetary flex items-center justify-center font-bold text-lg shrink-0">
-                {userInitial}
-              </div>
+              {userAvatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={userAvatar} alt="foto profil" className="w-10 h-10 rounded-full object-cover shrink-0 border border-white/20" />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-milkyway text-planetary flex items-center justify-center font-bold text-lg shrink-0">
+                  {userInitial}
+                </div>
+              )}
               {!isCollapsed && (
                 <div className="ml-3 truncate animate-in fade-in duration-300">
                   {/* NAMA DAN ROLE DINAMIS */}
