@@ -46,7 +46,7 @@
 
   /* gelombang rekam: tampil juga saat pill TERTUTUP */
   .wave { display: none; align-items: flex-end; gap: 2px; height: 14px; }
-  body.rec .wave { display: flex; }
+  body.rec .wave, body.music .wave { display: flex; }
   body.rec .led { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
   body.rec .nx { color: #ff9aa4; }
   .wave i { width: 2px; border-radius: 2px; background: #9c8cff; height: 4px; }
@@ -73,6 +73,18 @@
 
   /* bicara: fitur utama */
 
+
+  /* panel lirik besar (klik strip musik) */
+  body.lirikbesar .musik { display: none; }
+  .lirikpanel { display: none; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px;
+    border: 1px solid rgba(79,209,255,.30); background: linear-gradient(180deg, rgba(79,209,255,.16), rgba(79,209,255,.05)); }
+  body.lirikbesar .lirikpanel { display: flex; }
+  .lirikpanel .judul { font-size: 10px; color: #9fe8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lirikpanel .kini { font-size: 13.5px; font-weight: 650; line-height: 1.3; color: #eaf9ff; }
+  .lirikpanel .lanjut { font-size: 10.5px; color: rgba(159,232,255,.55); }
+  .lirikpanel .tutup { align-self: flex-end; border: 0; background: none; color: rgba(159,232,255,.7);
+    font: inherit; font-size: 9px; cursor: pointer; }
+
   /* strip musik (lagu yang sedang diputar) */
   .musik { display: none; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px;
     border: 1px solid rgba(79,209,255,.28); background: rgba(79,209,255,.10); font-size: 10px; }
@@ -84,6 +96,8 @@
 
   /* warna gelombang sesuai mode */
   body.music .wave i { background: #4fd1ff; }
+  body.music #capTime { display: none; }
+  body.music #capLagu { display: inline; color: #9fe8ff; }
   body.music .led { background: #4fd1ff; box-shadow: 0 0 8px #4fd1ff; }
   body.rec .wave i { background: #ff8090; }
   body.notifbaru .badge { animation: kedip 1.4s ease-in-out infinite; }
@@ -202,6 +216,7 @@
         <span>LockIn</span>
         <div class="wave"><i></i><i></i><i></i><i></i></div>
         <span class="nx" id="capTime">--:--</span>
+        <span class="nx" id="capLagu" style="display:none;max-width:96px"></span>
         <span class="badge" id="capBadge" style="display:none">0</span>
         <span class="led" id="led"></span>
       </div>
@@ -219,6 +234,13 @@
         <div class="musik" id="musik">
           <span class="ikon">🎵</span>
           <span class="teks"><span class="lagu" id="musikLagu">—</span><span class="lirik" id="musikLirik"></span></span>
+        </div>
+
+        <div class="lirikpanel" id="lirikPanel">
+          <span class="judul" id="lirikJudul">—</span>
+          <span class="kini" id="lirikKini">—</span>
+          <span class="lanjut" id="lirikLanjut"></span>
+          <button class="tutup" id="lirikTutup">kecilkan ▲</button>
         </div>
 
         <button class="talk" id="talk">
@@ -352,6 +374,10 @@
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => bukaTab(b.dataset.tab)));
   $("btnNotif").addEventListener("click", () => bukaTab("notif"));
 
+  // klik strip musik -> panel lirik besar
+  $("musik").addEventListener("click", () => document.body.classList.toggle("lirikbesar"));
+  $("lirikTutup").addEventListener("click", () => document.body.classList.remove("lirikbesar"));
+
   function baris(at, judul, opt = {}) {
     const kelas = "row" + (opt.late ? " late" : "");
     const cek = opt.id && !opt.ev
@@ -382,6 +408,7 @@
     const putar = m && m.ada && m.status === "Playing" && m.judul;
     if (!putar) {
       document.body.classList.remove("music");
+      document.body.classList.remove("lirikbesar");
       strip.classList.remove("on");
       laguKunci = "";
       return;
@@ -390,6 +417,7 @@
     document.body.classList.add("music");
     strip.classList.add("on");
     $("musikLagu").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+    $("capLagu").textContent = m.judul;
 
     const kunci = (m.artis || "") + "|" + m.judul;
     if (kunci !== laguKunci) {
@@ -406,8 +434,14 @@
       let kini = "";
       for (const b of barisLirik) { if (b.t <= pos + 0.4) kini = b.teks; else break; }
       $("musikLirik").textContent = kini ? "“" + kini + "”" : "…";
+      $("lirikJudul").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+      $("lirikKini").textContent = kini || "…";
+      const i = barisLirik.findIndex((b) => b.t > pos);
+      $("lirikLanjut").textContent = i > 0 ? "berikutnya: " + barisLirik[i].teks : "";
     } else {
       $("musikLirik").textContent = "lirik tak tersedia";
+      $("lirikKini").textContent = "lirik tak tersedia";
+      $("lirikLanjut").textContent = "";
     }
   }
   cekMusik();
@@ -467,8 +501,9 @@
     const [th, bl] = calYM.split("-").map(Number);
     $("calTitle").textContent = new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
     const grid = $("calGrid");
-    const dow = ["S", "S", "R", "K", "J", "S", "M"].map((x) => '<div class="dow">' + x + "</div>").join("");
-    const mulai = new Date(th, bl - 1, 1).getDay();
+    const dow = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((x) => '<div class="dow">' + x + "</div>").join("");
+    // Minggu Eropa/Indonesia mulai Senin: geser offset (Minggu=0 jadi 6).
+    const mulai = (new Date(th, bl - 1, 1).getDay() + 6) % 7;
     const jml = new Date(th, bl, 0).getDate();
     const kini = hariIniKey();
     let sel = "";

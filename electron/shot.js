@@ -51,6 +51,8 @@ ipcMain.handle("pill:month", () => ({
     [bulanIni + "-21"]: { tugas: [], acara: [{ id: "d", title: "Konsultasi pembimbing", at: new Date().toISOString() }] },
   },
 }));
+ipcMain.handle("media:now", () => ({ ada: true, judul: "Kami Belum Tentu", artis: ".Feast", posisi: 46, durasi: 233, status: "Playing" }));
+ipcMain.handle("media:lirik", () => ({ baris: [{ t: 45.4, teks: "Tiang masih berdiri" }, { t: 48, teks: "Bendera makin tinggi" }] }));
 ipcMain.handle("pill:task", () => ({ ok: true }));
 ipcMain.handle("pill:meeting", () => ({ title: "Rapat 14 Nov 2026 09.10", summary: "Ringkasan: tim menyepakati demo direkam Minggu." }));
 ipcMain.handle("pill:notif", () => ({ belum: 2, rows: [
