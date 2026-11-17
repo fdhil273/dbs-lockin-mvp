@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { UserCircle2, CalendarDays, Lock, Camera, Edit, LogOut, Save, X, Loader2, CheckCircle2 } from "lucide-react";
 import { getUserProfile, updateUserProfile, saveAvatar } from "@/app/actions/settings";
+import { logoutUser } from "@/app/actions/auth";
 import AiEngineSettings from "@/components/AiEngineSettings";
 import PillSetting from "@/components/PillSetting";
 
@@ -233,8 +234,11 @@ export default function SettingsPage() {
                 <button onClick={() => setIsEditing(true)} className="bg-[#2e42a5] text-white px-7 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-blue-800 transition-colors shadow-sm">
                   <Edit className="w-4 h-4" /> Edit
                 </button>
-                <button className="bg-white border border-gray-200 text-[#1e2a5e] px-7 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-50 transition-colors shadow-sm">
-                  <LogOut className="w-4 h-4" /> Logout
+                <button
+                  onClick={async () => { await logoutUser(); window.location.href = "/login"; }}
+                  className="bg-white border border-gray-200 text-[#1e2a5e] px-7 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-gray-50 transition-colors shadow-sm"
+                >
+                  <LogOut className="w-4 h-4" /> Logout / pindah akun
                 </button>
               </>
             )}

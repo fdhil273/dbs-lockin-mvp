@@ -175,6 +175,24 @@ function showMain(route = "/dashboard") {
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
+// Cegah app terbuka dua kali (bisa bikin jendela dengan sesi/user berbeda).
+const kunciSatuApp = app.requestSingleInstanceLock();
+if (!kunciSatuApp) {
+  console.log("APP sudah jalan — instance kedua ditutup");
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      showMain("/dashboard");
+    }
+    if (pillWindow) pillWindow.show();
+  });
+}
+
 app.whenReady().then(async () => {
   await startServer();
   setTimeout(cekPillAktif, 4000);

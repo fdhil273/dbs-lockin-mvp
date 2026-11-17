@@ -2,21 +2,18 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, UserCircle2 } from "lucide-react";
+import { Bell } from "lucide-react";
 import { countUnread } from "@/app/actions/notification";
 
 // Bar atas: notifikasi (kanan atas) + foto profil.
 export default function TopBar() {
   const [n, setN] = useState(0);
-  const [aku, setAku] = useState<{ nama: string; avatar: string | null }>({ nama: "", avatar: null });
 
   useEffect(() => {
     countUnread().then(setN).catch(() => {});
-    fetch("/api/prefs").then((r) => r.json()).then(setAku).catch(() => {});
     const t = setInterval(() => {
       countUnread().then(setN).catch(() => {});
-      fetch("/api/prefs").then((r) => r.json()).then(setAku).catch(() => {});
-    }, 30000);
+      }, 30000);
     return () => clearInterval(t);
   }, []);
 
@@ -35,15 +32,6 @@ export default function TopBar() {
         )}
       </Link>
 
-      <Link href="/dashboard/settings" className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-gray-100" title="Pengaturan profil">
-        {aku.avatar ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={aku.avatar} alt="foto profil" className="w-7 h-7 rounded-full object-cover border border-gray-200" />
-        ) : (
-          <UserCircle2 size={26} className="text-galaxy/40" />
-        )}
-        <span className="text-xs font-bold text-galaxy/70 max-w-[110px] truncate">{aku.nama || "Profil"}</span>
-      </Link>
     </div>
   );
 }

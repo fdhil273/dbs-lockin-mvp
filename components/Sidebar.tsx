@@ -1,5 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { logoutUser } from "@/app/actions/auth";
+
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -24,6 +27,7 @@ import {
 } from "lucide-react";
 
 export default function Sidebar() {
+  const router = useRouter();
   const [belumDibaca, setBelumDibaca] = useState(0);
   useEffect(() => {
     countUnread().then(setBelumDibaca).catch(() => {});
@@ -162,10 +166,14 @@ export default function Sidebar() {
             {!isCollapsed && <Settings className="w-4 h-4 text-sky/70 group-hover:text-white shrink-0 ml-2" />}
           </Link>
           
-          <Link href="/" title={isCollapsed ? "Logout" : ""} className={`w-full flex items-center py-3 text-sky/70 hover:bg-red-500/20 hover:text-red-300 rounded-xl font-medium transition-colors ${isCollapsed ? "justify-center px-0" : "px-4 justify-center"}`}>
+          <button
+            onClick={async () => { await logoutUser(); router.push("/login"); }}
+            title={isCollapsed ? "Logout" : ""}
+            className={`w-full flex items-center py-3 text-sky/70 hover:bg-red-500/20 hover:text-red-300 rounded-xl font-medium transition-colors ${isCollapsed ? "justify-center px-0" : "px-4 justify-center"}`}
+          >
             <LogOut className={`w-5 h-5 ${isCollapsed ? "" : "mr-3"} shrink-0`} />
             {!isCollapsed && <span className="animate-in fade-in duration-300 whitespace-nowrap">Logout</span>}
-          </Link>
+          </button>
         </div>
       </aside>
     </>
