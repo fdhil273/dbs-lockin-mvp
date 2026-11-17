@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 export default function PillSetting() {
   const [aktif, setAktif] = useState(true);
   const [sibuk, setSibuk] = useState(true);
+  const [build, setBuild] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/prefs")
@@ -13,6 +14,18 @@ export default function PillSetting() {
       .then((j) => setAktif(j.pillAktif !== false))
       .catch(() => {})
       .finally(() => setSibuk(false));
+    fetch("/api/versi")
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.build) {
+          setBuild(
+            new Date(j.build).toLocaleString("id-ID", {
+              day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+            })
+          );
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const ubah = async () => {
@@ -48,6 +61,7 @@ export default function PillSetting() {
           />
         </button>
       </div>
+      <p className="text-[11px] text-gray-400 mt-2">Versi terpasang: <b className="text-gray-500">{build || "mengecek…"}</b></p>
       <p className="text-[11px] text-gray-400 mt-3">
         Perubahan berlaku dalam ±20 detik (atau langsung saat app dibuka ulang). Tombol Ctrl+Space tetap
         bisa memunculkan pill kapan saja.

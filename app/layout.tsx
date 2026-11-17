@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import ElectronGuard from "@/components/ElectronGuard";
 
 // Font dari sistem, bukan Google Fonts: build offline tetap jalan dan tidak ada
 // permintaan jaringan saat start. (Inter/Geist diganti stack lokal.)
@@ -22,7 +23,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         } as React.CSSProperties
       }
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <ElectronGuard />
+        {children}
+      </body>
     </html>
   );
 }
