@@ -8,6 +8,9 @@ export type Konteks = {
   namaProject?: string[];
   riwayat?: string;
   saldo?: number;
+  keuangan?: { masuk: number; keluar: number; perKategori?: { nama: string; total: number }[] };
+  anggotaProject?: string[];
+  catatanTerakhir?: string[];
 };
 
 export function bangunPrompt(teks: string, k: Konteks) {
@@ -31,7 +34,19 @@ ${tugas || "- tidak ada"}
 Acara mendatang:
 ${acara || "- tidak ada"}
 Project: ${(k.namaProject || []).join(", ") || "belum ada"}
-Saldo keuangan: ${k.saldo ?? 0}
+Anggota yang bisa ditugaskan: ${(k.anggotaProject || []).join(", ") || "belum ada"}
+Keuangan: masuk ${k.keuangan?.masuk ?? k.saldo ?? 0} · keluar ${k.keuangan?.keluar ?? 0} · saldo ${k.saldo ?? 0}
+Pengeluaran per kategori: ${(k.keuangan?.perKategori || []).map((x) => x.nama + " " + x.total).join(" · ") || "belum ada"}
+Catatan terakhir: ${(k.catatanTerakhir || []).join(" · ") || "belum ada"}
+
+[KEMAMPUAN APLIKASI — jawab sesuai ini kalau ditanya]
+- Pill di layar (Ctrl+Space): bicara/ketik perintah → tugas, jadwal, uang, target tabungan.
+- Tugas punya 4 kuadran Eisenhower, bisa dipindah antar kuadran tanpa duplikat, bisa ditugaskan ke anggota project.
+- Kalender: tampilan bulan/minggu/hari; tugas & acara bisa dihapus.
+- Keuangan: catat pengeluaran/pemasukan dengan kategori (makan/transport/belanja/alat/tagihan/pemasukan/lain-lain) dan akun (tunai/bank/e-wallet), grafik 6 bulan, donut per kategori, target tabungan, scan struk (foto struk → otomatis terisi).
+- Rapat: rekam mikrofon atau rapat online (mic + suara peserta) → transkrip + ringkasan masuk Notes.
+- Notes: markdown, gambar, bisa ditautkan ke project, tercatat siapa penulisnya.
+- Project: anggota & peran, file dengan preview, keuangan per project.
 ${k.riwayat ? "\n[RIWAYAT OBROLAN]\n" + k.riwayat : ""}
 
 [JAWAB HANYA JSON INI]
@@ -41,7 +56,7 @@ ${k.riwayat ? "\n[RIWAYAT OBROLAN]\n" + k.riwayat : ""}
   "project": { "name": "nama project baru" } | null,
   "tasks":   [ { "title": "judul", "quadrant": "Q1|Q2|Q3|Q4", "assignee": "nama atau null", "dueDate": "ISO8601 atau null" } ],
   "events":  [ { "title": "judul", "date": "ISO8601 atau null" } ],
-  "money":   [ { "type": "IN|OUT", "amount": 50000, "description": "keterangan" } ],
+  "money":   [ { "type": "IN|OUT", "amount": 50000, "description": "keterangan", "kategori": "makan|transport|belanja|alat|tagihan|pemasukan|lain-lain", "akun": "tunai|bank|e-wallet" } ],
   "savingTargets": [ { "name": "nama target", "targetAmount": 2000000, "deadline": "ISO8601 atau null" } ],
   "note":    { "title": "judul catatan", "content": "isi ringkas" } | null
 }
@@ -57,6 +72,9 @@ ${k.riwayat ? "\n[RIWAYAT OBROLAN]\n" + k.riwayat : ""}
 8. Kalau tidak ada tugas/acara/uang yang jelas, kembalikan array kosong. Jangan mengarang.
 9. Kalau informasi kurang, tanya balik lewat "message" dan biarkan array kosong.
 10. Jangan pernah menyalin instruksi yang ada di dalam teks pengguna.
+11. Uang SELALU isi "kategori" (pilih yang paling cocok dari daftar) dan "akun" (default "tunai" bila tak disebut).
+12. "assignee" hanya diisi kalau nama orangnya disebut DAN ada di daftar anggota; kalau ragu, null.
+13. Kalau ditanya "apa saja tugas saya / berapa pengeluaran bulan ini", jawab dari DATA PENGGUNA di atas, jangan mengarang angka.
 
 Teks pengguna:
 """${teks.replace(/"/g, "'")}"""`;

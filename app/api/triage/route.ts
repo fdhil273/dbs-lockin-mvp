@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { bangunPrompt } from "@/lib/ai-prompt";
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { cookies } from 'next/headers';
@@ -25,76 +26,65 @@ export async function POST(req: NextRequest) {
 
     const userId = await getActiveUserId();
     
-    // 1. Ambil Konteks Database (Task yang sudah ada)
-    let dbContext = "Tidak ada data.";
+    // 1. Konteks lengkap dari DB (tugas, project, keuangan, anggota, catatan)
+    let prompt = "";
     if (userId) {
       try {
-        const userTasks = await prisma.task.findMany({ where: { userId: userId }, orderBy: { createdAt: 'desc' }, take: 10, select: { title: true, quadrant: true, type: true, dueDate: true } });
-        if (userTasks.length > 0) dbContext = JSON.stringify(userTasks);
-      } catch (dbError) { console.warn("Gagal query DB"); }
-    }
+        const [tugas, projectRows, masuk, keluar, perKategori, anggota, catatan] = await Promise.all([
+          prisma.task.findMany({
+            where: { userId },
+            orderBy: { createdAt: "desc" },
+            take: 40,
+            select: { title: true, type: true, quadrant: true, status: true, dueDate: true },
+          }),
+          prisma.project.findMany({ where: { ownerId: userId }, select: { name: true }, take: 10 }),
+          prisma.finance.aggregate({ where: { userId, type: "IN" }, _sum: { amount: true } }),
+          prisma.finance.aggregate({ where: { userId, type: "OUT" }, _sum: { amount: true } }),
+          prisma.finance.groupBy({ by: ["kategori"], where: { userId, type: "OUT" }, _sum: { amount: true }, orderBy: { _sum: { amount: "desc" } }, take: 5 }),
+          prisma.user.findMany({ where: { id: { not: userId } }, select: { name: true }, take: 10 }),
+          prisma.note.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3, select: { title: true } }),
+        ]);
 
-    // 2. Ambil Riwayat Percakapan (Agar AI nyambung di sesi yang sama)
-    let chatContext = "";
-    if (userId && sessionId) {
-      try {
-        const pastChats = await prisma.aiChat.findMany({
-          where: { userId, OR: [{ sessionId: sessionId }, { id: sessionId }] },
-          // Ambil yang TERBARU dulu, lalu balik urutannya: konteks tetap nyambung
-          // walau percakapan sudah lebih dari 6 pesan.
-          orderBy: { createdAt: 'desc' },
-          take: 8
-        });
-        if (pastChats.length > 0) {
-          chatContext = pastChats
-            .slice()
-            .reverse()
-            .map(c => `User: ${c.prompt}\nAI: ${c.response}`)
-            .join("\n\n");
+        // 2. Riwayat percakapan sesi ini (biar nyambung)
+        let riwayat = "";
+        if (sessionId) {
+          const pastChats = await prisma.aiChat.findMany({
+            where: { userId, OR: [{ sessionId }, { id: sessionId }] },
+            orderBy: { createdAt: "desc" },
+            take: 8,
+          });
+          if (pastChats.length) {
+            riwayat = pastChats.slice().reverse().map((c) => `User: ${c.prompt}\nAI: ${c.response}`).join("\n\n");
+          }
         }
-      } catch (e) { console.warn("Gagal ambil history sesi"); }
-    }
 
-    // 3. Beritahu AI Waktu Sekarang (Penting untuk Jadwal & Kalender)
-    const today = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite", generationConfig: { responseMimeType: "application/json" } });
-
-    const prompt = `
-      Anda adalah LockIn AI, asisten produktivitas eksekutif.
-      Waktu server saat ini: ${today}
-
-      [DATA DATABASE JADWAL & TUGAS PENGGUNA]
-      ${dbContext}
-      
-      [RIWAYAT OBROLAN SESI INI]
-      ${chatContext || "Ini adalah pesan pertama dari pengguna."}
-      
-      Instruksi: Tentukan apakah ini "chat" atau "triage". JIKA ada riwayat obrolan di atas, gunakan konteks tersebut untuk menyambung pembicaraan.
-      
-      WAJIB membalas dengan JSON skema ini:
-      {
-        "type": "chat" atau "triage",
-        "project": { "name": "nama project" } atau null,
-        "message": "Balasan obrolan ATAU ringkasan rapat",
-        "tasks": [ 
-          { "title": "Nama", "quadrant": "Q1/Q2/Q3/Q4", "assignee": "Nama", "dueDate": "YYYY-MM-DDTHH:mm:ssZ (Opsional isi jika ada)" } 
-        ],
-        "events": [ 
-          { "title": "Deskripsi", "date": "YYYY-MM-DDTHH:mm:ssZ (Wajib diisi jika ada informasi waktu acara/jadwal)" } 
-        ],
-        "money": [ { "type": "IN" atau "OUT", "amount": 50000, "description": "keterangan" } ],
-        "savingTargets": [ { "name": "nama target", "targetAmount": 2000000, "deadline": "ISO8601 atau null" } ],
-        "note": { "title": "judul", "content": "isi" } atau null
+        prompt = bangunPrompt(transcript, {
+          waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
+          tugasTerbuka: tugas
+            .filter((x) => x.type !== "EVENT" && x.status !== "DONE")
+            .map((x) => ({ title: x.title, quadrant: x.quadrant, dueDate: x.dueDate ? x.dueDate.toISOString().slice(0, 10) : null })),
+          acaraMendatang: tugas
+            .filter((x) => x.type === "EVENT" && x.dueDate)
+            .map((x) => ({ title: x.title, at: x.dueDate!.toISOString().slice(0, 16).replace("T", " ") })),
+          namaProject: projectRows.map((x) => x.name),
+          saldo: (masuk._sum.amount || 0) - (keluar._sum.amount || 0),
+          keuangan: {
+            masuk: masuk._sum.amount || 0,
+            keluar: keluar._sum.amount || 0,
+            perKategori: perKategori.filter((r: any) => r.kategori).map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
+          },
+          anggotaProject: anggota.map((u) => u.name || "Anggota"),
+          catatanTerakhir: catatan.map((n) => n.title),
+          riwayat,
+        });
+      } catch (e) {
+        console.warn("Konteks DB gagal, pakai prompt minimal");
       }
-      Aturan judul: tulis judul yang spesifik dan bervariasi (jangan selalu diawali "Belajar"/"Meeting"),
-      maksimal 8 kata, bahasa Indonesia.
-      Jika pengguna minta MEMBUAT PROJECT baru, isi "project" dan taruh tugasnya di "tasks".
-      Uang: "50rb" = 50000, "1,5jt" = 1500000. "nabung/target buat X" masuk savingTargets, BUKAN money.
-      Isi "note" hanya kalau pengguna minta dicatatkan (mis. ringkasan rapat). Obrolan biasa: note null.
-      Jangan mengarang data yang tidak disebut pengguna.
-      Teks Pengguna: "${transcript}"
-    `;
-
+    }
+    if (!prompt) {
+      prompt = bangunPrompt(transcript, { waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) });
+    }
+    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite", generationConfig: { responseMimeType: "application/json" } });
     const result = await model.generateContent(prompt);
     const triageData = JSON.parse(result.response.text());
 

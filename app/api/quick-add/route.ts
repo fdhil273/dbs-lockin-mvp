@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
 
     // Konteks nyata: tugas terbuka, acara, project, saldo — supaya AI nyambung
     // dengan isi aplikasi, bukan cuma dengan pesan terakhir.
-    const [tugas, projectRows, masuk, keluar] = await Promise.all([
+    const [tugas, projectRows, masuk, keluar, perKategori, anggota, catatan] = await Promise.all([
       prisma.task.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
@@ -63,6 +63,9 @@ export async function POST(req: NextRequest) {
       prisma.project.findMany({ where: { ownerId: userId }, select: { name: true }, take: 10 }),
       prisma.finance.aggregate({ where: { userId, type: "IN" }, _sum: { amount: true } }),
       prisma.finance.aggregate({ where: { userId, type: "OUT" }, _sum: { amount: true } }),
+      prisma.finance.groupBy({ by: ["kategori"], where: { userId, type: "OUT" }, _sum: { amount: true }, orderBy: { _sum: { amount: "desc" } }, take: 5 }),
+      prisma.user.findMany({ where: { id: { not: userId } }, select: { name: true }, take: 10 }),
+      prisma.note.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3, select: { title: true } }),
     ]);
 
     const saldo = (masuk._sum.amount || 0) - (keluar._sum.amount || 0);
@@ -80,6 +83,15 @@ export async function POST(req: NextRequest) {
         .map((x) => ({ title: x.title, at: x.dueDate!.toISOString().slice(0, 16).replace("T", " ") })),
       namaProject: projectRows.map((x) => x.name),
       saldo,
+      keuangan: {
+        masuk: masuk._sum.amount || 0,
+        keluar: keluar._sum.amount || 0,
+        perKategori: perKategori
+          .filter((r: any) => r.kategori)
+          .map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
+      },
+      anggotaProject: anggota.map((u) => u.name || "Anggota"),
+      catatanTerakhir: catatan.map((n) => n.title),
     });
 
     const raw = await jalankanAi(userId, prompt);
@@ -197,7 +209,11 @@ export async function POST(req: NextRequest) {
       if (!Number.isFinite(nominal) || nominal <= 0) continue;
       const type = m?.type === "IN" ? "IN" : "OUT";
       const desc = String(m?.description || "").slice(0, 200) || null;
-      await prisma.finance.create({ data: { userId, type, amount: nominal, description: desc, date: new Date() } });
+      const kategori = ["makan", "transport", "belanja", "alat", "tagihan", "pemasukan", "lain-lain"].includes(String(m?.kategori))
+        ? String(m.kategori)
+        : type === "IN" ? "pemasukan" : "lain-lain";
+      const akun = ["tunai", "bank", "e-wallet"].includes(String(m?.akun)) ? String(m.akun) : "tunai";
+      await prisma.finance.create({ data: { userId, type, amount: nominal, description: desc, date: new Date(), kategori, akun } });
       created.push({ type: type === "IN" ? "uang masuk" : "uang keluar", title: `${nominal}${desc ? " · " + desc : ""}` });
     }
 

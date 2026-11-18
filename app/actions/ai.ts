@@ -135,12 +135,39 @@ export async function saveTriageResult(
       await prisma.note.create({ data: { title: opsi.judulCatatan || "Rekaman meeting", content: data.message || data.summary, aiSummary: data.message || data.summary, userId, projectId: validProjectId } });
     }
     
-    // Simpan Tugas beserta Tanggalnya (jika ada)
+    // Daftar anggota project: dipakai untuk menerjemahkan nama -> id penanggung jawab.
+    let anggota: { id: string; name: string }[] = [];
+    if (validProjectId) {
+      const p = await prisma.project.findUnique({
+        where: { id: validProjectId },
+        select: {
+          owner: { select: { id: true, name: true } },
+          members: { select: { user: { select: { id: true, name: true } } } },
+        },
+      });
+      if (p) {
+        const semua = [p.owner, ...p.members.map((m) => m.user)].filter(Boolean) as any[];
+        anggota = semua.map((u) => ({ id: u.id, name: u.name || "Anggota" }));
+      }
+    }
+
+    // Simpan Tugas beserta Tanggal & penanggung jawabnya (jika ada)
     if (data.tasks && Array.isArray(data.tasks)) {
       const taskPromises = data.tasks.map((task: any) => {
-        const noteContent = task.assignee ? `Ditugaskan kepada: ${task.assignee}` : null;
+        const nama = task.assignee ? String(task.assignee).toLowerCase().trim() : "";
+        const cocok = nama ? anggota.find((a) => a.name.toLowerCase().includes(nama) || nama.includes(a.name.toLowerCase())) : null;
         const parsedDate = task.dueDate ? new Date(task.dueDate) : null;
-        return prisma.task.create({ data: { title: task.title, quadrant: task.quadrant || "Q4", status: "TODO", type: "TASK", note: noteContent, dueDate: parsedDate, userId, projectId: validProjectId }});
+        return prisma.task.create({ data: {
+          title: task.title,
+          quadrant: task.quadrant || "Q4",
+          status: "TODO",
+          type: "TASK",
+          note: task.assignee && !cocok ? `Ditugaskan kepada: ${task.assignee}` : null,
+          dueDate: parsedDate,
+          userId,
+          projectId: validProjectId,
+          assigneeId: cocok ? cocok.id : null,
+        }});
       });
       await Promise.all(taskPromises);
     }
@@ -154,6 +181,32 @@ export async function saveTriageResult(
       await Promise.all(eventPromises);
     }
     
+    // Simpan uang (kategori & akun ikut)
+    if (data.money && Array.isArray(data.money)) {
+      for (const m of data.money) {
+        const nominal = Math.round(Number(m?.amount));
+        if (!Number.isFinite(nominal) || nominal <= 0) continue;
+        const type = m?.type === "IN" ? "IN" : "OUT";
+        const kategori = ["makan", "transport", "belanja", "alat", "tagihan", "pemasukan", "lain-lain"].includes(String(m?.kategori))
+          ? String(m.kategori) : type === "IN" ? "pemasukan" : "lain-lain";
+        const akun = ["tunai", "bank", "e-wallet"].includes(String(m?.akun)) ? String(m.akun) : "tunai";
+        await prisma.finance.create({
+          data: { userId, type, amount: nominal, description: String(m?.description || "").slice(0, 200) || null, date: new Date(), kategori, akun, projectId: validProjectId },
+        });
+      }
+    }
+
+    // Simpan target tabungan
+    if (data.savingTargets && Array.isArray(data.savingTargets)) {
+      for (const s of data.savingTargets) {
+        const target = Math.round(Number(s?.targetAmount));
+        if (!s?.name || !Number.isFinite(target) || target <= 0) continue;
+        await prisma.financeTarget.create({
+          data: { userId, name: String(s.name).slice(0, 100), targetAmount: target, deadline: s.deadline ? new Date(s.deadline) : null },
+        });
+      }
+    }
+
     return { success: true, message: "Tersimpan!" };
   } catch (error) { throw new Error("Gagal menyimpan ke DB"); }
 }
