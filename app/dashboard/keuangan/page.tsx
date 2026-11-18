@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Wallet, ArrowDownLeft, ArrowUpRight, Target, Trash2, Plus, Loader2, Camera } from "lucide-react";
+import { Wallet, ArrowDownLeft, ArrowUpRight, Target, Trash2, Plus, Loader2, Camera, Pencil, X } from "lucide-react";
 import {
   getFinances,
   getFinanceProjects,
   getFinanceTargets,
   addFinance,
+  editFinance,
   deleteFinance,
   setFinanceTarget,
   deleteFinanceTarget,
@@ -24,6 +25,7 @@ export default function KeuanganPage() {
   const [form, setForm] = useState({ type: "OUT", amount: "", description: "", date: "", projectId: "", kategori: "lain-lain", akun: "tunai" });
   const strukRef = useRef<HTMLInputElement | null>(null);
   const [scanSibuk, setScanSibuk] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [projects, setProjects] = useState<any[]>([]);
   const [tForm, setTForm] = useState({ name: "", amount: "", deadline: "" });
   const [msg, setMsg] = useState("");
@@ -75,11 +77,49 @@ export default function KeuanganPage() {
   const simpan = () => {
     setMsg("");
     startTransition(async () => {
+      if (editingId) {
+        const r = await editFinance(editingId, {
+          type: form.type,
+          amount: Number(form.amount),
+          description: form.description,
+          dateStr: form.date,
+          projectId: form.projectId,
+          kategori: form.kategori,
+          akun: form.akun,
+        });
+        if (r?.error) return setMsg(r.error);
+        setMsg("Transaksi diperbarui.");
+        setEditingId(null);
+        setForm({ ...form, amount: "", description: "" });
+        await load();
+        return;
+      }
       const r = await addFinance(form.type, Number(form.amount), form.description, form.date, form.projectId, form.kategori, form.akun);
       if (r?.error) return setMsg(r.error);
       setForm({ ...form, amount: "", description: "" });
       await load();
     });
+  };
+
+  const mulaiEdit = (r: any) => {
+    setEditingId(r.id);
+    setForm({
+      type: r.type,
+      amount: String(r.amount),
+      description: r.description || "",
+      date: r.date ? new Date(r.date).toISOString().slice(0, 10) : "",
+      projectId: r.projectId || "",
+      kategori: r.kategori || "lain-lain",
+      akun: r.akun || "tunai",
+    });
+    setMsg("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const batalEdit = () => {
+    setEditingId(null);
+    setForm({ type: "OUT", amount: "", description: "", date: "", projectId: "", kategori: "lain-lain", akun: "tunai" });
+    setMsg("");
   };
 
   const simpanTarget = () => {
@@ -161,26 +201,62 @@ export default function KeuanganPage() {
           <span className="flex items-center gap-1"><i className="w-2 h-2 rounded bg-rose-400 inline-block" /> keluar</span>
         </div>
 
-        {perKategori.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-planetary/10">
-            <p className="text-xs font-medium text-galaxy/70 mb-2">Pengeluaran per kategori</p>
-            <div className="space-y-1.5">
-              {perKategori.map((k) => (
-                <div key={k.nama} className="flex items-center gap-2">
-                  <span className="w-20 text-[11px] text-galaxy/60 capitalize">{k.nama}</span>
-                  <div className="flex-1 h-2 rounded-full bg-planetary/10 overflow-hidden">
-                    <div className="h-full bg-planetary/70" style={{ width: Math.round((k.total / totalKeluar) * 100) + "%" }} />
+        {perKategori.length > 0 && (() => {
+          const warna = ["#6f5bff", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7", "#64748b"];
+          const total = perKategori.reduce((a, k) => a + k.total, 0) || 1;
+          const R = 42, C = 2 * Math.PI * R;
+          let geser = 0;
+          return (
+            <div className="mt-4 pt-4 border-t border-planetary/10">
+              <p className="text-xs font-medium text-galaxy/70 mb-3">Pengeluaran per kategori</p>
+              <div className="flex flex-wrap items-center gap-6">
+                <svg viewBox="0 0 120 120" className="w-36 h-36 shrink-0">
+                  <circle cx="60" cy="60" r={R} fill="none" stroke="#eceef5" strokeWidth="16" />
+                  {perKategori.map((k, i) => {
+                    const panjang = (k.total / total) * C;
+                    const el = (
+                      <circle
+                        key={k.nama}
+                        cx="60" cy="60" r={R} fill="none"
+                        stroke={warna[i % warna.length]}
+                        strokeWidth="16"
+                        strokeDasharray={`${panjang} ${C - panjang}`}
+                        strokeDashoffset={-geser}
+                        transform="rotate(-90 60 60)"
+                      />
+                    );
+                    geser += panjang;
+                    return el;
+                  })}
+                  <text x="60" y="57" textAnchor="middle" className="fill-galaxy" style={{ fontSize: 9, fontWeight: 700 }}>
+                    {perKategori.length}
+                  </text>
+                  <text x="60" y="68" textAnchor="middle" className="fill-galaxy/50" style={{ fontSize: 6.5 }}>
+                    kategori
+                  </text>
+                </svg>
+                <div className="flex-1 min-w-[180px] space-y-1.5">
+                  {perKategori.map((k, i) => (
+                    <div key={k.nama} className="flex items-center gap-2 text-[11px]">
+                      <i className="w-2.5 h-2.5 rounded-sm inline-block shrink-0" style={{ background: warna[i % warna.length] }} />
+                      <span className="flex-1 capitalize text-galaxy/70">{k.nama}</span>
+                      <span className="text-galaxy/50">{Math.round((k.total / total) * 100)}%</span>
+                      <span className="w-24 text-right text-galaxy/80">{rupiah(k.total)}</span>
+                    </div>
+                  ))}
+                  <div className="flex items-center gap-2 pt-1 text-[11px] font-medium text-galaxy border-t border-planetary/10">
+                    <span className="flex-1">Total pengeluaran</span>
+                    <span>{rupiah(total)}</span>
                   </div>
-                  <span className="text-[11px] text-galaxy/70 w-24 text-right">{rupiah(k.total)}</span>
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </section>
 
       <section className="rounded-2xl bg-paper-surface border border-planetary/10 p-5 space-y-3">
-        <h2 className="font-medium text-galaxy">Catat transaksi</h2>
+        <h2 className="font-medium text-galaxy">{editingId ? "Edit transaksi" : "Catat transaksi"}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <select
             value={form.type}
@@ -243,8 +319,14 @@ export default function KeuanganPage() {
           disabled={isPending || !form.amount}
           className="inline-flex items-center gap-2 rounded-xl bg-planetary text-white px-4 py-2 text-sm disabled:opacity-50"
         >
-          {isPending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Simpan
+          {isPending ? <Loader2 size={16} className="animate-spin" /> : editingId ? <Pencil size={16} /> : <Plus size={16} />}
+          {editingId ? "Simpan perubahan" : "Simpan"}
         </button>
+        {editingId && (
+          <button onClick={batalEdit} className="inline-flex items-center gap-1 rounded-xl border border-planetary/20 px-3 py-2 text-sm text-galaxy/60 hover:bg-planetary/5">
+            <X size={14} /> Batal
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <input ref={strukRef} type="file" accept="image/*" className="hidden" onChange={(e) => scanStruk(e.target.files?.[0])} />
           <button
@@ -325,12 +407,17 @@ export default function KeuanganPage() {
             </span>
             <div className="flex-1 min-w-0">
               <p className="text-sm text-galaxy truncate">{r.description || "(tanpa keterangan)"}</p>
-              <p className="text-[11px] text-galaxy/50">{new Date(r.date).toLocaleDateString("id-ID")}</p>
+              <p className="text-[11px] text-galaxy/50">
+                {new Date(r.date).toLocaleDateString("id-ID")}
+                {r.kategori ? " · " + r.kategori : ""}
+                {r.akun ? " · " + r.akun : ""}
+              </p>
             </div>
             <span className={`text-sm font-medium ${r.type === "IN" ? "text-emerald-600" : "text-rose-600"}`}>
               {r.type === "IN" ? "+" : "-"}{rupiah(r.amount)}
             </span>
-            <button onClick={() => hapus(r.id)} className="text-galaxy/40 hover:text-rose-600"><Trash2 size={16} /></button>
+            <button onClick={() => mulaiEdit(r)} title="Edit transaksi" className="text-galaxy/40 hover:text-planetary"><Pencil size={15} /></button>
+            <button onClick={() => hapus(r.id)} title="Hapus" className="text-galaxy/40 hover:text-rose-600"><Trash2 size={16} /></button>
           </div>
         ))}
       </section>

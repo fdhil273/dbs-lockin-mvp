@@ -62,6 +62,35 @@ export async function addFinance(type: string, amount: number, description: stri
   return { success: true };
 }
 
+export async function editFinance(
+  id: string,
+  isi: { type?: string; amount?: number; description?: string; dateStr?: string; projectId?: string; kategori?: string; akun?: string }
+) {
+  const userId = await uid();
+  const lama = await prisma.finance.findFirst({ where: { id, userId }, select: { id: true } });
+  if (!lama) return { error: "transaksi tidak ditemukan" };
+
+  const data: any = {};
+  if (isi.type === "IN" || isi.type === "OUT") data.type = isi.type;
+  if (isi.amount !== undefined) {
+    const n = Math.round(Number(isi.amount));
+    if (!Number.isFinite(n) || n <= 0) return { error: "nominal harus lebih dari 0" };
+    data.amount = n;
+  }
+  if (isi.description !== undefined) data.description = isi.description.slice(0, 200) || null;
+  if (isi.kategori !== undefined) data.kategori = isi.kategori.trim().slice(0, 40) || null;
+  if (isi.akun !== undefined) data.akun = isi.akun.trim().slice(0, 40) || null;
+  if (isi.projectId !== undefined) data.projectId = isi.projectId.trim() || null;
+  if (isi.dateStr !== undefined && isi.dateStr) {
+    const d = new Date(isi.dateStr);
+    if (!isNaN(d.getTime())) data.date = d;
+  }
+
+  await prisma.finance.update({ where: { id }, data });
+  revalidatePath("/dashboard/keuangan");
+  return { success: true };
+}
+
 export async function deleteFinance(id: string) {
   const userId = await uid();
   // deleteMany + userId: baris milik orang lain tak akan ikut terhapus.
