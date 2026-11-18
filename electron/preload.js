@@ -6,6 +6,11 @@ contextBridge.exposeInMainWorld("lockin", {
   open: (route) => ipcRenderer.send("pill:open", route),
   quit: () => ipcRenderer.send("pill:quit"),
   sembunyikan: () => ipcRenderer.send("pill:sembunyi"),
+  // Setelan pill (ukuran, posisi, hotkey, lirik, dsb)
+  prefs: () => ipcRenderer.invoke("prefs:get"),
+  setPrefs: (isi) => ipcRenderer.invoke("prefs:set", isi),
+  onPrefs: (cb) => ipcRenderer.on("pill:prefs", (_e, p) => cb(p)),
+  istirahat: (menit) => ipcRenderer.send("pill:istirahat", menit),
   // Lagu yang sedang diputar + lirik sinkron
   media: () => ipcRenderer.invoke("media:now"),
   lirik: (isi) => ipcRenderer.invoke("media:lirik", isi),

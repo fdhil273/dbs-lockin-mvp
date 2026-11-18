@@ -51,6 +51,9 @@ ipcMain.handle("pill:month", () => ({
     [bulanIni + "-21"]: { tugas: [], acara: [{ id: "d", title: "Konsultasi pembimbing", at: new Date().toISOString() }] },
   },
 }));
+ipcMain.handle("prefs:get", () => ({ mode: "sedang", scale: 1, align: "tengah", tabOrder: ["hari","kalender","buat"], hiddenTabs: [], miniClock: "waktu", lyricsOffset: 0, hotkey: "Control+Space", yieldFullscreen: true, hideInCaptures: false }));
+ipcMain.handle("prefs:set", () => ({ ok: true }));
+ipcMain.on("pill:istirahat", () => {});
 ipcMain.handle("media:now", () => ({ ada: true, judul: "Kami Belum Tentu", artis: ".Feast", posisi: 46, durasi: 233, status: "Playing" }));
 ipcMain.handle("media:lirik", () => ({ baris: [{ t: 45.4, teks: "Tiang masih berdiri" }, { t: 48, teks: "Bendera makin tinggi" }] }));
 ipcMain.handle("pill:task", () => ({ ok: true }));
@@ -69,8 +72,8 @@ ipcMain.on("pill:quit", () => {});
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 520,
-    height: 800,
+    width: 900,
+    height: 520,
     show: false,
     frame: false,
     transparent: true,
@@ -88,7 +91,7 @@ app.whenReady().then(async () => {
   // Matikan animasi supaya tangkapan layar tak menangkap momen tengah transisi.
   await win.webContents.insertCSS("*,*::before,*::after{transition:none !important;animation:none !important}");
   await win.webContents.executeJavaScript("document.body.getBoundingClientRect().width");
-  if (SIZE) await win.webContents.executeJavaScript(`document.body.classList.remove("kecil","sedang","besar"); document.body.classList.add("${SIZE}");`);
+  if (SIZE) await win.webContents.executeJavaScript(`document.body.classList.remove("mode-kecil","mode-sedang","mode-besar"); document.body.classList.add("mode-${SIZE}");`);
   await new Promise((r) => setTimeout(r, 900));
 
   const img = await win.webContents.capturePage();

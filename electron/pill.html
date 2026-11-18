@@ -8,12 +8,14 @@
   :root {
     --ink: #050506; --line: rgba(255,255,255,.10); --txt: #f4f4f7;
     --dim: rgba(244,244,247,.55); --acc: #6f5bff; --ok: #3ddc97; --bad: #ff5d6c;
+    --cyan: #4fd1ff;
     --spring: cubic-bezier(.34, 1.32, .5, 1);
-    --pw: 460px; --ph: 640px;
+    /* panel lebar-pendek (bentuk ReyLand), bukan sempit-tinggi */
+    --pw: 680px; --ph: 380px;
   }
-  body.kecil  { --pw: 400px; --ph: 540px; }
-  body.sedang { --pw: 460px; --ph: 640px; }
-  body.besar  { --pw: 520px; --ph: 730px; }
+  body.mode-kecil  { --pw: 560px; --ph: 320px; }
+  body.mode-sedang { --pw: 680px; --ph: 380px; }
+  body.mode-besar  { --pw: 820px; --ph: 440px; }
 
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
@@ -25,190 +27,194 @@
     background: var(--ink); border: 1px solid rgba(255,255,255,.07);
     box-shadow: 0 8px 26px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
     display: flex; align-items: center; justify-content: center; overflow: hidden;
-    transition: width .30s var(--spring), height .34s var(--spring), border-radius .24s ease, background .2s ease;
+    transition: width .28s var(--spring), height .30s var(--spring), border-radius .22s ease;
   }
   body.open .island {
-    width: var(--pw); height: var(--ph); border-radius: 22px;
+    width: var(--pw); height: var(--ph); border-radius: 20px;
     background: linear-gradient(180deg, #0b0b0e 0%, #060608 100%);
     box-shadow: 0 22px 60px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.07);
   }
-  .island:hover { box-shadow: 0 10px 32px rgba(111,91,255,.28), inset 0 1px 0 rgba(255,255,255,.08); }
 
-  /* kapsul tertutup */
+  /* ---------- kapsul tertutup ---------- */
   .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    gap: 6px; padding: 0 10px; font-size: 11px; font-weight: 600; opacity: 1; pointer-events: none; }
+    gap: 6px; padding: 0 10px; font-size: 11px; font-weight: 600; pointer-events: none; }
   body.open .cap { opacity: 0; }
-  .dot { width: 17px; height: 17px; flex: none; border-radius: 60%;
+  .dot { width: 16px; height: 16px; flex: none; border-radius: 60%;
     background: url("assets/logo.png") center/contain no-repeat; }
   .led { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .badge { font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: var(--bad); color: #fff; }
-
-  /* gelombang rekam: tampil juga saat pill TERTUTUP */
+  .badge { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: var(--bad); color: #fff; }
   .wave { display: none; align-items: flex-end; gap: 2px; height: 14px; }
+  .wave i { width: 2px; border-radius: 2px; background: var(--cyan); height: 4px; }
   body.rec .wave, body.music .wave { display: flex; }
-  body.rec .led { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
-  body.rec .nx { color: #ff9aa4; }
-  .wave i { width: 2px; border-radius: 2px; background: #9c8cff; height: 4px; }
-  body.rec .wave i { animation: bar .9s ease-in-out infinite; background: #ff8090; }
-  body.rec .wave i:nth-child(2) { animation-delay: .15s; }
-  body.rec .wave i:nth-child(3) { animation-delay: .3s; }
-  body.rec .wave i:nth-child(4) { animation-delay: .45s; }
+  body.rec .wave i { background: #ff8090; animation: bar .9s ease-in-out infinite; }
+  body.music .wave i { background: var(--cyan); animation: bar 1.4s ease-in-out infinite; }
+  body.rec .wave i:nth-child(2), body.music .wave i:nth-child(2) { animation-delay: .15s; }
+  body.rec .wave i:nth-child(3), body.music .wave i:nth-child(3) { animation-delay: .3s; }
+  body.rec .wave i:nth-child(4), body.music .wave i:nth-child(4) { animation-delay: .45s; }
   @keyframes bar { 0%,100% { height: 4px } 50% { height: 14px } }
-
-  .panel { position: absolute; inset: 0; padding: 10px; display: none; flex-direction: column; gap: 7px; }
-  body.open .panel { display: flex; }
-
-  .head { display: flex; align-items: center; gap: 7px; }
-  .head .name { font-size: 12.5px; font-weight: 650; }
-  .head .when { margin-left: auto; text-align: right; line-height: 1.15; }
-  .head .when b { display: block; font-size: 11.5px; font-variant-numeric: tabular-nums; }
-  .head .when span { display: block; font-size: 9px; color: var(--dim); }
-  .iconbtn { width: 24px; height: 24px; border-radius: 50%; border: 0; cursor: pointer;
-    background: rgba(255,255,255,.08); color: var(--dim); font-size: 11px; display: grid; place-items: center; }
-  .iconbtn:hover { background: rgba(255,255,255,.16); color: var(--txt); }
-  .iconbtn.rel { position: relative; }
-  .iconbtn .n { position: absolute; top: -3px; right: -3px; background: var(--bad); color: #fff;
-    font-size: 8px; padding: 0 3px; border-radius: 999px; }
-
-  /* bicara: fitur utama */
-
-
-  /* panel lirik besar (klik strip musik) */
-  body.lirikbesar .musik { display: none; }
-  .lirikpanel { display: none; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px;
-    border: 1px solid rgba(79,209,255,.30); background: linear-gradient(180deg, rgba(79,209,255,.16), rgba(79,209,255,.05)); }
-  body.lirikbesar .lirikpanel { display: flex; }
-  .lirikpanel .judul { font-size: 10px; color: #9fe8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lirikpanel .kini { font-size: 13.5px; font-weight: 650; line-height: 1.3; color: #eaf9ff; }
-  .lirikpanel .lanjut { font-size: 10.5px; color: rgba(159,232,255,.55); }
-  .lirikpanel .tutup { align-self: flex-end; border: 0; background: none; color: rgba(159,232,255,.7);
-    font: inherit; font-size: 9px; cursor: pointer; }
-
-  /* strip musik (lagu yang sedang diputar) */
-  .musik { display: none; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px;
-    border: 1px solid rgba(79,209,255,.28); background: rgba(79,209,255,.10); font-size: 10px; }
-  .musik.on { display: flex; }
-  .musik .ikon { font-size: 11px; }
-  .musik .teks { flex: 1; min-width: 0; }
-  .musik .lagu { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .musik .lirik { color: #9fe8ff; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* warna gelombang sesuai mode */
-  body.music .wave i { background: #4fd1ff; }
+  body.rec .led { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  body.music .led { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
   body.music #capTime { display: none; }
   body.music #capLagu { display: inline; color: #9fe8ff; }
-  body.music .led { background: #4fd1ff; box-shadow: 0 0 8px #4fd1ff; }
-  body.rec .wave i { background: #ff8090; }
-  body.notifbaru .badge { animation: kedip 1.4s ease-in-out infinite; }
 
-  .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 11px;
-    border-radius: 14px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
+  /* ---------- panel ---------- */
+  .panel { position: absolute; inset: 0; padding: 10px 12px; display: none; flex-direction: column; gap: 8px; }
+  body.open .panel { display: flex; }
+
+  .head { display: flex; align-items: center; gap: 8px; flex: none; }
+  .head .name { font-size: 12px; font-weight: 650; letter-spacing: .2px; }
+  .when { margin-left: auto; text-align: right; line-height: 1.1; }
+  .when b { display: block; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .when span { display: block; font-size: 9px; color: var(--dim); }
+  .ibtn { width: 22px; height: 22px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(255,255,255,.08); color: var(--dim); font-size: 10.5px; display: grid; place-items: center; }
+  .ibtn:hover { background: rgba(255,255,255,.16); color: var(--txt); }
+  .ibtn.rel { position: relative; }
+  .ibtn .n { position: absolute; top: -3px; right: -3px; background: var(--bad); color: #fff;
+    font-size: 8px; padding: 0 3px; border-radius: 999px; }
+
+  /* dua kolom: kiri aksi (bicara), kanan informasi (tab) */
+  .body2 { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 10px; }
+  .kol { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+  .kol.kanan { border-left: 1px solid rgba(255,255,255,.07); padding-left: 10px; }
+
+  /* bicara */
+  .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px;
+    border-radius: 13px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
     border: 1px solid rgba(111,91,255,.45);
-    background: linear-gradient(180deg, rgba(111,91,255,.22), rgba(111,91,255,.07)); }
-  .talk:hover { border-color: rgba(111,91,255,.75); }
-  .talk b { font-size: 12px; display: block; }
+    background: linear-gradient(180deg, rgba(111,91,255,.22), rgba(111,91,255,.06)); }
+  .talk:hover { border-color: rgba(111,91,255,.8); }
+  .talk b { font-size: 12.5px; display: block; }
   .talk span { font-size: 9.5px; color: var(--dim); }
   .talk .wave { margin-left: auto; }
 
   .airow { display: flex; gap: 6px; }
   .inp { width: 100%; background: rgba(255,255,255,.05); border: 1px solid var(--line);
-    color: var(--txt); border-radius: 10px; padding: 6px 9px; font: inherit; font-size: 11px; }
+    color: var(--txt); border-radius: 9px; padding: 6px 9px; font: inherit; font-size: 10.5px; }
   .inp:focus { outline: none; border-color: rgba(111,91,255,.6); }
   select.inp { appearance: none; }
   .btn { border: 1px solid rgba(111,91,255,.4); background: rgba(111,91,255,.18); color: #fff;
-    border-radius: 10px; padding: 6px 10px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+    border-radius: 9px; padding: 6px 10px; font: inherit; font-size: 10.5px; font-weight: 600; cursor: pointer; }
   .btn:hover { background: rgba(111,91,255,.3); }
-  .btn.mini { padding: 6px 9px; font-size: 10.5px; }
-
-  .rapat { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 1px 2px;
+  .btn.mini { padding: 5px 8px; font-size: 10px; }
+  .rapatbar { display: flex; gap: 10px; }
+  .rapat { display: flex; align-items: center; gap: 5px; background: none; border: 0; padding: 0;
     color: var(--dim); font: inherit; font-size: 9.5px; cursor: pointer; }
   .rapat:hover { color: var(--txt); }
-  .rapatbar { display: flex; align-items: center; gap: 12px; }
-  .rapat .titik { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+  .rapat .titik { width: 6px; height: 6px; border-radius: 50%; background: var(--bad); }
   .rapat.on .titik { animation: kedip 1s infinite; }
   @keyframes kedip { 50% { opacity: .25 } }
 
-  .hasil { display: none; flex-direction: column; gap: 4px; padding: 7px 9px; border-radius: 10px;
-    border: 1px solid var(--line); background: rgba(255,255,255,.04); font-size: 10.5px;
-    max-height: 110px; overflow: auto; }
+  .hasil { display: none; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: 9px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.04); font-size: 10px;
+    overflow-y: auto; min-height: 0; flex: 1; }
   .hasil.tampil { display: flex; }
   .hasil .kutip { color: var(--dim); font-style: italic; }
   .hasil .item { display: flex; gap: 5px; align-items: baseline; }
-  .hasil .tag { font-size: 8.5px; padding: 1px 5px; border-radius: 5px; flex: none;
+  .hasil .tag { font-size: 8px; padding: 1px 4px; border-radius: 4px; flex: none;
     background: rgba(111,91,255,.3); color: #d3cbff; }
   .err { color: var(--bad); }
 
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-    background: rgba(255,255,255,.05); padding: 3px; border-radius: 12px; }
-  .tab { border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 10.5px;
-    padding: 6px 3px; border-radius: 9px; cursor: pointer; }
+  /* tab + isi */
+  .tabs { display: flex; gap: 3px; background: rgba(255,255,255,.05); padding: 2px; border-radius: 10px; flex: none; }
+  .tab { flex: 1; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 10px;
+    padding: 5px 4px; border-radius: 8px; cursor: pointer; }
   .tab.on { background: rgba(111,91,255,.28); color: #fff; font-weight: 600; }
-  .view { flex: 1; min-height: 0; display: none; flex-direction: column; gap: 6px; overflow-y: auto; }
-  .view.on { display: flex; }
-  .view::-webkit-scrollbar { width: 5px; }
-  .view::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
 
-  .remind { display: none; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 10px;
-    font-size: 10px; background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
+  .musik { display: none; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 8px;
+    border: 1px solid rgba(79,209,255,.28); background: rgba(79,209,255,.10); font-size: 9.5px; cursor: pointer; }
+  .musik.on { display: flex; }
+  .musik .teks { flex: 1; min-width: 0; }
+  .musik .lagu { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .musik .lirik { color: #9fe8ff; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+  .view { display: none; flex-direction: column; gap: 5px; overflow-y: auto; min-height: 0; flex: 1; }
+  .view.on { display: flex; }
+  .view::-webkit-scrollbar, .hasil::-webkit-scrollbar { width: 4px; }
+  .view::-webkit-scrollbar-thumb, .hasil::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 9px; }
+
+  .remind { display: none; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px;
+    font-size: 9.5px; background: rgba(255,93,108,.14); border: 1px solid rgba(255,93,108,.35); }
   .remind.tampil { display: flex; }
   .remind b { color: #ffb3ba; }
 
-  .sect h4 { margin: 0 0 3px; font-size: 8.5px; letter-spacing: .7px; text-transform: uppercase;
+  .sect h4 { margin: 0 0 2px; font-size: 8px; letter-spacing: .6px; text-transform: uppercase;
     color: var(--dim); font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px;
-    background: rgba(255,255,255,.04); font-size: 10.5px; margin-bottom: 3px; }
-  .row .t { color: var(--dim); font-size: 9.5px; min-width: 38px; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 7px;
+    background: rgba(255,255,255,.04); font-size: 10px; margin-bottom: 2px; }
+  .row .t { color: var(--dim); font-size: 9px; min-width: 34px; font-variant-numeric: tabular-nums; }
   .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row.late { background: rgba(255,93,108,.12); }
   .row.late .t { color: #ff9aa4; }
-  .cek { width: 15px; height: 15px; flex: none; border-radius: 5px; border: 1px solid rgba(255,255,255,.25);
-    background: transparent; color: transparent; cursor: pointer; font-size: 9px; display: grid;
-    place-items: center; padding: 0; }
+  .cek { width: 14px; height: 14px; flex: none; border-radius: 4px; border: 1px solid rgba(255,255,255,.25);
+    background: transparent; color: transparent; cursor: pointer; font-size: 8px; display: grid; place-items: center; padding: 0; }
   .cek:hover { border-color: var(--ok); color: var(--ok); }
-  .x { border: 0; background: none; color: rgba(255,255,255,.28); cursor: pointer; font-size: 11px;
-    padding: 0 2px; }
+  .x { border: 0; background: none; color: rgba(255,255,255,.28); cursor: pointer; font-size: 10px; padding: 0 1px; }
   .x:hover { color: var(--bad); }
-  .empty { font-size: 10px; color: var(--dim); padding: 2px; }
+  .empty { font-size: 9.5px; color: var(--dim); padding: 1px; }
 
   /* kalender */
-  .calbar { display: flex; align-items: center; gap: 6px; }
-  .calbar b { font-size: 11.5px; }
+  .calbar { display: flex; align-items: center; gap: 5px; }
+  .calbar b { font-size: 10.5px; }
   .calbar .spacer { flex: 1; }
-  .calbar .iconbtn { width: auto; padding: 0 8px; height: 22px; border-radius: 8px; font-size: 9.5px; }
-  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-  .cal .dow { text-align: center; font-size: 8.5px; color: var(--dim); padding-bottom: 2px; }
-  .cal .d { position: relative; height: 28px; border-radius: 8px; border: 1px solid transparent;
-    background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 10px; cursor: pointer; }
+  .calbar .ibtn { width: auto; height: 20px; padding: 0 7px; border-radius: 7px; font-size: 9px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .cal .dow { text-align: center; font-size: 8px; color: var(--dim); }
+  .cal .d { position: relative; height: 22px; border-radius: 6px; border: 1px solid transparent;
+    background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 9px; cursor: pointer; }
   .cal .d.pad { background: transparent; cursor: default; }
   .cal .d.today { border-color: rgba(111,91,255,.7); color: #cfc4ff; font-weight: 700; }
   .cal .d.sel { background: rgba(111,91,255,.32); }
-  .cal .d .dot2 { position: absolute; bottom: 3px; display: flex; gap: 2px; }
-  .cal .d .dot2 i { width: 3px; height: 3px; border-radius: 50%; background: #9c8cff; }
+  .cal .d .dot2 { position: absolute; bottom: 2px; display: flex; gap: 2px; }
+  .cal .d .dot2 i { width: 2.5px; height: 2.5px; border-radius: 50%; background: #9c8cff; }
   .cal .d .dot2 i.ev { background: #37c9ff; }
 
-  .form { display: flex; flex-direction: column; gap: 6px; }
-  .baris { display: flex; gap: 6px; }
+  .form { display: flex; flex-direction: column; gap: 5px; }
+  .baris { display: flex; gap: 5px; }
 
-  .notif { display: flex; flex-direction: column; gap: 5px; }
-  .notif .n { padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line);
-    background: rgba(255,255,255,.04); font-size: 10.5px; }
+  .notif .n { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.04); font-size: 9.5px; margin-bottom: 4px; }
   .notif .n.baru { border-color: rgba(111,91,255,.5); background: rgba(111,91,255,.10); }
   .notif .n p { margin: 0; }
-  .notif .n .waktu { font-size: 9px; color: var(--dim); margin-top: 2px; }
-  .notif .n .aksi { display: flex; gap: 6px; margin-top: 5px; }
+  .notif .n .waktu { font-size: 8.5px; color: var(--dim); margin-top: 1px; }
+  .notif .n .aksi { display: flex; gap: 5px; margin-top: 4px; }
   .notif .n .aksi button { border: 1px solid var(--line); background: rgba(255,255,255,.05);
-    color: var(--dim); border-radius: 7px; font: inherit; font-size: 9.5px; padding: 3px 7px; cursor: pointer; }
-  .notif .n .aksi button:hover { color: var(--txt); border-color: rgba(255,255,255,.3); }
+    color: var(--dim); border-radius: 6px; font: inherit; font-size: 9px; padding: 2px 6px; cursor: pointer; }
 
-  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between;
-    font-size: 9.5px; color: var(--dim); }
-  .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; }
+  /* lirik besar */
+  body.lirikbesar .musik { display: none; }
+  .lirikpanel { display: none; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid rgba(79,209,255,.30); background: linear-gradient(180deg, rgba(79,209,255,.16), rgba(79,209,255,.05)); }
+  body.lirikbesar .lirikpanel { display: flex; }
+  .lirikpanel .judul { font-size: 9px; color: #9fe8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lirikpanel .kini { font-size: 12.5px; font-weight: 650; line-height: 1.25; color: #eaf9ff; }
+  .lirikpanel .lanjut { font-size: 9.5px; color: rgba(159,232,255,.55); }
+  .lirikpanel .tutup { align-self: flex-end; border: 0; background: none; color: rgba(159,232,255,.7);
+    font: inherit; font-size: 8.5px; cursor: pointer; }
+
+  /* setelan */
+  .setel { display: none; flex-direction: column; gap: 7px; overflow-y: auto; min-height: 0; flex: 1; }
+  body.setelan .setel { display: flex; }
+  body.setelan .body2 { display: none; }
+  .srow { display: flex; align-items: center; gap: 8px; font-size: 10px; }
+  .srow label { color: var(--dim); min-width: 92px; }
+  .srow input[type=range] { flex: 1; accent-color: var(--acc); }
+  .seg { display: flex; gap: 3px; }
+  .seg button { border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--dim);
+    border-radius: 7px; font: inherit; font-size: 9.5px; padding: 3px 7px; cursor: pointer; }
+  .seg button.on { background: rgba(111,91,255,.3); color: #fff; border-color: rgba(111,91,255,.6); }
+  .snote { font-size: 9px; color: rgba(255,255,255,.35); }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; font-size: 9px;
+    color: var(--dim); flex: none; }
+  .foot .kiri { display: flex; gap: 8px; align-items: center; }
+  .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; font-size: 9px; }
   .foot button:hover { color: var(--txt); }
-  .kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 9px; }
+  .kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; font-size: 8px; }
 </style>
 </head>
-<body class="sedang">
+<body class="mode-sedang">
   <div class="stage">
     <div class="island" id="island">
       <div class="cap">
@@ -216,7 +222,7 @@
         <span>LockIn</span>
         <div class="wave"><i></i><i></i><i></i><i></i></div>
         <span class="nx" id="capTime">--:--</span>
-        <span class="nx" id="capLagu" style="display:none;max-width:96px"></span>
+        <span class="nx" id="capLagu" style="display:none;max-width:110px"></span>
         <span class="badge" id="capBadge" style="display:none">0</span>
         <span class="led" id="led"></span>
       </div>
@@ -226,94 +232,145 @@
           <div class="dot"></div>
           <span class="name">LockIn</span>
           <div class="when"><b id="clock">--:--</b><span id="dateNow">—</span></div>
-          <button class="iconbtn" id="btnSize" title="Ukuran panel">⤢</button>
-          <button class="iconbtn rel" id="btnNotif" title="Notifikasi">🔔<span class="n" id="notifN" style="display:none"></span></button>
-          <button class="iconbtn" id="close" title="Tutup">✕</button>
+          <button class="ibtn" id="btnSetel" title="Setelan pill">⚙</button>
+          <button class="ibtn rel" id="btnNotif" title="Notifikasi">🔔<span class="n" id="notifN" style="display:none"></span></button>
+          <button class="ibtn" id="close" title="Tutup">✕</button>
         </div>
 
-        <div class="musik" id="musik">
-          <span class="ikon">🎵</span>
-          <span class="teks"><span class="lagu" id="musikLagu">—</span><span class="lirik" id="musikLirik"></span></span>
-        </div>
-
-        <div class="lirikpanel" id="lirikPanel">
-          <span class="judul" id="lirikJudul">—</span>
-          <span class="kini" id="lirikKini">—</span>
-          <span class="lanjut" id="lirikLanjut"></span>
-          <button class="tutup" id="lirikTutup">kecilkan ▲</button>
-        </div>
-
-        <button class="talk" id="talk">
-          <div><b id="talkTitle">Bicara sekarang</b><span id="talkSub">tekan, ucapkan, tekan lagi</span></div>
-          <div class="wave"><i></i><i></i><i></i><i></i></div>
-        </button>
-        <div class="airow">
-          <input class="inp" id="aiText" placeholder="atau tulis: rapat besok jam 3 sore" />
-          <button class="btn mini" id="aiKirim">Kirim</button>
-        </div>
-        <div class="rapatbar">
-          <button class="rapat" id="btnRapat"><span class="titik"></span><span id="rapatTxt">Rekam rapat (mic)</span></button>
-          <button class="rapat" id="btnRapatOnline"><span class="titik"></span><span id="rapatOnlineTxt">rapat online</span></button>
-        </div>
-        <div class="hasil" id="hasil"></div>
-
-        <div class="tabs">
-          <button class="tab on" data-tab="hari">Hari ini</button>
-          <button class="tab" data-tab="kalender">Kalender</button>
-          <button class="tab" data-tab="buat">Buat</button>
-        </div>
-
-        <div class="view on" id="v-hari">
-          <div class="remind" id="remind"></div>
-          <div class="sect"><h4>Agenda hari ini</h4><div id="listToday"></div></div>
-          <div class="sect"><h4 id="hSoon">Telat & mendekat</h4><div id="listSoon"></div></div>
-        </div>
-
-        <div class="view" id="v-kalender">
-          <div class="calbar">
-            <button class="iconbtn" id="prevM">‹</button>
-            <b id="calTitle">—</b>
-            <button class="iconbtn" id="todayBtn">hari ini</button>
-            <span class="spacer"></span>
-            <button class="iconbtn" id="nextM">›</button>
-          </div>
-          <div class="cal" id="calGrid"></div>
-          <div class="sect"><h4 id="calDayTitle">Pilih tanggal</h4><div id="calDay"></div></div>
-        </div>
-
-        <div class="view" id="v-buat">
-          <div class="form">
-            <div class="baris">
-              <select class="inp" id="fType"><option value="TASK">Tugas</option><option value="EVENT">Acara</option></select>
-              <select class="inp" id="fQuad">
-                <option value="Q1">Q1 mendesak+penting</option>
-                <option value="Q2">Q2 penting</option>
-                <option value="Q3">Q3 mendesak</option>
-                <option value="Q4">Q4 nanti</option>
-              </select>
+        <div class="body2">
+          <!-- KIRI: aksi utama -->
+          <div class="kol">
+            <button class="talk" id="talk">
+              <div><b id="talkTitle">Bicara sekarang</b><span id="talkSub">tekan, ucapkan, tekan lagi</span></div>
+              <div class="wave"><i></i><i></i><i></i><i></i></div>
+            </button>
+            <div class="airow">
+              <input class="inp" id="aiText" placeholder="atau tulis: rapat besok jam 3 sore" />
+              <button class="btn mini" id="aiKirim">Kirim</button>
             </div>
-            <input class="inp" id="fTitle" placeholder="Judul tugas / acara" />
-            <div class="baris">
-              <input class="inp" id="fDate" type="date" />
-              <input class="inp" id="fTime" type="time" />
+            <div class="rapatbar">
+              <button class="rapat" id="btnRapat"><span class="titik"></span><span id="rapatTxt">rapat (mic)</span></button>
+              <button class="rapat" id="btnRapatOnline"><span class="titik"></span><span id="rapatOnlineTxt">rapat online</span></button>
             </div>
-            <button class="btn" id="fSimpan">Simpan</button>
-            <div class="empty" id="fMsg"></div>
+            <div class="hasil" id="hasil"></div>
+          </div>
+
+          <!-- KANAN: informasi -->
+          <div class="kol kanan">
+            <div class="musik" id="musik">
+              <span>🎵</span>
+              <span class="teks"><span class="lagu" id="musikLagu">—</span><span class="lirik" id="musikLirik"></span></span>
+            </div>
+            <div class="lirikpanel" id="lirikPanel">
+              <span class="judul" id="lirikJudul">—</span>
+              <span class="kini" id="lirikKini">—</span>
+              <span class="lanjut" id="lirikLanjut"></span>
+              <button class="tutup" id="lirikTutup">kecilkan ▲</button>
+            </div>
+
+            <div class="tabs" id="tabs"></div>
+
+            <div class="view on" id="v-hari">
+              <div class="remind" id="remind"></div>
+              <div class="sect"><h4>Agenda hari ini</h4><div id="listToday"></div></div>
+              <div class="sect"><h4 id="hSoon">Telat & mendekat</h4><div id="listSoon"></div></div>
+            </div>
+
+            <div class="view" id="v-kalender">
+              <div class="calbar">
+                <button class="ibtn" id="prevM">‹</button>
+                <b id="calTitle">—</b>
+                <button class="ibtn" id="todayBtn">hari ini</button>
+                <span class="spacer"></span>
+                <button class="ibtn" id="nextM">›</button>
+              </div>
+              <div class="cal" id="calGrid"></div>
+              <div class="sect"><h4 id="calDayTitle">Pilih tanggal</h4><div id="calDay"></div></div>
+            </div>
+
+            <div class="view" id="v-buat">
+              <div class="form">
+                <div class="baris">
+                  <select class="inp" id="fType"><option value="TASK">Tugas</option><option value="EVENT">Acara</option></select>
+                  <select class="inp" id="fQuad">
+                    <option value="Q1">Q1 mendesak+penting</option>
+                    <option value="Q2">Q2 penting</option>
+                    <option value="Q3">Q3 mendesak</option>
+                    <option value="Q4">Q4 nanti</option>
+                  </select>
+                </div>
+                <input class="inp" id="fTitle" placeholder="Judul tugas / acara" />
+                <div class="baris">
+                  <input class="inp" id="fDate" type="date" />
+                  <input class="inp" id="fTime" type="time" />
+                </div>
+                <button class="btn" id="fSimpan">Simpan</button>
+                <div class="empty" id="fMsg"></div>
+              </div>
+            </div>
+
+            <div class="view" id="v-notif">
+              <div class="calbar">
+                <b style="font-size:10.5px">Notifikasi</b>
+                <span class="spacer"></span>
+                <button class="ibtn" id="btnRead">tandai dibaca</button>
+              </div>
+              <div class="notif" id="notifList"></div>
+            </div>
           </div>
         </div>
 
-        <div class="view" id="v-notif">
-          <div class="calbar">
-            <b style="font-size:11.5px">Notifikasi</b>
-            <span class="spacer"></span>
-            <button class="iconbtn" id="btnRead">tandai dibaca</button>
+        <!-- SETELAN PILL -->
+        <div class="setel" id="setelPanel">
+          <div class="srow"><label>Ukuran</label>
+            <div class="seg" id="segMode">
+              <button data-mode="kecil">kecil</button>
+              <button data-mode="sedang">sedang</button>
+              <button data-mode="besar">besar</button>
+            </div>
           </div>
-          <div class="notif" id="notifList"></div>
+          <div class="srow"><label>Skala</label><input type="range" id="inScale" min="0.75" max="1.5" step="0.05" /></div>
+          <div class="srow"><label>Posisi</label>
+            <div class="seg" id="segAlign">
+              <button data-align="kiri">kiri</button>
+              <button data-align="tengah">tengah</button>
+              <button data-align="kanan">kanan</button>
+            </div>
+          </div>
+          <div class="srow"><label>Tab tampil</label>
+            <div class="seg" id="segTabs"></div>
+          </div>
+          <div class="srow"><label>Jam kapsul</label>
+            <div class="seg" id="segClock">
+              <button data-clock="waktu">waktu</button>
+              <button data-clock="tanggal">tanggal</button>
+              <button data-clock="mati">mati</button>
+            </div>
+          </div>
+          <div class="srow"><label>Geser lirik</label><input type="range" id="inLirik" min="-3" max="3" step="0.25" /><span id="lblLirik" style="width:34px;text-align:right"></span></div>
+          <div class="srow"><label>Hotkey</label><input class="inp" id="inHotkey" style="flex:1" placeholder="Control+Space" /></div>
+          <div class="srow"><label>Fullscreen</label>
+            <div class="seg" id="segYield">
+              <button data-yield="1">sembunyi</button>
+              <button data-yield="0">tetap</button>
+            </div>
+          </div>
+          <div class="srow"><label>Rekaman</label>
+            <div class="seg" id="segCapture">
+              <button data-capture="0">ikut terekam</button>
+              <button data-capture="1">sembunyi</button>
+            </div>
+          </div>
+          <div class="snote">Setelan tersimpan otomatis. Tekan ⚙ lagi untuk kembali.</div>
         </div>
 
         <div class="foot">
-          <span><span class="kbd">Ctrl</span>+<span class="kbd">Space</span> buka/tutup</span>
-          <span style="display:flex;gap:8px"><button id="sembunyi">sembunyikan</button><button id="quit">keluar app</button></span>
+          <span class="kiri"><span class="kbd" id="hkLabel">Ctrl+Space</span> buka/tutup</span>
+          <span class="kiri">
+            <button id="istirahat">istirahat 10m</button>
+            <button id="sembunyi">sembunyikan</button>
+            <button id="quit">keluar app</button>
+          </span>
         </div>
       </div>
     </div>
@@ -323,6 +380,9 @@
   const $ = (id) => document.getElementById(id);
   const island = $("island"), led = $("led"), hasil = $("hasil");
   const talk = $("talk"), talkTitle = $("talkTitle"), talkSub = $("talkSub");
+
+  let P = { mode: "sedang", scale: 1, align: "tengah", tabOrder: ["hari", "kalender", "buat"], hiddenTabs: [], miniClock: "waktu", lyricsOffset: 0, hotkey: "Control+Space", yieldFullscreen: true, hideInCaptures: false };
+  const NAMA_TAB = { hari: "Hari ini", kalender: "Kalender", buat: "Buat", notif: "Notif" };
 
   const tellHover = (over) => window.lockin.hover(over);
   let hoverTimer = null;
@@ -341,54 +401,71 @@
   function jamTampil() {
     const d = new Date();
     const t = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-    $("clock").textContent = t; $("capTime").textContent = t;
-    $("dateNow").textContent = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+    const tg = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+    $("clock").textContent = t;
+    $("dateNow").textContent = tg;
+    $("capTime").textContent = P.miniClock === "tanggal" ? tg : t;
+    $("capTime").style.display = P.miniClock === "mati" ? "none" : "";
   }
   jamTampil(); setInterval(jamTampil, 1000);
 
-  // ukuran panel: kecil / sedang / besar
-  const URUT = ["kecil", "sedang", "besar"];
-  function setUkuran(nama) {
-    document.body.classList.remove("kecil", "sedang", "besar");
-    document.body.classList.add(nama);
-    try { localStorage.setItem("lockin-ukuran", nama); } catch {}
-    $("btnSize").textContent = nama === "besar" ? "⤡" : "⤢";
+  // ---------- terapkan setelan ----------
+  function terapkan(baru) {
+    P = { ...P, ...(baru || {}) };
+    document.body.classList.remove("mode-kecil", "mode-sedang", "mode-besar");
+    document.body.classList.add("mode-" + (P.mode || "sedang"));
+    $("hkLabel").textContent = (P.hotkey || "Control+Space").replace("Control", "Ctrl");
+    gambarTab();
+    isiSetelan();
+    jamTampil();
   }
-  try { setUkuran(localStorage.getItem("lockin-ukuran") || "sedang"); } catch { setUkuran("sedang"); }
-  $("btnSize").addEventListener("click", () => {
-    const kini = URUT.find((u) => document.body.classList.contains(u)) || "sedang";
-    setUkuran(URUT[(URUT.indexOf(kini) + 1) % URUT.length]);
-  });
 
-  island.addEventListener("click", () => { if (!document.body.classList.contains("open")) window.lockin.toggle(); });
-  $("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
-  $("quit").addEventListener("click", () => window.lockin.quit());
-  $("sembunyi").addEventListener("click", () => window.lockin.sembunyikan());
+  window.lockin.onPrefs((p) => terapkan(p));
+  window.lockin.prefs().then(terapkan).catch(() => terapkan({}));
+
+  async function simpanPrefs(isi) {
+    P = { ...P, ...isi };
+    terapkan(P);
+    await window.lockin.setPrefs(isi);
+  }
+
+  // ---------- tab ----------
+  let tabAktif = "hari";
+  function daftarTab() {
+    const urut = (P.tabOrder || ["hari", "kalender", "buat"]).filter((t) => NAMA_TAB[t]);
+    return urut.filter((t) => !(P.hiddenTabs || []).includes(t));
+  }
+  function gambarTab() {
+    const tabs = daftarTab();
+    if (!tabs.includes(tabAktif)) tabAktif = tabs[0] || "hari";
+    $("tabs").innerHTML = tabs.map((t) => '<button class="tab' + (t === tabAktif ? " on" : "") + '" data-tab="' + t + '">' + NAMA_TAB[t] + "</button>").join("");
+    $("tabs").querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => bukaTab(b.dataset.tab)));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + tabAktif));
+  }
 
   function bukaTab(nama) {
-    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x.dataset.tab === nama));
-    document.querySelectorAll(".view").forEach((x) => x.classList.toggle("on", x.id === "v-" + nama));
+    tabAktif = nama;
+    document.body.classList.remove("setelan");
+    gambarTab();
     if (nama === "kalender") muatKalender();
     if (nama === "notif") muatNotif(false);
   }
-  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => bukaTab(b.dataset.tab)));
+
+  $("btnSetel").addEventListener("click", () => {
+    document.body.classList.toggle("setelan");
+    isiSetelan();
+  });
   $("btnNotif").addEventListener("click", () => bukaTab("notif"));
 
-  // klik strip musik -> panel lirik besar
-  $("musik").addEventListener("click", () => document.body.classList.toggle("lirikbesar"));
-  $("lirikTutup").addEventListener("click", () => document.body.classList.remove("lirikbesar"));
-
+  // ---------- baris tugas ----------
   function baris(at, judul, opt = {}) {
     const kelas = "row" + (opt.late ? " late" : "");
-    const cek = opt.id && !opt.ev
-      ? '<button class="cek" data-selesai="' + opt.id + '" title="Tandai selesai">✓</button>' : "";
+    const cek = opt.id && !opt.ev ? '<button class="cek" data-selesai="' + opt.id + '" title="Tandai selesai">✓</button>' : "";
     const hapus = opt.id ? '<button class="x" data-hapus="' + opt.id + '" title="Hapus">✕</button>' : "";
-    return '<div class="' + kelas + '"><span class="t">' +
-      (at ? (opt.late ? tglPendek(at) : jam(at)) : "—") + "</span>" + cek +
+    return '<div class="' + kelas + '"><span class="t">' + (at ? (opt.late ? tglPendek(at) : jam(at)) : "—") + "</span>" + cek +
       '<span class="ti">' + judul + "</span>" + hapus + "</div>";
   }
 
-  // satu pendengar untuk semua tombol selesai/hapus di dalam pill
   document.addEventListener("click", async (e) => {
     const selesai = e.target.closest("[data-selesai]");
     const hapus = e.target.closest("[data-hapus]");
@@ -397,89 +474,39 @@
     const id = (selesai || hapus).dataset.selesai || (selesai || hapus).dataset.hapus;
     const r = selesai ? await window.lockin.task({ id, selesai: true }) : await window.lockin.task({ id, hapus: true });
     if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
-  
-  // ---------- musik: lagu + lirik sinkron ----------
-  let laguKunci = "", barisLirik = [];
-
-  async function cekMusik() {
-    let m = null;
-    try { m = await window.lockin.media(); } catch { return; }
-    const strip = $("musik");
-    const putar = m && m.ada && m.status === "Playing" && m.judul;
-    if (!putar) {
-      document.body.classList.remove("music");
-      document.body.classList.remove("lirikbesar");
-      strip.classList.remove("on");
-      laguKunci = "";
-      return;
-    }
-
-    document.body.classList.add("music");
-    strip.classList.add("on");
-    $("musikLagu").textContent = m.judul + (m.artis ? " — " + m.artis : "");
-    $("capLagu").textContent = m.judul;
-
-    const kunci = (m.artis || "") + "|" + m.judul;
-    if (kunci !== laguKunci) {
-      laguKunci = kunci;
-      barisLirik = [];
-      try {
-        const l = await window.lockin.lirik({ artis: m.artis, judul: m.judul });
-        barisLirik = (l && l.baris) || [];
-      } catch { barisLirik = []; }
-    }
-
-    if (barisLirik.length) {
-      const pos = Number(m.posisi || 0);
-      let kini = "";
-      for (const b of barisLirik) { if (b.t <= pos + 0.4) kini = b.teks; else break; }
-      $("musikLirik").textContent = kini ? "“" + kini + "”" : "…";
-      $("lirikJudul").textContent = m.judul + (m.artis ? " — " + m.artis : "");
-      $("lirikKini").textContent = kini || "…";
-      const i = barisLirik.findIndex((b) => b.t > pos);
-      $("lirikLanjut").textContent = i > 0 ? "berikutnya: " + barisLirik[i].teks : "";
-    } else {
-      $("musikLirik").textContent = "lirik tak tersedia";
-      $("lirikKini").textContent = "lirik tak tersedia";
-      $("lirikLanjut").textContent = "";
-    }
-  }
-  cekMusik();
-  setInterval(cekMusik, 4000);
-
-  muatHari(); muatNotif(false);
+    muatHari(); muatNotif(false);
     if (calYM) muatKalender(calYM);
   });
 
+  // ---------- hari ini ----------
   let lastRemind = "";
   async function muatHari() {
     const d = await window.lockin.data();
-    const listToday = $("listToday"), listSoon = $("listSoon"), remind = $("remind");
-    if (!d || d.error) { listToday.innerHTML = '<div class="empty">' + (d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
+    if (!d || d.error) { $("listToday").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
 
     const ev = d.todayEvents || [];
     const hariTugas = (d.todayTasks || []).filter((t) => !ev.some((x) => x.id === t.id));
     const isiHari = ev.map((x) => baris(x.at, x.title, { id: x.id, ev: true }))
       .concat(hariTugas.map((x) => baris(x.at, x.title, { id: x.id })));
-    listToday.innerHTML = isiHari.length ? isiHari.join("") : '<div class="empty">tak ada agenda hari ini</div>';
+    $("listToday").innerHTML = isiHari.length ? isiHari.join("") : '<div class="empty">tak ada agenda hari ini</div>';
 
     const late = d.overdue || [], soon = d.soon || [];
     $("hSoon").textContent = late.length ? "Telat & mendekat" : "Mendekat";
     const items = late.map((t) => baris(t.at, t.title, { id: t.id, late: true }))
       .concat(soon.map((t) => baris(t.at, t.title, { id: t.id })));
-    listSoon.innerHTML = items.length ? items.join("") : '<div class="empty">tak ada tugas mendesak</div>';
+    $("listSoon").innerHTML = items.length ? items.join("") : '<div class="empty">tak ada tugas mendesak</div>';
 
     const telat = d.overdueCount || 0, soonDue = d.dueSoon || [];
     if (telat > 0) {
-      remind.className = "remind tampil";
-      remind.innerHTML = "⚠️ <span><b>" + telat + " tugas telat</b> — sudah masuk notifikasi</span>";
+      $("remind").className = "remind tampil";
+      $("remind").innerHTML = "⚠️ <span><b>" + telat + " tugas telat</b> — masuk notifikasi</span>";
       $("capBadge").style.display = ""; $("capBadge").textContent = telat;
     } else if (soonDue.length) {
       const menit = Math.max(1, Math.round((new Date(soonDue[0].at) - new Date(d.now)) / 60000));
-      remind.className = "remind tampil";
-      remind.innerHTML = "⏰ <span><b>" + soonDue[0].title + "</b> — " + jam(soonDue[0].at) + " (" + menit + " mnt)</span>";
+      $("remind").className = "remind tampil";
+      $("remind").innerHTML = "⏰ <span><b>" + soonDue[0].title + "</b> — " + jam(soonDue[0].at) + " (" + menit + " mnt)</span>";
       $("capBadge").style.display = "none";
-    } else { remind.className = "remind"; $("capBadge").style.display = "none"; }
+    } else { $("remind").className = "remind"; $("capBadge").style.display = "none"; }
 
     const kunci = telat > 0 ? "telat:" + telat : (soonDue[0] ? "due:" + soonDue[0].id : "");
     if (kunci && kunci !== lastRemind) { lastRemind = kunci; if (window.lockin.remind) window.lockin.remind(); }
@@ -500,9 +527,7 @@
   function gambarKalender() {
     const [th, bl] = calYM.split("-").map(Number);
     $("calTitle").textContent = new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-    const grid = $("calGrid");
     const dow = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((x) => '<div class="dow">' + x + "</div>").join("");
-    // Minggu Eropa/Indonesia mulai Senin: geser offset (Minggu=0 jadi 6).
     const mulai = (new Date(th, bl - 1, 1).getDay() + 6) % 7;
     const jml = new Date(th, bl, 0).getDate();
     const kini = hariIniKey();
@@ -515,20 +540,19 @@
       sel += '<div class="d' + (k === kini ? " today" : "") + (k === calPilih ? " sel" : "") +
         '" data-k="' + k + '">' + t + '<span class="dot2">' + dots + "</span></div>";
     }
-    grid.innerHTML = dow + sel;
-    grid.querySelectorAll(".d[data-k]").forEach((el) => {
+    $("calGrid").innerHTML = dow + sel;
+    $("calGrid").querySelectorAll(".d[data-k]").forEach((el) => {
       el.addEventListener("click", () => { calPilih = el.dataset.k; gambarKalender(); });
     });
     tampilHari();
   }
 
   function tampilHari() {
-    const box = $("calDay"), judul = $("calDayTitle");
-    if (!calPilih) { judul.textContent = "Pilih tanggal"; box.innerHTML = ""; return; }
-    judul.textContent = new Date(calPilih + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
+    if (!calPilih) { $("calDayTitle").textContent = "Pilih tanggal"; $("calDay").innerHTML = ""; return; }
+    $("calDayTitle").textContent = new Date(calPilih + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
     const isi = (calData && calData[calPilih]) || { tugas: [], acara: [] };
     const semua = isi.acara.map((x) => ({ ...x, ev: true })).concat(isi.tugas);
-    box.innerHTML = semua.length
+    $("calDay").innerHTML = semua.length
       ? semua.map((x) => baris(x.at, x.title, { id: x.id, ev: x.ev, late: !x.ev && x.status !== "DONE" && new Date(x.at) < new Date() })).join("")
       : '<div class="empty">kosong</div>';
   }
@@ -545,14 +569,12 @@
 
   // ---------- buat ----------
   $("fSimpan").addEventListener("click", async () => {
-    const msg = $("fMsg");
     const title = $("fTitle").value.trim();
-    if (!title) { msg.className = "err"; msg.textContent = "judul belum diisi"; return; }
-    const when = $("fDate").value
-      ? $("fDate").value + ($("fTime").value ? "T" + $("fTime").value : "T09:00") : "";
+    if (!title) { $("fMsg").className = "err"; $("fMsg").textContent = "judul belum diisi"; return; }
+    const when = $("fDate").value ? $("fDate").value + ($("fTime").value ? "T" + $("fTime").value : "T09:00") : "";
     const r = await window.lockin.create({ title, type: $("fType").value, quadrant: $("fQuad").value, when });
-    if (r.error) { msg.className = "err"; msg.textContent = r.error; return; }
-    msg.className = "empty"; msg.textContent = "tersimpan: " + (r.title || title);
+    if (r.error) { $("fMsg").className = "err"; $("fMsg").textContent = r.error; return; }
+    $("fMsg").className = "empty"; $("fMsg").textContent = "tersimpan: " + (r.title || title);
     $("fTitle").value = "";
     muatHari();
     if (calYM) muatKalender(calYM);
@@ -561,16 +583,14 @@
   // ---------- notifikasi ----------
   async function muatNotif(tandai) {
     const d = await window.lockin.notif(tandai);
-    const box = $("notifList");
-    if (!d || d.error) { box.innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
-    const n = d.belum || 0, nb = $("notifN");
-    nb.style.display = n > 0 ? "" : "none"; nb.textContent = n;
-    box.innerHTML = (d.rows || []).length
+    if (!d || d.error) { $("notifList").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
+    const n = d.belum || 0;
+    $("notifN").style.display = n > 0 ? "" : "none";
+    $("notifN").textContent = n;
+    $("notifList").innerHTML = (d.rows || []).length
       ? d.rows.map((x) => {
           const idTugas = (x.link || "").startsWith("task:") ? x.link.slice(5) : "";
-          const aksi = idTugas
-            ? '<div class="aksi"><button data-selesai="' + idTugas + '">selesai</button>' +
-              '<button data-hapus="' + idTugas + '">hapus</button></div>' : "";
+          const aksi = idTugas ? '<div class="aksi"><button data-selesai="' + idTugas + '">selesai</button><button data-hapus="' + idTugas + '">hapus</button></div>' : "";
           return '<div class="n' + (x.read ? "" : " baru") + '"><p>' + x.title + "</p>" +
             (x.body ? '<p class="waktu">' + x.body + "</p>" : "") +
             '<p class="waktu">' + new Date(x.createdAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "</p>" + aksi + "</div>";
@@ -579,7 +599,43 @@
   }
   $("btnRead").addEventListener("click", () => muatNotif(true));
 
-  // ---------- AI: suara, teks, rapat ----------
+  // ---------- setelan pill ----------
+  function isiSetelan() {
+    document.querySelectorAll("#segMode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === P.mode));
+    document.querySelectorAll("#segAlign button").forEach((b) => b.classList.toggle("on", b.dataset.align === P.align));
+    document.querySelectorAll("#segClock button").forEach((b) => b.classList.toggle("on", b.dataset.clock === P.miniClock));
+    document.querySelectorAll("#segYield button").forEach((b) => b.classList.toggle("on", (b.dataset.yield === "1") === !!P.yieldFullscreen));
+    document.querySelectorAll("#segCapture button").forEach((b) => b.classList.toggle("on", (b.dataset.capture === "1") === !!P.hideInCaptures));
+    $("inScale").value = P.scale;
+    $("inLirik").value = P.lyricsOffset;
+    $("lblLirik").textContent = (P.lyricsOffset > 0 ? "+" : "") + Number(P.lyricsOffset).toFixed(2) + "s";
+    $("inHotkey").value = P.hotkey || "Control+Space";
+
+    const semua = ["hari", "kalender", "buat"];
+    $("segTabs").innerHTML = semua.map((t) =>
+      '<button data-tabtoggle="' + t + '" class="' + ((P.hiddenTabs || []).includes(t) ? "" : "on") + '">' + NAMA_TAB[t] + "</button>").join("");
+    $("segTabs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      const t = b.dataset.tabtoggle;
+      const sembunyi = new Set(P.hiddenTabs || []);
+      if (sembunyi.has(t)) sembunyi.delete(t);
+      else {
+        if (semua.filter((x) => !sembunyi.has(x)).length <= 1) return; // minimal satu tab
+        sembunyi.add(t);
+      }
+      simpanPrefs({ hiddenTabs: [...sembunyi] });
+    }));
+  }
+
+  document.querySelectorAll("#segMode button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ mode: b.dataset.mode })));
+  document.querySelectorAll("#segAlign button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ align: b.dataset.align })));
+  document.querySelectorAll("#segClock button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ miniClock: b.dataset.clock })));
+  document.querySelectorAll("#segYield button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ yieldFullscreen: b.dataset.yield === "1" })));
+  document.querySelectorAll("#segCapture button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ hideInCaptures: b.dataset.capture === "1" })));
+  $("inScale").addEventListener("change", (e) => simpanPrefs({ scale: Number(e.target.value) }));
+  $("inLirik").addEventListener("change", (e) => simpanPrefs({ lyricsOffset: Number(e.target.value) }));
+  $("inHotkey").addEventListener("change", (e) => simpanPrefs({ hotkey: e.target.value.trim() || "Control+Space" }));
+
+  // ---------- AI ----------
   let rec = null, chunks = [], stream = null, mode = "cepat", mulaiRapat = 0;
   function tampil(html) { hasil.className = "hasil tampil"; hasil.innerHTML = html; }
   function tampilHasil(r) {
@@ -597,20 +653,14 @@
     mode = jenis;
     try {
       if (jenis === "rapat-online") {
-        // Suara dari Zoom/Meet/YouTube: rekam audio sistem (loopback), bukan mikrofon.
         stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         stream.getVideoTracks().forEach((v) => v.stop());
-        if (!stream.getAudioTracks().length) {
-          tampil('<span class="err">Suara sistem tidak tertangkap. Coba lagi lalu pilih "Entire Screen" + centang "Share audio".</span>');
-          return;
-        }
+        if (!stream.getAudioTracks().length) { tampil('<span class="err">Suara sistem tak tertangkap. Pilih "Entire Screen" + centang Share audio.</span>'); return; }
       } else {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       }
-    } catch (err) {
-      tampil('<span class="err">Rekaman gagal dibuka: ' + err.name + "</span>");
-      return;
-    }
+    } catch (err) { tampil('<span class="err">Rekaman gagal dibuka: ' + err.name + "</span>"); return; }
+
     chunks = []; mulaiRapat = Date.now();
     rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
@@ -620,14 +670,11 @@
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (jenis === "rapat" || jenis === "rapat-online") {
         statusBicara(false, "Menyusun ringkasan…", "rapat " + Math.max(1, Math.round((Date.now() - mulaiRapat) / 60000)) + " menit");
-        $("rapatTxt").textContent = "Rekam rapat (mic)";
-        $("rapatOnlineTxt").textContent = "rapat online";
-        $("btnRapat").classList.remove("on");
-        $("btnRapatOnline").classList.remove("on");
+        $("rapatTxt").textContent = "rapat (mic)"; $("rapatOnlineTxt").textContent = "rapat online";
+        $("btnRapat").classList.remove("on"); $("btnRapatOnline").classList.remove("on");
         const r = await window.lockin.meeting(bytes);
         if (r.error) { tampil('<span class="err">' + r.error + "</span>"); statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi"); return; }
-        tampil('<b>' + r.title + '</b><span class="kutip">tersimpan di Notes</span>' +
-          '<div class="item"><span>' + (r.summary || "").replace(/\n/g, "<br>").slice(0, 500) + "</span></div>");
+        tampil("<b>" + r.title + "</b><span class='kutip'>tersimpan di Notes</span>");
         statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi");
         muatNotif(false);
         return;
@@ -642,8 +689,8 @@
     if (jenis === "rapat" || jenis === "rapat-online") {
       const tombol = jenis === "rapat-online" ? $("btnRapatOnline") : $("btnRapat");
       tombol.classList.add("on");
-      if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "merekam suara sistem…";
-      else $("rapatTxt").textContent = "merekam rapat… tekan untuk berhenti";
+      if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "merekam sistem…";
+      else $("rapatTxt").textContent = "merekam…";
       statusBicara(true, "Merekam rapat…", "pill boleh ditutup, rekaman lanjut");
     } else {
       statusBicara(true, "Merekam…", "tekan lagi untuk berhenti");
@@ -655,20 +702,77 @@
   $("btnRapatOnline").addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("rapat-online"); });
 
   $("aiKirim").addEventListener("click", async () => {
-    const inp = $("aiText"), teks = inp.value.trim();
+    const teks = $("aiText").value.trim();
     if (!teks) return;
     tampil('<span class="kutip">memproses…</span>');
     const r = await window.lockin.ask(teks);
     if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
-    inp.value = ""; tampilHasil(r); muatHari();
+    $("aiText").value = ""; tampilHasil(r); muatHari();
   });
+
+  // ---------- musik ----------
+  let laguKunci = "", barisLirik = [];
+  $("musik").addEventListener("click", () => document.body.classList.toggle("lirikbesar"));
+  $("lirikTutup").addEventListener("click", () => document.body.classList.remove("lirikbesar"));
+
+  async function cekMusik() {
+    let m = null;
+    try { m = await window.lockin.media(); } catch { return; }
+    const putar = m && m.ada && m.status === "Playing" && m.judul;
+    if (!putar) {
+      document.body.classList.remove("music", "lirikbesar");
+      $("musik").classList.remove("on");
+      laguKunci = "";
+      return;
+    }
+    document.body.classList.add("music");
+    $("musik").classList.add("on");
+    $("musikLagu").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+    $("capLagu").textContent = m.judul;
+
+    const kunci = (m.artis || "") + "|" + m.judul;
+    if (kunci !== laguKunci) {
+      laguKunci = kunci;
+      barisLirik = [];
+      try {
+        const l = await window.lockin.lirik({ artis: m.artis, judul: m.judul });
+        barisLirik = (l && l.baris) || [];
+      } catch { barisLirik = []; }
+    }
+
+    if (barisLirik.length) {
+      const pos = Number(m.posisi || 0) + (Number(P.lyricsOffset) || 0);
+      let kini = "";
+      for (const b of barisLirik) { if (b.t <= pos + 0.4) kini = b.teks; else break; }
+      $("musikLirik").textContent = kini ? "“" + kini + "”" : "…";
+      $("lirikJudul").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+      $("lirikKini").textContent = kini || "…";
+      const i = barisLirik.findIndex((b) => b.t > pos);
+      $("lirikLanjut").textContent = i > 0 ? "berikutnya: " + barisLirik[i].teks : "";
+    } else {
+      $("musikLirik").textContent = "lirik tak tersedia";
+      $("lirikKini").textContent = "lirik tak tersedia";
+      $("lirikLanjut").textContent = "";
+    }
+  }
+  cekMusik();
+  setInterval(cekMusik, 4000);
+
+  // ---------- tombol lain ----------
+  island.addEventListener("click", () => { if (!document.body.classList.contains("open")) window.lockin.toggle(); });
+  $("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
+  $("sembunyi").addEventListener("click", () => window.lockin.sembunyikan());
+  $("istirahat").addEventListener("click", () => window.lockin.istirahat(10));
+  $("quit").addEventListener("click", () => window.lockin.quit());
 
   window.lockin.onState((open) => {
     document.body.classList.toggle("open", open);
     document.title = "LockIn Island " + (open ? "BUKA" : "TUTUP");
     if (open) { tellHover(true); muatHari(); muatNotif(false); }
+    else document.body.classList.remove("setelan");
   });
 
+  gambarTab();
   muatHari(); muatNotif(false);
   setInterval(muatHari, 60000);
   setInterval(() => muatNotif(false), 120000);

@@ -50,8 +50,60 @@ let pillWindow = null;
 let expanded = false;
 let lastToggle = 0;
 
-const PILL_W = 520;
-const PILL_H = 660;
+// ---- Setelan pill (disimpan di %APPDATA%\LockIn\pill-prefs.json) ----
+const PREFS_PATH = path.join(app.getPath("userData"), "pill-prefs.json");
+
+// Panel lebar-pendek: bentuk yang dipakai ReyLand, tidak "menuhin layar".
+const UKURAN = { kecil: [560, 320], sedang: [680, 380], besar: [820, 440] };
+const JENDELA_MARGIN = 40; // ruang bayangan + animasi
+
+const PREFS_AWAL = {
+  mode: "sedang",
+  scale: 1,
+  align: "tengah",       // kiri | tengah | kanan
+  tabOrder: ["hari", "kalender", "buat"],
+  hiddenTabs: [],
+  hotkey: "Control+Space",
+  yieldFullscreen: true, // sembunyi saat app lain fullscreen
+  hideInCaptures: false, // jangan ikut terekam screenshot
+  lyricsOffset: 0,       // geser lirik (detik)
+  miniClock: "waktu",    // waktu | tanggal | mati
+};
+
+let prefs = { ...PREFS_AWAL };
+try {
+  prefs = { ...PREFS_AWAL, ...JSON.parse(fs.readFileSync(PREFS_PATH, "utf8")) };
+} catch {}
+
+function simpanPrefs() {
+  try {
+    fs.mkdirSync(path.dirname(PREFS_PATH), { recursive: true });
+    fs.writeFileSync(PREFS_PATH, JSON.stringify(prefs, null, 2));
+  } catch (e) {
+    console.log("gagal simpan prefs: " + e.message);
+  }
+}
+
+function ukuranJendela() {
+  const [w, h] = UKURAN[prefs.mode] || UKURAN.sedang;
+  const s = Math.min(1.5, Math.max(0.75, Number(prefs.scale) || 1));
+  return { w: Math.round(w * s) + JENDELA_MARGIN, h: Math.round(h * s) + JENDELA_MARGIN };
+}
+
+function posisiX(w) {
+  const { width, x: ax } = screen.getPrimaryDisplay().workArea;
+  if (prefs.align === "kiri") return ax + 16;
+  if (prefs.align === "kanan") return ax + width - w - 16;
+  return Math.round(ax + (width - w) / 2);
+}
+
+function terapkanPrefs() {
+  if (!pillWindow) return;
+  const { w, h } = ukuranJendela();
+  pillWindow.setBounds({ x: posisiX(w), y: 0, width: w, height: h });
+  try { pillWindow.setContentProtection(!!prefs.hideInCaptures); } catch {}
+  pillWindow.webContents.send("pill:prefs", prefs);
+}
 
 // Kunci API dibaca dari .env yang sama dengan Next (tak pernah dikirim ke halaman).
 function env(key) {
@@ -96,11 +148,11 @@ async function transcribe(buf) {
 }
 
 function createPill() {
-  const { width } = screen.getPrimaryDisplay().workAreaSize;
+  const { w, h } = ukuranJendela();
   pillWindow = new BrowserWindow({
-    width: PILL_W,
-    height: PILL_H,
-    x: Math.round((width - PILL_W) / 2),
+    width: w,
+    height: h,
+    x: posisiX(w),
     y: 0,
     frame: false,
     transparent: true,
@@ -137,7 +189,9 @@ function createPill() {
   // Kalau halaman sempat dimuat ulang, status buka/tutup dikirim lagi.
   pillWindow.webContents.on("did-finish-load", () => {
     pillWindow.webContents.send("pill:state", expanded);
+    pillWindow.webContents.send("pill:prefs", prefs);
   });
+  try { pillWindow.setContentProtection(!!prefs.hideInCaptures); } catch {}
 }
 
 // Ukuran pulau diatur CSS; main process cuma menyimpan status buka/tutup.
@@ -193,6 +247,75 @@ if (!kunciSatuApp) {
   });
 }
 
+// Hotkey bisa diganti pengguna; yang lama dilepas dulu.
+let hotkeyAktif = null;
+function daftarkanHotkey(combo) {
+  if (hotkeyAktif) {
+    try { globalShortcut.unregister(hotkeyAktif); } catch {}
+    hotkeyAktif = null;
+  }
+  const dipakai = combo || "Control+Space";
+  const ok = globalShortcut.register(dipakai, () => {
+    if (!pillWindow) return createPill();
+    const now = Date.now();
+    if (now - lastToggle < 700) return;
+    lastToggle = now;
+    pillWindow.show();
+    setExpanded(!expanded);
+  });
+  if (ok) {
+    hotkeyAktif = dipakai;
+  } else if (dipakai !== "Control+Space") {
+    // Kombinasi baru ditolak sistem (dipakai app lain) — jangan biarkan pill tanpa hotkey.
+    console.log("HOTKEY " + dipakai + " gagal, kembali ke Control+Space");
+    const balik = globalShortcut.register("Control+Space", () => {
+      if (!pillWindow) return createPill();
+      const now = Date.now();
+      if (now - lastToggle < 700) return;
+      lastToggle = now;
+      pillWindow.show();
+      setExpanded(!expanded);
+    });
+    if (balik) {
+      hotkeyAktif = "Control+Space";
+      prefs.hotkey = "Control+Space";
+      simpanPrefs();
+      if (pillWindow) pillWindow.webContents.send("pill:prefs", prefs);
+    }
+  }
+  console.log("HOTKEY " + dipakai + " = " + ok + " (aktif: " + hotkeyAktif + ")");
+  return ok;
+}
+
+// "Sembunyi saat app lain fullscreen": baca jendela terdepan tiap 5 detik.
+let disembunyikanFullscreen = false;
+function cekFullscreen() {
+  if (!prefs.yieldFullscreen || !pillWindow) return;
+  execFile(
+    "powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "foreground.ps1")],
+    { timeout: 6000, windowsHide: true },
+    (err, stdout) => {
+      if (err && !stdout) return;
+      let info = null;
+      try { info = JSON.parse(String(stdout).trim().split("\n").pop()); } catch { return; }
+      const layar = screen.getPrimaryDisplay().bounds;
+      const penuh = info.w >= layar.width - 4 && info.h >= layar.height - 4;
+      const milikKita = info.pid === process.pid;
+      if (penuh && !milikKita && !disembunyikanFullscreen) {
+        disembunyikanFullscreen = true;
+        pillWindow.hide();
+        console.log("PILL disembunyikan (fullscreen)");
+      } else if ((!penuh || milikKita) && disembunyikanFullscreen) {
+        disembunyikanFullscreen = false;
+        pillWindow.show();
+        console.log("PILL muncul lagi");
+      }
+    }
+  );
+}
+setInterval(cekFullscreen, 5000);
+
 app.whenReady().then(async () => {
   await startServer();
   setTimeout(cekPillAktif, 4000);
@@ -223,15 +346,7 @@ app.whenReady().then(async () => {
     }
   }, 2600);
 
-  const okToggle = globalShortcut.register("Control+Space", () => {
-    if (!pillWindow) return createPill();
-    const now = Date.now();
-    if (now - lastToggle < 700) { console.log("TOGGLE diabaikan, jarak " + (now-lastToggle) + "ms"); return; }
-    lastToggle = now;
-    pillWindow.show();
-    console.log("TOGGLE hotkey -> " + (!expanded) + " @ " + now);
-    setExpanded(!expanded);
-  });
+  const okToggle = daftarkanHotkey(prefs.hotkey);
 
   // Ctrl+Shift+L dipakai program lain di laptop ini (register gagal), coba berurutan.
   let okMain = false;
@@ -490,6 +605,36 @@ ipcMain.handle("media:lirik", async (_e, isi) => {
   } catch {
     return { baris: [] };
   }
+});
+
+
+// ---- IPC setelan pill ----
+ipcMain.handle("prefs:get", () => prefs);
+ipcMain.handle("prefs:set", (_e, isi) => {
+  const baru = { ...prefs, ...(isi || {}) };
+  // batasi nilai supaya tak ada ukuran aneh
+  baru.mode = ["kecil", "sedang", "besar"].includes(baru.mode) ? baru.mode : "sedang";
+  baru.align = ["kiri", "tengah", "kanan"].includes(baru.align) ? baru.align : "tengah";
+  baru.scale = Math.min(1.5, Math.max(0.75, Number(baru.scale) || 1));
+  baru.lyricsOffset = Math.min(3, Math.max(-3, Number(baru.lyricsOffset) || 0));
+  prefs = baru;
+  simpanPrefs();
+  if (isi && isi.hotkey && isi.hotkey !== hotkeyAktif) daftarkanHotkey(isi.hotkey);
+  terapkanPrefs();
+  return prefs;
+});
+
+// Sembunyi sementara (mis. 10 menit), lalu muncul sendiri.
+let timerIstirahat = null;
+ipcMain.on("pill:istirahat", (_e, menit) => {
+  if (!pillWindow) return;
+  const lama = Math.min(180, Math.max(1, Number(menit) || 10)) * 60000;
+  pillWindow.hide();
+  if (timerIstirahat) clearTimeout(timerIstirahat);
+  timerIstirahat = setTimeout(() => {
+    if (pillWindow) { pillWindow.show(); setExpanded(false); }
+  }, lama);
+  console.log("PILL istirahat " + lama / 60000 + " menit");
 });
 
 app.on("will-quit", () => {
