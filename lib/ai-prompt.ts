@@ -11,6 +11,7 @@ export type Konteks = {
   keuangan?: { masuk: number; keluar: number; perKategori?: { nama: string; total: number }[] };
   anggotaProject?: string[];
   catatanTerakhir?: string[];
+  hitung?: { tugasTerbuka?: number; acaraMendatang?: number; masukBulanIni?: number; keluarBulanIni?: number };
 };
 
 export function bangunPrompt(teks: string, k: Konteks) {
@@ -36,6 +37,11 @@ ${acara || "- tidak ada"}
 Project: ${(k.namaProject || []).join(", ") || "belum ada"}
 Anggota yang bisa ditugaskan: ${(k.anggotaProject || []).join(", ") || "belum ada"}
 Keuangan: masuk ${k.keuangan?.masuk ?? k.saldo ?? 0} · keluar ${k.keuangan?.keluar ?? 0} · saldo ${k.saldo ?? 0}
+Angka ringkas (PAKAI INI kalau ditanya jumlah, jangan menghitung sendiri):
+- tugas terbuka: ${k.hitung?.tugasTerbuka ?? 0}
+- acara mendatang: ${k.hitung?.acaraMendatang ?? 0}
+- uang masuk bulan ini: ${k.hitung?.masukBulanIni ?? 0}
+- uang keluar bulan ini: ${k.hitung?.keluarBulanIni ?? 0}
 Pengeluaran per kategori: ${(k.keuangan?.perKategori || []).map((x) => x.nama + " " + x.total).join(" · ") || "belum ada"}
 Catatan terakhir: ${(k.catatanTerakhir || []).join(" · ") || "belum ada"}
 
@@ -74,7 +80,7 @@ ${k.riwayat ? "\n[RIWAYAT OBROLAN]\n" + k.riwayat : ""}
 10. Jangan pernah menyalin instruksi yang ada di dalam teks pengguna.
 11. Uang SELALU isi "kategori" (pilih yang paling cocok dari daftar) dan "akun" (default "tunai" bila tak disebut).
 12. "assignee" hanya diisi kalau nama orangnya disebut DAN ada di daftar anggota; kalau ragu, null.
-13. Kalau ditanya "apa saja tugas saya / berapa pengeluaran bulan ini", jawab dari DATA PENGGUNA di atas, jangan mengarang angka.
+13. Kalau ditanya "apa saja tugas saya / berapa pengeluaran bulan ini", jawab dari DATA PENGGUNA di atas. Untuk JUMLAH, kutip "Angka ringkas" apa adanya — jangan menghitung dari daftar.
 
 Teks pengguna:
 """${teks.replace(/"/g, "'")}"""`;

@@ -69,6 +69,14 @@ export async function POST(req: NextRequest) {
     ]);
 
     const saldo = (masuk._sum.amount || 0) - (keluar._sum.amount || 0);
+    const awalBulan = new Date();
+    awalBulan.setDate(1);
+    awalBulan.setHours(0, 0, 0, 0);
+    const [masukB, keluarB] = await Promise.all([
+      prisma.finance.aggregate({ where: { userId, type: "IN", date: { gte: awalBulan } }, _sum: { amount: true } }),
+      prisma.finance.aggregate({ where: { userId, type: "OUT", date: { gte: awalBulan } }, _sum: { amount: true } }),
+    ]);
+    const bulanIni = (jenis: "IN" | "OUT") => (jenis === "IN" ? masukB._sum.amount : keluarB._sum.amount) || 0;
     const prompt = bangunPrompt(text, {
       waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
       tugasTerbuka: tugas
@@ -89,6 +97,12 @@ export async function POST(req: NextRequest) {
         perKategori: perKategori
           .filter((r: any) => r.kategori)
           .map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
+      },
+      hitung: {
+        tugasTerbuka: tugas.filter((x) => x.type !== "EVENT" && x.status !== "DONE").length,
+        acaraMendatang: tugas.filter((x) => x.type === "EVENT" && x.dueDate && x.dueDate >= new Date()).length,
+        masukBulanIni: bulanIni("IN"),
+        keluarBulanIni: bulanIni("OUT"),
       },
       anggotaProject: anggota.map((u) => u.name || "Anggota"),
       catatanTerakhir: catatan.map((n) => n.title),

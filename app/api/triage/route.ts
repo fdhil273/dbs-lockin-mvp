@@ -30,7 +30,7 @@ export async function POST(req: NextRequest) {
     let prompt = "";
     if (userId) {
       try {
-        const [tugas, projectRows, masuk, keluar, perKategori, anggota, catatan] = await Promise.all([
+        const [tugas, projectRows, masuk, keluar, masukB, keluarB, perKategori, anggota, catatan] = await Promise.all([
           prisma.task.findMany({
             where: { userId },
             orderBy: { createdAt: "desc" },
@@ -40,6 +40,8 @@ export async function POST(req: NextRequest) {
           prisma.project.findMany({ where: { ownerId: userId }, select: { name: true }, take: 10 }),
           prisma.finance.aggregate({ where: { userId, type: "IN" }, _sum: { amount: true } }),
           prisma.finance.aggregate({ where: { userId, type: "OUT" }, _sum: { amount: true } }),
+          prisma.finance.aggregate({ where: { userId, type: "IN", date: { gte: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })() } }, _sum: { amount: true } }),
+          prisma.finance.aggregate({ where: { userId, type: "OUT", date: { gte: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })() } }, _sum: { amount: true } }),
           prisma.finance.groupBy({ by: ["kategori"], where: { userId, type: "OUT" }, _sum: { amount: true }, orderBy: { _sum: { amount: "desc" } }, take: 5 }),
           prisma.user.findMany({ where: { id: { not: userId } }, select: { name: true }, take: 10 }),
           prisma.note.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3, select: { title: true } }),
@@ -72,6 +74,12 @@ export async function POST(req: NextRequest) {
             masuk: masuk._sum.amount || 0,
             keluar: keluar._sum.amount || 0,
             perKategori: perKategori.filter((r: any) => r.kategori).map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
+          },
+          hitung: {
+            tugasTerbuka: tugas.filter((x) => x.type !== "EVENT" && x.status !== "DONE").length,
+            acaraMendatang: tugas.filter((x) => x.type === "EVENT" && !!x.dueDate).length,
+            masukBulanIni: masukB._sum.amount || 0,
+            keluarBulanIni: keluarB._sum.amount || 0,
           },
           anggotaProject: anggota.map((u) => u.name || "Anggota"),
           catatanTerakhir: catatan.map((n) => n.title),
