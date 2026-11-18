@@ -202,20 +202,25 @@ export default function NotesPage() {
                     <button onClick={() => handleDelete(note.id)} className="p-1.5 text-amber-900/40 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors"><Trash2 className="w-4 h-4" /></button>
                   </div>
 
-                  <h3 className="font-extrabold text-amber-950 text-lg mb-2 pr-16">{note.title}</h3>
-                  <div className="text-sm text-amber-900/80 whitespace-pre-wrap leading-relaxed mb-4">{renderIsi(note.content || "")}</div>
+                  {note.project && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-planetary bg-sky-50 px-2 py-1 rounded-md mb-3">
+                      <Folder className="w-3 h-3" /> {note.project.name}
+                    </span>
+                  )}
+
+                  <h3 className="font-extrabold text-amber-950 text-[15px] leading-snug mb-2 pr-14 line-clamp-2">{note.title}</h3>
+                  <div className="text-[13px] text-amber-900/75 leading-relaxed mb-4 max-h-40 overflow-hidden relative">
+                    {renderIsi(note.content || "")}
+                    <span className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-[#FFFDF7] to-transparent" />
+                  </div>
                   
                   {/* FOOTER KARTU (Tanggal & Project) */}
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-amber-100/50">
-                    <span className="text-[10px] font-bold text-amber-900/30 uppercase tracking-wider">
+                    <span className="text-[10px] font-bold text-amber-900/40">
+                      {note.user?.name ? note.user.name + " · " : ""}
                       {new Date(note.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
-                      {note.user?.name ? " · " + note.user.name : ""}
                     </span>
-                    {note.project && (
-                      <span className="flex items-center gap-1 text-[10px] font-bold text-planetary bg-sky-50 px-2 py-1 rounded-md">
-                        <Folder className="w-3 h-3" /> {note.project.name}
-                      </span>
-                    )}
+                    <button onClick={() => openModal(note)} className="text-[10px] font-bold text-planetary hover:underline">buka</button>
                   </div>
                 </div>
               ))}

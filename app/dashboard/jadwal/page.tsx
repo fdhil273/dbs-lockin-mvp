@@ -352,7 +352,7 @@ export default function JadwalPage() {
                 <button type="button" onClick={() => setFormData({...formData, type: "EVENT"})} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${formData.type === "EVENT" ? "bg-white text-amber-600 shadow-sm" : "text-slate-500"}`}>Event (Acara)</button>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={"grid gap-4 " + (formData.projectId ? "grid-cols-2" : "grid-cols-1")}>
                 <div>
                   <label className="block text-sm font-bold text-slate-600 mb-2">Project</label>
                   <select
@@ -364,6 +364,7 @@ export default function JadwalPage() {
                     {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </div>
+                {formData.projectId && (
                 <div>
                   <label className="block text-sm font-bold text-slate-600 mb-2">Ditugaskan ke</label>
                   <select
@@ -375,7 +376,8 @@ export default function JadwalPage() {
                     <option value="">{formData.projectId ? "— belum ditugaskan —" : "pilih project dulu"}</option>
                     {anggota.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                   </select>
-                </div>
+                  </div>
+                )}
               </div>
 
               <div>

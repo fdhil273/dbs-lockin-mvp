@@ -23,7 +23,7 @@ export default async function DashboardPage() {
     }),
     prisma.finance.findMany({
       where: { userId },
-      select: { type: true, amount: true, date: true, kategori: true },
+      select: { type: true, amount: true, date: true, kategori: true, description: true, akun: true },
     }),
     prisma.aiChat.findMany({
       where: { userId },
@@ -88,14 +88,116 @@ export default async function DashboardPage() {
             const keluar = uang.filter((r: any) => r.type === "OUT").reduce((a: number, r: any) => a + r.amount, 0);
             const saldo = masuk - keluar;
             const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
+
+            const bulanIni = new Date().getMonth();
+            const thnIni = new Date().getFullYear();
+            const bulan = (r: any) => new Date(r.date).getMonth() === bulanIni && new Date(r.date).getFullYear() === thnIni;
+            const masukBulan = uang.filter((r: any) => r.type === "IN" && bulan(r)).reduce((a: number, r: any) => a + r.amount, 0);
+            const keluarBulan = uang.filter((r: any) => r.type === "OUT" && bulan(r)).reduce((a: number, r: any) => a + r.amount, 0);
+
+            // 6 bulan terakhir
+            const seri: { label: string; masuk: number; keluar: number }[] = [];
+            for (let i = 5; i >= 0; i--) {
+              const d = new Date();
+              d.setDate(1);
+              d.setMonth(d.getMonth() - i);
+              const kunci = d.getFullYear() + "-" + d.getMonth();
+              const isi = uang.filter((r: any) => {
+                const t = new Date(r.date);
+                return t.getFullYear() + "-" + t.getMonth() === kunci;
+              });
+              seri.push({
+                label: d.toLocaleDateString("id-ID", { month: "short" }),
+                masuk: isi.filter((r: any) => r.type === "IN").reduce((a: number, r: any) => a + r.amount, 0),
+                keluar: isi.filter((r: any) => r.type === "OUT").reduce((a: number, r: any) => a + r.amount, 0),
+              });
+            }
+            const maks = Math.max(1, ...seri.map((s) => Math.max(s.masuk, s.keluar)));
+            const terakhir = uang.slice(0, 5);
+
             return (
-              <div className="mt-3 inline-flex flex-wrap items-center gap-3 rounded-2xl bg-white border border-venus/40 px-4 py-2.5 shadow-sm">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-galaxy/40">Ringkasan keuangan</span>
-                <span className="text-xs font-bold text-emerald-600">masuk {rp(masuk)}</span>
-                <span className="text-xs font-bold text-rose-600">keluar {rp(keluar)}</span>
-                <span className="text-xs font-extrabold text-galaxy">saldo {rp(saldo)}</span>
-                <a href="/dashboard/keuangan" className="text-[11px] font-bold text-planetary hover:underline">buka →</a>
-              </div>
+              <section className="mt-5 rounded-3xl bg-white border border-venus/30 shadow-sm p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-sm font-extrabold text-galaxy tracking-tight">Ringkasan keuangan</h2>
+                  <a href="/dashboard/keuangan" className="text-[11px] font-bold text-planetary hover:underline">buka keuangan →</a>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                  {/* saldo */}
+                  <div className="rounded-2xl bg-[#0f172a] text-white p-5 flex flex-col justify-between">
+                    <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">Saldo saat ini</p>
+                    <p className="text-2xl font-extrabold mt-2 tracking-tight">{rp(saldo)}</p>
+                    <div className="flex gap-4 mt-4 text-[11px]">
+                      <span className="text-emerald-300">↓ masuk {rp(masuk)}</span>
+                      <span className="text-rose-300">↑ keluar {rp(keluar)}</span>
+                    </div>
+                  </div>
+
+                  {/* KPI 2x2 */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-[#F8F9FB] border border-venus/30 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Masuk bulan ini</p>
+                      <p className="text-sm font-extrabold text-emerald-600 mt-1">{rp(masukBulan)}</p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F8F9FB] border border-venus/30 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Keluar bulan ini</p>
+                      <p className="text-sm font-extrabold text-rose-600 mt-1">{rp(keluarBulan)}</p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F8F9FB] border border-venus/30 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Transaksi</p>
+                      <p className="text-sm font-extrabold text-galaxy mt-1">{uang.length} catatan</p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F8F9FB] border border-venus/30 p-4">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Selisih bulan ini</p>
+                      <p className={`text-sm font-extrabold mt-1 ${masukBulan - keluarBulan >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                        {rp(masukBulan - keluarBulan)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* grafik */}
+                  <div className="rounded-2xl bg-[#F8F9FB] border border-venus/30 p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40 mb-3">6 bulan</p>
+                    <div className="flex items-end gap-2 h-24">
+                      {seri.map((s) => (
+                        <div key={s.label} className="flex-1 flex flex-col items-center gap-1">
+                          <div className="flex items-end gap-1 h-20">
+                            <div className="w-2.5 rounded-t bg-emerald-400" style={{ height: Math.max(2, (s.masuk / maks) * 76) }} />
+                            <div className="w-2.5 rounded-t bg-rose-400" style={{ height: Math.max(2, (s.keluar / maks) * 76) }} />
+                          </div>
+                          <span className="text-[9px] text-galaxy/40">{s.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* transaksi terakhir */}
+                <div className="mt-5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40 mb-2">Transaksi terakhir</p>
+                  <div className="divide-y divide-venus/30">
+                    {terakhir.length === 0 && <p className="text-xs text-galaxy/40 py-3">Belum ada transaksi.</p>}
+                    {terakhir.map((r: any, i: number) => (
+                      <div key={i} className="flex items-center gap-3 py-2">
+                        <span className={`w-7 h-7 rounded-lg grid place-items-center text-[11px] font-extrabold ${r.type === "IN" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
+                          {r.type === "IN" ? "↓" : "↑"}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-galaxy truncate">{r.description || "(tanpa keterangan)"}</p>
+                          <p className="text-[10px] text-galaxy/40">
+                            {new Date(r.date).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}
+                            {r.kategori ? " · " + r.kategori : ""}
+                            {r.akun ? " · " + r.akun : ""}
+                          </p>
+                        </div>
+                        <span className={`text-xs font-extrabold ${r.type === "IN" ? "text-emerald-600" : "text-rose-600"}`}>
+                          {r.type === "IN" ? "+" : "−"}{rp(r.amount)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
             );
           })()}
         </div>

@@ -265,6 +265,7 @@ export default function TaskMatrixPage() {
                 </select>
               </div>
 
+              {formData.projectId && (
               <div>
                 <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Ditugaskan ke</label>
                 <select
@@ -278,7 +279,8 @@ export default function TaskMatrixPage() {
                     <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </select>
-              </div>
+                </div>
+              )}
               
               <div className="pt-2">
                 <button type="submit" disabled={isPending} className="w-full bg-planetary text-white py-3.5 rounded-xl font-bold text-sm hover:bg-galaxy transition-colors shadow-md flex items-center justify-center">
