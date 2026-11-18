@@ -107,6 +107,8 @@ app.whenReady().then(async () => {
       panel: [Math.round(p.width), Math.round(p.height)],
       cap: [Math.round(c.width), Math.round(c.height)],
       open: document.body.classList.contains('open'),
+      kotakDaftar: (() => { const el = document.querySelector('.daftar'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), el.children.length, el.scrollHeight]; })(),
+      kotakHari: (() => { const el = document.getElementById('listToday'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), el.innerHTML.slice(0,40)]; })(),
       luber: (() => { const el = document.querySelector(".panel"); return el.scrollHeight - el.clientHeight; })(),
       capText: document.querySelector('.cap').innerText.replace(/\\n/g, ' | '),
       anakPanel: [...document.querySelector('.panel').children].map(e =>
