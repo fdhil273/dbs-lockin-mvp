@@ -39,7 +39,7 @@ export async function getProjects() {
 // ==========================================
 // 1. CREATE (SUDAH DITAMBAH TYPE, ENDDATE, NOTE)
 // ==========================================
-export async function createTask(title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string) {
+export async function createTask(title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string, assigneeId?: string) {
   const userId = await getCurrentUserId()
 
   // Kalau ditautkan ke project, pastikan boleh mengubah project itu.
@@ -52,6 +52,7 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
       status: "TODO", 
       type, // <-- INI PENYELAMAT KITA!
       userId,
+      assigneeId: assigneeId && assigneeId.trim() ? assigneeId : null,
       dueDate: dueDateStr ? new Date(dueDateStr) : null,
       endDate: endDateStr ? new Date(endDateStr) : null, // <-- UNTUK JAM SELESAI
       note: note || null, // <-- UNTUK CATATAN
@@ -68,7 +69,8 @@ export async function getTasks() {
   return await prisma.task.findMany({
     where: { userId },
     include: {
-      project: { select: { name: true } } 
+      project: { select: { name: true } },
+      assignee: { select: { id: true, name: true } },
     },
     orderBy: { createdAt: 'desc' }
   })
@@ -92,7 +94,7 @@ export async function toggleTaskStatus(id: string, currentStatus: string) {
 // ==========================================
 // 4. UPDATE DETAILS (SUDAH DITAMBAH TYPE, ENDDATE, NOTE)
 // ==========================================
-export async function editTask(id: string, title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string) {
+export async function editTask(id: string, title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string, assigneeId?: string) {
   await assertTaskWritable(id)
   if (projectId) await assertProjectEditor(projectId)
 
@@ -142,4 +144,20 @@ export async function moveTask(id: string, quadrant: string) {
 
   revalidatePath("/dashboard/task")
   return { success: true }
+}
+
+// Anggota project (untuk dropdown penanggung jawab tugas).
+export async function getProjectMembers(projectId: string) {
+  const userId = await getCurrentUserId()
+  const p = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: {
+      owner: { select: { id: true, name: true } },
+      members: { select: { user: { select: { id: true, name: true } } } },
+    },
+  })
+  if (!p) return []
+  const daftar = [p.owner, ...p.members.map((m) => m.user)].filter(Boolean)
+  const unik = new Map(daftar.map((u: any) => [u.id, { id: u.id, name: u.name || "Anggota" }]))
+  return [...unik.values()]
 }

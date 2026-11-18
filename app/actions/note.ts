@@ -32,7 +32,8 @@ export async function getNotes() {
   return await prisma.note.findMany({
     where: { userId },
     include: {
-      project: { select: { name: true } } // Minta Prisma mengambilkan nama Project-nya juga
+      project: { select: { name: true } },
+      user: { select: { name: true } }, // siapa yang menulis catatan
     },
     orderBy: { createdAt: 'desc' }
   })

@@ -411,6 +411,7 @@ export default function KeuanganPage() {
                 {new Date(r.date).toLocaleDateString("id-ID")}
                 {r.kategori ? " · " + r.kategori : ""}
                 {r.akun ? " · " + r.akun : ""}
+                {r.user?.name ? " · oleh " + r.user.name : ""}
               </p>
             </div>
             <span className={`text-sm font-medium ${r.type === "IN" ? "text-emerald-600" : "text-rose-600"}`}>

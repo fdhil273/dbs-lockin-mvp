@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { ChevronLeft, ChevronRight, Plus, Search, Loader2, X, CheckCircle2, Edit, Trash2, CalendarDays } from "lucide-react";
-import { getTasks, createTask, editTask, toggleTaskStatus, deleteTask } from "@/app/actions/task";
+import { getTasks, createTask, editTask, toggleTaskStatus, deleteTask, getProjectMembers } from "@/app/actions/task";
 import { getProjects } from "@/app/actions/project";
 
 export default function JadwalPage() {
@@ -11,6 +11,8 @@ export default function JadwalPage() {
   const [isPending, startTransition] = useTransition();
   const [isLoadingFetch, setIsLoadingFetch] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [mode, setMode] = useState<"bulan" | "minggu" | "hari">("bulan");
+  const [anggota, setAnggota] = useState<{ id: string; name: string }[]>([]);
 
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -18,7 +20,7 @@ export default function JadwalPage() {
   
   // State Form
   const [formData, setFormData] = useState({ 
-    title: "", category: "Q2", fromDate: "", toDate: "", note: "", type: "TASK", projectId: "" 
+    title: "", category: "Q2", fromDate: "", toDate: "", note: "", type: "TASK", projectId: "", assigneeId: "" 
   });
 
   const [selectedDayTasks, setSelectedDayTasks] = useState<{ date: string, tasks: any[] } | null>(null);
@@ -88,17 +90,26 @@ export default function JadwalPage() {
       }
       setFormData({ 
         title: task.title, category: task.quadrant, fromDate: fmt(task.dueDate),
-        toDate: fmt(task.endDate), note: task.note || "", type: task.type || "TASK", projectId: task.projectId || "" 
+        toDate: fmt(task.endDate), note: task.note || "", type: task.type || "TASK",
+        projectId: task.projectId || "", assigneeId: task.assigneeId || "",
       });
+      muatAnggota(task.projectId || "");
     } else {
       setEditingId(null);
+      setAnggota([]);
       const targetDate = dateStr ? new Date(dateStr) : new Date();
       if(dateStr) targetDate.setHours(9, 0, 0, 0); else targetDate.setHours(targetDate.getHours() + 1, 0, 0, 0);
       const tzOffset = targetDate.getTimezoneOffset() * 60000;
       const defaultFrom = new Date(targetDate.getTime() - tzOffset).toISOString().slice(0, 16);
-      setFormData({ title: "", category: "Q2", fromDate: defaultFrom, toDate: "", note: "", type: "TASK", projectId: "" });
+      setFormData({ title: "", category: "Q2", fromDate: defaultFrom, toDate: "", note: "", type: "TASK", projectId: "", assigneeId: "" });
     }
     setIsModalOpen(true);
+  };
+
+  const muatAnggota = async (projectId: string) => {
+    if (!projectId) { setAnggota([]); return; }
+    const a = await getProjectMembers(projectId);
+    setAnggota(a as any);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -106,9 +117,9 @@ export default function JadwalPage() {
     if (!formData.title.trim()) return;
     startTransition(async () => {
       if (editingId) {
-        await editTask(editingId, formData.title, formData.category, formData.fromDate, formData.projectId, formData.type, formData.toDate, formData.note);
+        await editTask(editingId, formData.title, formData.category, formData.fromDate, formData.projectId, formData.type, formData.toDate, formData.note, formData.assigneeId);
       } else {
-        await createTask(formData.title, formData.category, formData.fromDate, formData.projectId, formData.type, formData.toDate, formData.note);
+        await createTask(formData.title, formData.category, formData.fromDate, formData.projectId, formData.type, formData.toDate, formData.note, formData.assigneeId);
       }
       await fetchData();
       setIsModalOpen(false);
@@ -159,6 +170,17 @@ export default function JadwalPage() {
         <div className="flex items-center gap-6">
           <h1 className="text-3xl font-extrabold text-galaxy flex items-center gap-3"><CalendarDays className="w-8 h-8 text-planetary" />Kalender</h1>
           <button onClick={goToToday} className="px-4 py-2 bg-white border border-venus/50 rounded-lg text-sm font-bold hover:bg-milkyway">Hari ini</button>
+          <div className="flex rounded-lg overflow-hidden border border-venus/50">
+            {(["bulan", "minggu", "hari"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setMode(m)}
+                className={`px-3 py-2 text-xs font-bold capitalize ${mode === m ? "bg-planetary text-white" : "bg-white text-galaxy/60 hover:bg-milkyway"}`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
             <button onClick={prevMonth} className="p-2 bg-white border rounded-full hover:bg-milkyway"><ChevronLeft className="w-5 h-5 text-galaxy/70" /></button>
             <button onClick={nextMonth} className="p-2 bg-white border rounded-full hover:bg-milkyway"><ChevronRight className="w-5 h-5 text-galaxy/70" /></button>
@@ -170,10 +192,63 @@ export default function JadwalPage() {
         </div>
       </div>
 
+      {mode !== "bulan" && (() => {
+        // Senin sebagai awal pekan
+        const dasar = new Date(currentDate);
+        const geser = (dasar.getDay() + 6) % 7;
+        const senin = new Date(dasar);
+        senin.setDate(dasar.getDate() - geser);
+
+        const hariIni = mode === "hari";
+        const jumlah = hariIni ? 1 : 7;
+        const mulai = hariIni ? new Date(currentDate) : senin;
+        const kolom = [];
+
+        for (let i = 0; i < jumlah; i++) {
+          const d = new Date(mulai);
+          d.setDate(mulai.getDate() + i);
+          const kunci = extractDateString(d);
+          const isi = searchedTasks.filter((t) => extractDateString(t.dueDate) === kunci);
+          kolom.push({ d, kunci, isi });
+        }
+
+        return (
+          <div className={"flex-1 overflow-hidden " + (hariIni ? "" : "grid grid-cols-7 gap-2")}>
+            {kolom.map((k) => (
+              <div key={k.kunci} className="bg-white rounded-2xl border border-venus/50 shadow-sm flex flex-col min-h-0 overflow-hidden">
+                <div className="px-3 py-2 border-b border-venus/40 flex items-center justify-between shrink-0">
+                  <span className="text-xs font-extrabold text-galaxy">
+                    {k.d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric" })}
+                  </span>
+                  <button onClick={() => openFormModal(k.kunci)} className="text-galaxy/30 hover:text-planetary"><Plus className="w-4 h-4" /></button>
+                </div>
+                <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                  {k.isi.length === 0 && <p className="text-[11px] text-galaxy/30 px-1">kosong</p>}
+                  {k.isi.map((task) => {
+                    const jam = new Date(task.dueDate).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+                    const ev = task.type === "EVENT";
+                    return (
+                      <button
+                        key={task.id}
+                        onClick={() => openFormModal("", task)}
+                        className={`w-full text-left rounded-lg px-2 py-1.5 border ${task.status === "DONE" && !ev ? "bg-emerald-50 border-emerald-200 text-emerald-700 line-through" : ev ? "bg-amber-50 border-amber-200 text-amber-900" : "bg-sky-50 border-sky-200 text-sky-900"}`}
+                      >
+                        <span className="block text-[10px] font-bold truncate">{ev ? "📅 " : jam + " "}{task.title}</span>
+                        {task.assignee?.name && <span className="block text-[9px] opacity-70 truncate">👤 {task.assignee.name}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
       {isLoadingFetch ? (
         <div className="flex-1 flex items-center justify-center"><Loader2 className="w-8 h-8 text-planetary animate-spin" /></div>
       ) : (
-        <div className="flex-1 flex flex-col bg-white rounded-2xl border border-venus/50 shadow-sm overflow-hidden">
+        <div className={"flex-1 flex flex-col bg-white rounded-2xl border border-venus/50 shadow-sm overflow-hidden" + (mode === "bulan" ? "" : " hidden")}>
           <div className="grid grid-cols-7 border-b border-venus/50 bg-[#F8F9FB] shrink-0">
             {dayNames.map(day => <div key={day} className="py-2.5 md:py-3 text-center text-[10px] md:text-xs font-bold text-galaxy/60">{day}</div>)}
           </div>
@@ -209,7 +284,7 @@ export default function JadwalPage() {
                         <div key={task.id} onClick={(e) => { e.stopPropagation(); openFormModal("", task); }}
                           className={`text-[9px] md:text-[11px] font-bold px-1.5 py-0.5 rounded md:rounded-md truncate border transition-colors ${badgeStyle}`}
                         >
-                          {task.status === 'DONE' && !isEvent ? '✓ ' : (isEvent ? '📅 ' : `${time} `)}{task.title}
+                          {task.status === 'DONE' && !isEvent ? '✓ ' : (isEvent ? '📅 ' : `${time} `)}{task.title}{task.assignee?.name ? " · " + task.assignee.name : ""}
                         </div>
                       )
                     })}
@@ -249,6 +324,7 @@ export default function JadwalPage() {
                           {task.endDate ? ` - ${new Date(task.endDate).toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'})}` : ''}
                         </p>
                         {/* Menampilkan Note jika ada */}
+                        {task.assignee?.name && <p className="text-[10px] font-bold text-planetary mt-0.5">👤 {task.assignee.name}</p>}
                         {task.note && <p className="text-[10px] text-galaxy/60 mt-1 italic leading-tight line-clamp-2">{task.note}</p>}
                       </div>
                     </div>
@@ -274,6 +350,32 @@ export default function JadwalPage() {
               <div className="flex bg-[#f1f5f9] rounded-xl p-1 mb-4">
                 <button type="button" onClick={() => setFormData({...formData, type: "TASK"})} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${formData.type === "TASK" ? "bg-white text-sky-700 shadow-sm" : "text-slate-500"}`}>Task (Tugas)</button>
                 <button type="button" onClick={() => setFormData({...formData, type: "EVENT"})} className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${formData.type === "EVENT" ? "bg-white text-amber-600 shadow-sm" : "text-slate-500"}`}>Event (Acara)</button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 mb-2">Project</label>
+                  <select
+                    value={formData.projectId}
+                    onChange={(e) => { setFormData({ ...formData, projectId: e.target.value, assigneeId: "" }); muatAnggota(e.target.value); }}
+                    className="w-full bg-[#f1f5f9] rounded-xl px-3 py-3 text-sm"
+                  >
+                    <option value="">— tanpa project —</option>
+                    {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-600 mb-2">Ditugaskan ke</label>
+                  <select
+                    value={formData.assigneeId}
+                    onChange={(e) => setFormData({ ...formData, assigneeId: e.target.value })}
+                    disabled={!formData.projectId}
+                    className="w-full bg-[#f1f5f9] rounded-xl px-3 py-3 text-sm disabled:opacity-50"
+                  >
+                    <option value="">{formData.projectId ? "— belum ditugaskan —" : "pilih project dulu"}</option>
+                    {anggota.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                  </select>
+                </div>
               </div>
 
               <div>

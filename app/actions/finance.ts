@@ -16,6 +16,7 @@ export async function getFinances() {
     where: { userId },
     orderBy: { date: "desc" },
     take: 300,
+    include: { user: { select: { name: true } } }, // pencatat transaksi
   });
 }
 

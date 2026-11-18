@@ -209,6 +209,7 @@ export default function NotesPage() {
                   <div className="flex items-center justify-between mt-auto pt-4 border-t border-amber-100/50">
                     <span className="text-[10px] font-bold text-amber-900/30 uppercase tracking-wider">
                       {new Date(note.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}
+                      {note.user?.name ? " · " + note.user.name : ""}
                     </span>
                     {note.project && (
                       <span className="flex items-center gap-1 text-[10px] font-bold text-planetary bg-sky-50 px-2 py-1 rounded-md">

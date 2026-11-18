@@ -115,6 +115,7 @@ export default function TaskMatrixPage() {
       <div draggable data-id={task.id} onDragStart={(e) => e.dataTransfer.setData("text/plain", task.id)} className={`bg-[#F8F9FB] rounded-xl p-4 mb-3 border border-transparent hover:border-venus/50 hover:bg-white transition-all group flex justify-between items-start shrink-0 ${isPending ? "opacity-50" : ""}`}>
         <div>
           <h4 className={`font-bold text-sm mb-2 ${isDone ? 'text-galaxy/40 line-through' : 'text-galaxy'}`}>{task.title}</h4>
+          {task.assignee?.name && <p className="text-[10px] font-bold text-planetary -mt-1.5 mb-2">👤 {task.assignee.name}</p>}
           <div className="flex flex-wrap gap-3">
             {displayDate && (
                <div className="flex items-center gap-1 text-[11px] font-semibold text-galaxy/50"><Calendar className="w-3 h-3" /> {displayDate}</div>
