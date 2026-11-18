@@ -131,6 +131,8 @@ model Finance {
   amount      Int      // rupiah, tanpa desimal
   description String?
   projectId   String?
+  kategori    String?  // makan, transport, alat, pemasukan, lain-lain
+  akun        String?  // tunai, bank, e-wallet
   date        DateTime @default(now())
   createdAt   DateTime @default(now())
 

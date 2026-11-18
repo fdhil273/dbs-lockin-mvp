@@ -26,7 +26,7 @@ function renderIsi(isi: string) {
   const keluar: React.ReactNode[] = [];
 
   baris.forEach((b, i) => {
-    const g = b.match(/^!\[[^\]]*\]\(([^)]+)\)$/);
+    const g = b.trim().match(/^!\[[^\]]*\]\(([^)]+)\)$/);
     if (g) {
       const src = g[1];
       if (src.startsWith("data:image") || src.startsWith("/api/file/") || src.startsWith("http")) {

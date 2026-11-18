@@ -12,7 +12,7 @@ export default async function DashboardPage() {
   }
 
   // 2. AMBIL SEMUA DATA DARI DATABASE (sekaligus, bukan satu per satu)
-  const [user, allData, aiHistory] = await Promise.all([
+  const [user, allData, uang, aiHistory] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { name: true }
@@ -20,6 +20,10 @@ export default async function DashboardPage() {
     prisma.task.findMany({
       where: { userId },
       select: { id: true, title: true, type: true, status: true, quadrant: true, dueDate: true, endDate: true, completedAt: true, updatedAt: true }
+    }),
+    prisma.finance.findMany({
+      where: { userId },
+      select: { type: true, amount: true, date: true, kategori: true },
     }),
     prisma.aiChat.findMany({
       where: { userId },
@@ -79,6 +83,21 @@ export default async function DashboardPage() {
         <div>
           <h1 className="text-3xl font-extrabold text-galaxy mb-1">Dashboard</h1>
           <p className="text-planetary font-bold text-lg">Selamat Datang Kembali, {user?.name || "Arsitek"} 👋</p>
+          {(() => {
+            const masuk = uang.filter((r: any) => r.type === "IN").reduce((a: number, r: any) => a + r.amount, 0);
+            const keluar = uang.filter((r: any) => r.type === "OUT").reduce((a: number, r: any) => a + r.amount, 0);
+            const saldo = masuk - keluar;
+            const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
+            return (
+              <div className="mt-3 inline-flex flex-wrap items-center gap-3 rounded-2xl bg-white border border-venus/40 px-4 py-2.5 shadow-sm">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-galaxy/40">Ringkasan keuangan</span>
+                <span className="text-xs font-bold text-emerald-600">masuk {rp(masuk)}</span>
+                <span className="text-xs font-bold text-rose-600">keluar {rp(keluar)}</span>
+                <span className="text-xs font-extrabold text-galaxy">saldo {rp(saldo)}</span>
+                <a href="/dashboard/keuangan" className="text-[11px] font-bold text-planetary hover:underline">buka →</a>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

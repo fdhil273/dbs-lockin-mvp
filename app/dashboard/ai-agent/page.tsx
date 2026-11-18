@@ -38,6 +38,7 @@ export default function AIAgentWorkspace() {
   const potonganRef = useRef<Blob[]>([]);
   const berkasRef = useRef<HTMLInputElement | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [menuAkses, setMenuAkses] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const fetchSidebar = async () => {
@@ -122,21 +123,27 @@ export default function AIAgentWorkspace() {
     }
   };
 
-  // Berkas teks dilampirkan sebagai konteks: isinya masuk ke kotak pesan.
+  // Berkas dilampirkan sebagai konteks: teks dibaca langsung, gambar lewat model vision.
   const unggahBerkas = async (file?: File | null) => {
     if (!file) return;
-    if (file.size > 300 * 1024) { setToast({ ok: false, msg: "File lebih dari 300 KB. Ringkas dulu." }); return; }
+    if (file.size > 8 * 1024 * 1024) { setToast({ ok: false, msg: "Berkas lebih dari 8 MB." }); return; }
+    setToast({ ok: true, msg: "Membaca " + file.name + "…" });
     try {
-      const teks = await file.text();
-      if (!teks.trim()) { setToast({ ok: false, msg: "File kosong." }); return; }
-      setInputText((prev) => (prev ? prev + "\n\n" : "") + "[[isi " + file.name + "]]\n" + teks.slice(0, 8000));
-      setToast({ ok: true, msg: "Isi " + file.name + " dilampirkan. Tambahkan pertanyaan lalu kirim." });
-    } catch {
-      setToast({ ok: false, msg: "File tidak bisa dibaca (harus teks: txt/md/csv/json)." });
+      const r = await fetch("/api/ai/berkas", {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream", "x-nama-berkas": encodeURIComponent(file.name) },
+        body: file,
+      });
+      const j = await r.json();
+      if (!r.ok) { setToast({ ok: false, msg: j.error || "Berkas gagal dibaca." }); return; }
+      setInputText((prev) => (prev ? prev + "\n\n" : "") + "[[isi " + file.name + "]]\n" + String(j.teks).slice(0, 9000));
+      setToast({ ok: true, msg: "Isi " + file.name + " dilampirkan. Tulis pertanyaan lalu kirim." });
+    } catch (e: any) {
+      setToast({ ok: false, msg: "Gagal membaca berkas: " + String(e?.message || e) });
     }
   };
 
-  // Rekam per potongan 6 detik -> transkrip muncul sambil bicara (tanpa buka kunci Deepgram).
+  // Rekam per potongan 6 detik -> transkrip muncul sambil bicara.
   const segRef = useRef({ stop: false });
 
   const rekamSegmen = (stream: MediaStream) => {
@@ -150,10 +157,7 @@ export default function AIAgentWorkspace() {
         try {
           const r = await fetch("/api/stt", { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
           const j = await r.json();
-          if (r.ok && j.transcript) {
-            setInputText((prev) => (prev ? prev + " " : "") + j.transcript);
-            setLiveTranscript("mendengarkan…");
-          }
+          if (r.ok && j.transcript) { setInputText((prev) => (prev ? prev + " " : "") + j.transcript); setLiveTranscript("mendengarkan…"); }
         } catch {}
       }
       if (!segRef.current.stop) rekamSegmen(stream);
@@ -429,22 +433,35 @@ export default function AIAgentWorkspace() {
                 </div>
               )}
 
-              <input ref={berkasRef} type="file" accept=".txt,.md,.csv,.json,.log" className="hidden" onChange={(e) => unggahBerkas(e.target.files?.[0])} />
-              <button onClick={() => berkasRef.current?.click()} disabled={isProcessing} title="Lampirkan file teks" className="p-2.5 rounded-full bg-white border text-gray-500 hover:text-blue-600">
-                <Paperclip className="w-5 h-5" />
-              </button>
+              <input ref={berkasRef} type="file" accept=".txt,.md,.csv,.json,.log,image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => unggahBerkas(e.target.files?.[0])} />
 
-              <button onClick={() => isRecording && recordMode === "mic" ? handleStopRecording() : handleStartRecording("mic")} disabled={isProcessing} className={`p-2.5 rounded-full ${isRecording && recordMode === "mic" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
+              {/* Satu tombol menu: rekam layar, rapat online, lampirkan berkas */}
+              <div className="relative">
+                <button
+                  onClick={() => setMenuAkses((v) => !v)}
+                  disabled={isProcessing}
+                  title="Akses cepat"
+                  className="p-2.5 rounded-full bg-white border text-gray-500 hover:text-blue-600"
+                >
+                  <Plus className="w-5 h-5" />
+                </button>
+                {menuAkses && (
+                  <div className="absolute bottom-12 left-0 z-30 w-56 rounded-xl border border-gray-200 bg-white shadow-lg p-1">
+                    <button onClick={() => { setMenuAkses(false); berkasRef.current?.click(); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                      <Paperclip className="w-4 h-4" /> Lampirkan berkas / gambar
+                    </button>
+                    <button onClick={() => { setMenuAkses(false); handleStartRecording("screen"); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                      <MonitorUp className="w-4 h-4" /> Rekam suara layar
+                    </button>
+                    <button onClick={() => { setMenuAkses(false); handleStartRecording("online"); }} className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2">
+                      <Headphones className="w-4 h-4" /> Rapat online (mic + peserta)
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button onClick={() => isRecording && recordMode === "mic" ? handleStopRecording() : handleStartRecording("mic")} disabled={isProcessing} title="Rekam mikrofon" className={`p-2.5 rounded-full ${isRecording && recordMode === "mic" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
                 {isRecording && recordMode === "mic" ? <StopCircle className="w-5 h-5"/> : <Mic className="w-5 h-5"/>}
-              </button>
-              
-              <button onClick={() => isRecording && recordMode === "screen" ? handleStopRecording() : handleStartRecording("screen")} disabled={isProcessing} className={`p-2.5 rounded-full ${isRecording && recordMode === "screen" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
-                {isRecording && recordMode === "screen" ? <StopCircle className="w-5 h-5"/> : <MonitorUp className="w-5 h-5"/>}
-              </button>
-
-              {/* Rapat online: suara kita (mic) + suara peserta (sistem) sekaligus */}
-              <button onClick={() => isRecording && recordMode === "online" ? handleStopRecording() : handleStartRecording("online")} disabled={isProcessing} title="Rapat online (mic + suara peserta)" className={`p-2.5 rounded-full ${isRecording && recordMode === "online" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
-                {isRecording && recordMode === "online" ? <StopCircle className="w-5 h-5"/> : <Headphones className="w-5 h-5"/>}
               </button>
 
               <input type="text" value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') processMessage(inputText); }} placeholder="Kirim pesan ke LockIn AI..." className="flex-1 bg-transparent outline-none text-gray-800 placeholder-gray-400 px-2" disabled={isProcessing}/>

@@ -124,7 +124,22 @@ export async function deleteTask(id: string) {
 export async function moveTask(id: string, quadrant: string) {
   await assertTaskWritable(id)
   if (!["Q1", "Q2", "Q3", "Q4"].includes(quadrant)) return { success: false }
-  await prisma.task.update({ where: { id }, data: { quadrant } })
+
+  const tugas = await prisma.task.update({ where: { id }, data: { quadrant } })
+
+  // Dulu pindah kuadran meninggalkan salinan lama (duplikat). Setelah dipindah,
+  // hapus kembaran dengan judul sama yang masih nyangkut di kuadran lain.
+  if (tugas.title) {
+    await prisma.task.deleteMany({
+      where: {
+        userId: tugas.userId,
+        title: tugas.title,
+        type: tugas.type,
+        id: { not: tugas.id },
+      },
+    })
+  }
+
   revalidatePath("/dashboard/task")
   return { success: true }
 }

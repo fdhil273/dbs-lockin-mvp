@@ -39,7 +39,7 @@ export async function getFinanceTargets() {
   return prisma.financeTarget.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
 }
 
-export async function addFinance(type: string, amount: number, description: string, dateStr: string, projectId?: string) {
+export async function addFinance(type: string, amount: number, description: string, dateStr: string, projectId?: string, kategori?: string, akun?: string) {
   const userId = await uid();
   const nominal = Math.round(Number(amount));
   if (!Number.isFinite(nominal) || nominal <= 0) return { error: "nominal harus lebih dari 0" };
@@ -53,6 +53,8 @@ export async function addFinance(type: string, amount: number, description: stri
       amount: nominal,
       description: (description || "").slice(0, 200) || null,
       projectId: projectId && projectId.trim() ? projectId : null,
+      kategori: kategori && kategori.trim() ? kategori.trim().slice(0, 40) : null,
+      akun: akun && akun.trim() ? akun.trim().slice(0, 40) : null,
       date: isNaN(d.getTime()) ? new Date() : d,
     },
   });
