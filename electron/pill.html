@@ -11,11 +11,11 @@
     --cyan: #4fd1ff;
     --spring: cubic-bezier(.34, 1.32, .5, 1);
     /* panel lebar-pendek (bentuk ReyLand), bukan sempit-tinggi */
-    --pw: 680px; --ph: 380px;
+    --pw: 620px; --ph: 300px;
   }
-  body.mode-kecil  { --pw: 560px; --ph: 320px; }
-  body.mode-sedang { --pw: 680px; --ph: 380px; }
-  body.mode-besar  { --pw: 820px; --ph: 440px; }
+  body.mode-kecil  { --pw: 520px; --ph: 250px; }
+  body.mode-sedang { --pw: 620px; --ph: 300px; }
+  body.mode-besar  { --pw: 760px; --ph: 360px; }
 
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
@@ -59,7 +59,7 @@
   body.music #capLagu { display: inline; color: #9fe8ff; }
 
   /* ---------- panel ---------- */
-  .panel { position: absolute; inset: 0; padding: 10px 12px; display: none; flex-direction: column; gap: 8px; }
+  .panel { position: absolute; inset: 0; padding: 8px 10px; display: none; flex-direction: column; gap: 6px; }
   body.open .panel { display: flex; }
 
   .head { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -75,23 +75,23 @@
     font-size: 8px; padding: 0 3px; border-radius: 999px; }
 
   /* dua kolom: kiri aksi (bicara), kanan informasi (tab) */
-  .body2 { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.86fr 1.14fr; gap: 10px; }
-  .kol { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
+  .body2 { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.82fr 1.18fr; gap: 8px; }
+  .kol { display: flex; flex-direction: column; gap: 5px; min-height: 0; }
   .kol.kanan { border-left: 1px solid rgba(255,255,255,.07); padding-left: 10px; }
 
   /* bicara */
-  .talk { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 12px;
+  .talk { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
     border-radius: 13px; cursor: pointer; font: inherit; text-align: left; color: var(--txt);
     border: 1px solid rgba(111,91,255,.45);
     background: linear-gradient(180deg, rgba(111,91,255,.22), rgba(111,91,255,.06)); }
   .talk:hover { border-color: rgba(111,91,255,.8); }
-  .talk b { font-size: 12.5px; display: block; }
+  .talk b { font-size: 11.5px; display: block; }
   .talk span { font-size: 9.5px; color: var(--dim); }
   .talk .wave { margin-left: auto; }
 
   .airow { display: flex; gap: 6px; }
   .inp { width: 100%; background: rgba(255,255,255,.05); border: 1px solid var(--line);
-    color: var(--txt); border-radius: 9px; padding: 6px 9px; font: inherit; font-size: 10.5px; }
+    color: var(--txt); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 10px; }
   .inp:focus { outline: none; border-color: rgba(111,91,255,.6); }
   select.inp { appearance: none; }
   .btn { border: 1px solid rgba(111,91,255,.4); background: rgba(111,91,255,.18); color: #fff;
@@ -106,7 +106,7 @@
   .rapat.on .titik { animation: kedip 1s infinite; }
   @keyframes kedip { 50% { opacity: .25 } }
 
-  .hasil { display: none; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: 9px;
+  .hasil { display: none; flex-direction: column; gap: 2px; padding: 5px 8px; border-radius: 8px; max-height: 84px;
     border: 1px solid var(--line); background: rgba(255,255,255,.04); font-size: 10px;
     overflow-y: auto; min-height: 0; flex: 1; }
   .hasil.tampil { display: flex; }
@@ -118,8 +118,8 @@
 
   /* tab + isi */
   .tabs { display: flex; gap: 3px; background: rgba(255,255,255,.05); padding: 2px; border-radius: 10px; flex: none; }
-  .tab { flex: 1; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 10px;
-    padding: 5px 4px; border-radius: 8px; cursor: pointer; }
+  .tab { flex: 1; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 9.5px;
+    padding: 4px 3px; border-radius: 7px; cursor: pointer; }
   .tab.on { background: rgba(111,91,255,.28); color: #fff; font-weight: 600; }
 
   .musik { display: none; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 8px;
@@ -141,8 +141,8 @@
 
   .sect h4 { margin: 0 0 2px; font-size: 8px; letter-spacing: .6px; text-transform: uppercase;
     color: var(--dim); font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border-radius: 7px;
-    background: rgba(255,255,255,.04); font-size: 10px; margin-bottom: 2px; }
+  .row { display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 6px;
+    background: rgba(255,255,255,.04); font-size: 9.5px; margin-bottom: 2px; }
   .row .t { color: var(--dim); font-size: 9px; min-width: 34px; font-variant-numeric: tabular-nums; }
   .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row.late { background: rgba(255,93,108,.12); }
@@ -161,7 +161,7 @@
   .calbar .ibtn { width: auto; height: 20px; padding: 0 7px; border-radius: 7px; font-size: 9px; }
   .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
   .cal .dow { text-align: center; font-size: 8px; color: var(--dim); }
-  .cal .d { position: relative; height: 22px; border-radius: 6px; border: 1px solid transparent;
+  .cal .d { position: relative; height: 19px; border-radius: 6px; border: 1px solid transparent;
     background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 9px; cursor: pointer; }
   .cal .d.pad { background: transparent; cursor: default; }
   .cal .d.today { border-color: rgba(111,91,255,.7); color: #cfc4ff; font-weight: 700; }
@@ -232,6 +232,8 @@
           <div class="dot"></div>
           <span class="name">LockIn</span>
           <div class="when"><b id="clock">--:--</b><span id="dateNow">—</span></div>
+          <button class="rapat" id="btnRapat" title="Rekam rapat (mikrofon)"><span class="titik"></span><span id="rapatTxt">mic</span></button>
+          <button class="rapat" id="btnRapatOnline" title="Rekam rapat online (mic + suara sistem)"><span class="titik"></span><span id="rapatOnlineTxt">online</span></button>
           <button class="ibtn" id="btnSetel" title="Setelan pill">⚙</button>
           <button class="ibtn rel" id="btnNotif" title="Notifikasi">🔔<span class="n" id="notifN" style="display:none"></span></button>
           <button class="ibtn" id="close" title="Tutup">✕</button>
@@ -248,10 +250,7 @@
               <input class="inp" id="aiText" placeholder="atau tulis: rapat besok jam 3 sore" />
               <button class="btn mini" id="aiKirim">Kirim</button>
             </div>
-            <div class="rapatbar">
-              <button class="rapat" id="btnRapat"><span class="titik"></span><span id="rapatTxt">rapat (mic)</span></button>
-              <button class="rapat" id="btnRapatOnline"><span class="titik"></span><span id="rapatOnlineTxt">rapat online</span></button>
-            </div>
+
             <div class="hasil" id="hasil"></div>
           </div>
 
@@ -670,7 +669,7 @@
       const bytes = new Uint8Array(await blob.arrayBuffer());
       if (jenis === "rapat" || jenis === "rapat-online") {
         statusBicara(false, "Menyusun ringkasan…", "rapat " + Math.max(1, Math.round((Date.now() - mulaiRapat) / 60000)) + " menit");
-        $("rapatTxt").textContent = "rapat (mic)"; $("rapatOnlineTxt").textContent = "rapat online";
+        $("rapatTxt").textContent = "mic"; $("rapatOnlineTxt").textContent = "online";
         $("btnRapat").classList.remove("on"); $("btnRapatOnline").classList.remove("on");
         const r = await window.lockin.meeting(bytes);
         if (r.error) { tampil('<span class="err">' + r.error + "</span>"); statusBicara(false, "Bicara sekarang", "tekan, ucapkan, tekan lagi"); return; }
@@ -689,8 +688,8 @@
     if (jenis === "rapat" || jenis === "rapat-online") {
       const tombol = jenis === "rapat-online" ? $("btnRapatOnline") : $("btnRapat");
       tombol.classList.add("on");
-      if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "merekam sistem…";
-      else $("rapatTxt").textContent = "merekam…";
+      if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "sistem…";
+      else $("rapatTxt").textContent = "rekam…";
       statusBicara(true, "Merekam rapat…", "pill boleh ditutup, rekaman lanjut");
     } else {
       statusBicara(true, "Merekam…", "tekan lagi untuk berhenti");

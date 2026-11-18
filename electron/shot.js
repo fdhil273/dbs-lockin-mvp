@@ -72,8 +72,8 @@ ipcMain.on("pill:quit", () => {});
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
-    width: 900,
-    height: 520,
+    width: 840,
+    height: 440,
     show: false,
     frame: false,
     transparent: true,
