@@ -11,11 +11,11 @@
     --cyan: #4fd1ff;
     --spring: cubic-bezier(.34, 1.32, .5, 1);
     /* panel lebar-pendek (bentuk ReyLand), bukan sempit-tinggi */
-    --pw: 560px; --ph: 240px;
+    --pw: 440px; --ph: 208px;
   }
-  body.mode-kecil  { --pw: 470px; --ph: 200px; }
-  body.mode-sedang { --pw: 560px; --ph: 240px; }
-  body.mode-besar  { --pw: 650px; --ph: 290px; }
+  body.mode-kecil  { --pw: 400px; --ph: 186px; }
+  body.mode-sedang { --pw: 440px; --ph: 208px; }
+  body.mode-besar  { --pw: 520px; --ph: 250px; }
 
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
@@ -63,10 +63,10 @@
   body.open .panel { display: flex; }
 
   .head { display: flex; align-items: center; gap: 8px; flex: none; }
-  .head .name { font-size: 12px; font-weight: 650; letter-spacing: .2px; }
+  .head .name { font-size: 10px; font-weight: 650; letter-spacing: .14em; text-transform: uppercase; }
   .when { margin-left: auto; text-align: right; line-height: 1.1; }
-  .when b { display: block; font-size: 11.5px; font-variant-numeric: tabular-nums; }
-  .when span { display: block; font-size: 9px; color: var(--dim); }
+  .when b { display: block; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .when span { display: block; font-size: 8px; color: var(--dim); }
   .ibtn { width: 22px; height: 22px; border-radius: 50%; border: 0; cursor: pointer;
     background: rgba(255,255,255,.08); color: var(--dim); font-size: 10.5px; display: grid; place-items: center; }
   .ibtn:hover { background: rgba(255,255,255,.16); color: var(--txt); }
@@ -75,9 +75,10 @@
     font-size: 8px; padding: 0 3px; border-radius: 999px; }
 
   /* dua kolom: kiri aksi (bicara), kanan informasi (tab) */
-  .body2 { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.82fr 1.18fr; gap: 8px; }
-  .kol { display: flex; flex-direction: column; gap: 5px; min-height: 0; }
-  .kol.kanan { border-left: 1px solid rgba(255,255,255,.07); padding-left: 10px; }
+  .body2 { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
+  .kol { display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1; }
+  .kol.kanan { border-left: 0; padding-left: 0; flex: 1; }
+  .kol:first-child { flex: none; }
 
   /* bicara */
   .talk { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
@@ -91,11 +92,11 @@
 
 
   .aksi { display: flex; align-items: center; gap: 6px; }
-  .mic { position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; cursor: pointer;
+  .mic { position: relative; width: 26px; height: 26px; flex: none; border-radius: 50%; cursor: pointer;
     border: 1px solid rgba(111,91,255,.5); background: linear-gradient(180deg, rgba(111,91,255,.35), rgba(111,91,255,.15));
     display: grid; place-items: center; padding: 0; color: #fff; }
   .mic:hover { border-color: rgba(111,91,255,.9); }
-  .mic .micdot { width: 9px; height: 9px; border-radius: 50%; background: #cfc4ff; }
+  .mic .micdot { width: 7px; height: 7px; border-radius: 50%; background: #cfc4ff; }
   .mic .wave { position: absolute; display: none; align-items: flex-end; gap: 1.5px; height: 11px; }
   body.rec .mic .micdot { display: none; }
   body.rec .mic .wave { display: flex; }
@@ -128,10 +129,11 @@
   .err { color: var(--bad); }
 
   /* tab + isi */
-  .tabs { display: flex; gap: 3px; background: rgba(255,255,255,.05); padding: 2px; border-radius: 10px; flex: none; }
-  .tab { flex: 1; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 9.5px;
-    padding: 4px 3px; border-radius: 7px; cursor: pointer; }
-  .tab.on { background: rgba(111,91,255,.28); color: #fff; font-weight: 600; }
+  .tabs { display: flex; gap: 10px; flex: none; border-bottom: 1px solid rgba(255,255,255,.06); padding-bottom: 3px; }
+  .tab { border: 0; background: none; color: var(--dim); font: inherit; font-size: 8.5px;
+    letter-spacing: .08em; text-transform: uppercase; padding: 0 0 3px; cursor: pointer; position: relative; }
+  .tab.on { color: #cfc4ff; font-weight: 700; }
+  .tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 1.5px; background: var(--acc); border-radius: 2px; }
 
   .musik { display: none; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 8px;
     border: 1px solid rgba(79,209,255,.28); background: rgba(79,209,255,.10); font-size: 9.5px; cursor: pointer; }
@@ -150,10 +152,11 @@
   .remind.tampil { display: flex; }
   .remind b { color: #ffb3ba; }
 
-  .sect h4 { margin: 0 0 2px; font-size: 8px; letter-spacing: .6px; text-transform: uppercase;
+  .sect h4 { margin: 0 0 1px; font-size: 7px; letter-spacing: .12em; text-transform: uppercase;
     color: var(--dim); font-weight: 600; }
-  .row { display: flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 6px;
-    background: rgba(255,255,255,.04); font-size: 9.5px; margin-bottom: 2px; }
+  .row { display: flex; align-items: center; gap: 5px; padding: 2px 3px; border-radius: 5px;
+    font-size: 9px; margin-bottom: 1px; }
+  .row:hover { background: rgba(255,255,255,.05); }
   .row .t { color: var(--dim); font-size: 9px; min-width: 34px; font-variant-numeric: tabular-nums; }
   .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row.late { background: rgba(255,93,108,.12); }
@@ -172,7 +175,7 @@
   .calbar .ibtn { width: auto; height: 20px; padding: 0 7px; border-radius: 7px; font-size: 9px; }
   .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
   .cal .dow { text-align: center; font-size: 8px; color: var(--dim); }
-  .cal .d { position: relative; height: 19px; border-radius: 6px; border: 1px solid transparent;
+  .cal .d { position: relative; height: 16px; border-radius: 6px; border: 1px solid transparent;
     background: rgba(255,255,255,.035); display: grid; place-items: center; font-size: 9px; cursor: pointer; }
   .cal .d.pad { background: transparent; cursor: default; }
   .cal .d.today { border-color: rgba(111,91,255,.7); color: #cfc4ff; font-weight: 700; }
@@ -217,7 +220,7 @@
   .seg button.on { background: rgba(111,91,255,.3); color: #fff; border-color: rgba(111,91,255,.6); }
   .snote { font-size: 9px; color: rgba(255,255,255,.35); }
 
-  .foot { display: flex; align-items: center; justify-content: space-between; font-size: 9px;
+  .foot { display: flex; align-items: center; justify-content: space-between; font-size: 8px;
     color: var(--dim); flex: none; }
   .foot .kiri { display: flex; gap: 8px; align-items: center; }
   .foot button { background: none; border: 0; color: var(--dim); cursor: pointer; font: inherit; font-size: 9px; }
