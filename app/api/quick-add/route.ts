@@ -72,9 +72,11 @@ export async function POST(req: NextRequest) {
     const awalBulan = new Date();
     awalBulan.setDate(1);
     awalBulan.setHours(0, 0, 0, 0);
-    const [masukB, keluarB] = await Promise.all([
+    const [masukB, keluarB, tugasTerbukaN, acaraN] = await Promise.all([
       prisma.finance.aggregate({ where: { userId, type: "IN", date: { gte: awalBulan } }, _sum: { amount: true } }),
       prisma.finance.aggregate({ where: { userId, type: "OUT", date: { gte: awalBulan } }, _sum: { amount: true } }),
+      prisma.task.count({ where: { userId, type: "TASK", status: { not: "DONE" } } }),
+      prisma.task.count({ where: { userId, type: "EVENT", dueDate: { gte: new Date() } } }),
     ]);
     const bulanIni = (jenis: "IN" | "OUT") => (jenis === "IN" ? masukB._sum.amount : keluarB._sum.amount) || 0;
     const prompt = bangunPrompt(text, {
@@ -99,8 +101,8 @@ export async function POST(req: NextRequest) {
           .map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
       },
       hitung: {
-        tugasTerbuka: tugas.filter((x) => x.type !== "EVENT" && x.status !== "DONE").length,
-        acaraMendatang: tugas.filter((x) => x.type === "EVENT" && x.dueDate && x.dueDate >= new Date()).length,
+        tugasTerbuka: tugasTerbukaN,
+        acaraMendatang: acaraN,
         masukBulanIni: bulanIni("IN"),
         keluarBulanIni: bulanIni("OUT"),
       },
