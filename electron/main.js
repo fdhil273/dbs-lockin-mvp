@@ -1,7 +1,7 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, session, desktopCapturer } = require("electron");
 const path = require("path");
 const fs = require("fs");
-const { spawn } = require("child_process");
+const { spawn, execFile } = require("child_process");
 const os = require("os");
 const LOG = path.join(os.tmpdir(), "lockin-main.log");
 const log = (m) => {

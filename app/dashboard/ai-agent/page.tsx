@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { 
-  Mic, MonitorUp, History, Send, Plus, Paperclip, 
+  Mic, MonitorUp, History, Send, Plus, Paperclip, Headphones, 
   MessageSquare, StopCircle, PanelLeftClose, 
   PanelLeftOpen, User, RotateCw, Edit3, CalendarDays, 
   Folder, CheckCircle2, Loader2, Search, Pencil, Trash2, Check, X
@@ -26,7 +26,7 @@ export default function AIAgentWorkspace() {
 
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
-  const [recordMode, setRecordMode] = useState<"mic" | "screen" | null>(null);
+  const [recordMode, setRecordMode] = useState<"mic" | "screen" | "online" | null>(null);
   const [liveTranscript, setLiveTranscript] = useState("");
   
   const [projects, setProjects] = useState<any[]>([]);
@@ -136,44 +136,66 @@ export default function AIAgentWorkspace() {
     }
   };
 
-  const handleStartRecording = async (mode: "mic" | "screen") => {
-    try {
-      let stream: MediaStream;
-      if (mode === "mic") stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      else stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-      
-      streamRef.current = stream;
-      setRecordMode(mode);
-      setIsRecording(true);
-      setLiveTranscript("");
+  // Rekam per potongan 6 detik -> transkrip muncul sambil bicara (tanpa buka kunci Deepgram).
+  const segRef = useRef({ stop: false });
 
-      // Rekam utuh lalu kirim ke /api/stt (kunci Deepgram tetap di server).
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
-      potonganRef.current = [];
-      mediaRecorderRef.current = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      mediaRecorderRef.current.addEventListener("dataavailable", (e) => {
-        if (e.data.size > 0) potonganRef.current.push(e.data);
-      });
-      mediaRecorderRef.current.addEventListener("stop", async () => {
-        const blob = new Blob(potonganRef.current, { type: "audio/webm" });
-        potonganRef.current = [];
-        if (blob.size < 3000) { setToast({ ok: false, msg: "Rekaman terlalu pendek." }); return; }
-        setLiveTranscript("Mentranskrip…");
+  const rekamSegmen = (stream: MediaStream) => {
+    const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const bagian: Blob[] = [];
+    rec.addEventListener("dataavailable", (e) => { if (e.data.size) bagian.push(e.data); });
+    rec.addEventListener("stop", async () => {
+      const blob = new Blob(bagian, { type: "audio/webm" });
+      if (blob.size > 3000) {
         try {
           const r = await fetch("/api/stt", { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
           const j = await r.json();
-          if (!r.ok) throw new Error(j?.error || "gagal");
-          setInputText((prev) => (prev ? prev + " " : "") + j.transcript);
-          setLiveTranscript("");
-          setToast({ ok: true, msg: "Transkrip masuk ke kotak pesan. Periksa lalu kirim." });
-        } catch (e: any) {
-          setLiveTranscript("");
-          setToast({ ok: false, msg: "Transkrip gagal: " + String(e?.message || e) });
+          if (r.ok && j.transcript) {
+            setInputText((prev) => (prev ? prev + " " : "") + j.transcript);
+            setLiveTranscript("mendengarkan…");
+          }
+        } catch {}
+      }
+      if (!segRef.current.stop) rekamSegmen(stream);
+    });
+    rec.start();
+    mediaRecorderRef.current = rec;
+    setTimeout(() => { try { if (rec.state === "recording") rec.stop(); } catch {} }, 6000);
+  };
+
+  const handleStartRecording = async (mode: "mic" | "screen" | "online") => {
+    try {
+      let stream: MediaStream;
+      if (mode === "mic") {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } else if (mode === "screen") {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream.getVideoTracks().forEach((v) => v.stop());
+      } else {
+        // online: suara kita (mic) + suara peserta (sistem) digabung jadi satu rekaman
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const layar = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        layar.getVideoTracks().forEach((v) => v.stop());
+        const ctx = new AudioContext();
+        const gabung = ctx.createMediaStreamDestination();
+        if (mic.getAudioTracks().length) ctx.createMediaStreamSource(mic).connect(gabung);
+        if (layar.getAudioTracks().length) ctx.createMediaStreamSource(layar).connect(gabung);
+        if (!gabung.stream.getAudioTracks().length) {
+          setToast({ ok: false, msg: "Tidak ada suara yang tertangkap. Izinkan mikrofon dan centang Share audio." });
+          return;
         }
-      });
-      mediaRecorderRef.current.start(500);
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => handleStopRecording());
-    } catch (error) { alert("Akses dibatalkan."); }
+        stream = gabung.stream;
+      }
+
+      streamRef.current = stream;
+      setRecordMode(mode);
+      setIsRecording(true);
+      setLiveTranscript("mendengarkan…");
+      segRef.current.stop = false;
+      rekamSegmen(stream);
+    } catch (error: any) {
+      setToast({ ok: false, msg: "Akses rekaman dibatalkan: " + String(error?.name || error) });
+    }
   };
 
   const simpanTranskrip = async () => {
@@ -200,10 +222,13 @@ export default function AIAgentWorkspace() {
   };
 
   const handleStopRecording = () => {
+    segRef.current.stop = true;
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") mediaRecorderRef.current.stop();
     if (streamRef.current) streamRef.current.getTracks().forEach((track) => track.stop());
     setIsRecording(false);
     setRecordMode(null);
+    setLiveTranscript("");
+    setToast({ ok: true, msg: "Rekaman selesai. Transkrip ada di kotak pesan." });
   };
 
   const TriageCard = ({ data }: { data: any }) => {
@@ -415,6 +440,11 @@ export default function AIAgentWorkspace() {
               
               <button onClick={() => isRecording && recordMode === "screen" ? handleStopRecording() : handleStartRecording("screen")} disabled={isProcessing} className={`p-2.5 rounded-full ${isRecording && recordMode === "screen" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
                 {isRecording && recordMode === "screen" ? <StopCircle className="w-5 h-5"/> : <MonitorUp className="w-5 h-5"/>}
+              </button>
+
+              {/* Rapat online: suara kita (mic) + suara peserta (sistem) sekaligus */}
+              <button onClick={() => isRecording && recordMode === "online" ? handleStopRecording() : handleStartRecording("online")} disabled={isProcessing} title="Rapat online (mic + suara peserta)" className={`p-2.5 rounded-full ${isRecording && recordMode === "online" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
+                {isRecording && recordMode === "online" ? <StopCircle className="w-5 h-5"/> : <Headphones className="w-5 h-5"/>}
               </button>
 
               <input type="text" value={inputText} onChange={(e) => setInputText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') processMessage(inputText); }} placeholder="Kirim pesan ke LockIn AI..." className="flex-1 bg-transparent outline-none text-gray-800 placeholder-gray-400 px-2" disabled={isProcessing}/>
