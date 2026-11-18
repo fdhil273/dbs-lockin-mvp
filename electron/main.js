@@ -176,6 +176,8 @@ function createPill() {
   // Jangan pernah hilang di belakang jendela lain.
   pillWindow.setAlwaysOnTop(true, "screen-saver");
   pillWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Kaca asli kalau Windows 11 (acrylic); di Windows 10 diabaikan dan CSS yang bekerja.
+  try { pillWindow.setBackgroundMaterial("acrylic"); } catch {}
   pillWindow.loadFile(path.join(__dirname, "pill.html"));
 
   pillWindow.on("closed", () => { pillWindow = null; });
