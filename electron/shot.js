@@ -109,6 +109,9 @@ app.whenReady().then(async () => {
       open: document.body.classList.contains('open'),
       kotakDaftar: (() => { const el = document.querySelector('.daftar'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), el.children.length, el.scrollHeight]; })(),
       kotakHari: (() => { const el = document.getElementById('listToday'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), el.innerHTML.slice(0,40)]; })(),
+      kotakAi: (() => { const e = document.querySelector('.ai'); if(!e) return null; const r=e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.width)]; })(),
+      kotakAksi: (() => { const e = document.querySelector('.aksi'); if(!e) return null; const r=e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height), Math.round(r.scrollWidth), Math.round(r.clientWidth)]; })(),
+      rectSemua: (() => { const sel=['.panel','.head','.body1','.strip','.daftar','.ai','.aksi','.hasil']; const o={}; for (const s of sel) { const e=document.querySelector(s); if(!e) { o[s]=null; continue; } const r=e.getBoundingClientRect(); o[s]=[Math.round(r.top),Math.round(r.height)]; } return o; })(),
       luber: (() => { const el = document.querySelector(".panel"); return el.scrollHeight - el.clientHeight; })(),
       capText: document.querySelector('.cap').innerText.replace(/\\n/g, ' | '),
       anakPanel: [...document.querySelector('.panel').children].map(e =>

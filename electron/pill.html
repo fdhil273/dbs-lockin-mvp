@@ -72,6 +72,7 @@
     font-size: 7px; padding: 0 2.5px; border-radius: 999px; }
 
   /* strip 7 hari (mengganti grid sebulan) */
+  .body1 { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
   .strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; flex: none; }
   .hari { border: 0; background: none; padding: 2px 0; border-radius: 6px; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--dim); font: inherit; }
@@ -103,7 +104,7 @@
   .pisah { font-size: 6.5px; letter-spacing: .14em; text-transform: uppercase; color: rgba(241,243,247,.26);
     margin: 3px 0 1px; }
 
-  .musik { display: none; align-items: center; gap: 4px; font-size: 8px; cursor: pointer; color: #7fe4ff; flex: none; margin-top: 3px; }
+  .musik { display: none; align-items: center; gap: 4px; font-size: 8px; color: #7fe4ff; flex: none; margin-top: 3px; }
   .musik.on { display: flex; }
   .musik .teks { flex: 1; min-width: 0; }
   .musik .lagu { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(241,243,247,.75); }
@@ -115,16 +116,31 @@
   .hasil .tag { font-size: 7px; color: #cfc4ff; }
   .err { color: var(--bad); }
 
-  .tambah { display: flex; align-items: center; gap: 5px; flex: none; }
-  .mic { position: relative; width: 19px; height: 19px; flex: none; border-radius: 50%; cursor: pointer;
-    border: 1px solid rgba(139,123,255,.4); background: rgba(139,123,255,.14);
-    display: grid; place-items: center; padding: 0; color: #fff; }
+  /* AI: baris utama */
+  .ai { display: flex; align-items: center; gap: 5px; flex: none; }
+  .mik { display: flex; align-items: center; gap: 5px; flex: none; cursor: pointer;
+    border: 1px solid rgba(139,123,255,.55); background: rgba(139,123,255,.18);
+    color: #e8e3ff; border-radius: 999px; padding: 3px 9px 3px 7px; font: inherit; font-size: 9px; font-weight: 650; }
+  .mik:hover { border-color: rgba(139,123,255,.95); background: rgba(139,123,255,.28); }
+  .mikdot { width: 6px; height: 6px; border-radius: 50%; background: #cfc4ff; flex: none; }
+  body.rec .mik { border-color: rgba(255,93,108,.85); background: rgba(255,93,108,.22); color: #ffd9dd; }
+  body.rec .mik .mikdot { display: none; }
+  body.rec .mik .wave { display: flex; }
+  .mik .wave { height: 9px; }
+  .kirim { border: 0; background: none; color: var(--acc); font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; padding: 0 3px; flex: none; }
+  .kirim:hover { color: #fff; }
+
+  /* chip aksi berlabel */
+  .aksi { display: flex; align-items: center; gap: 4px; flex: none; overflow: hidden; }
+  .chip { border: 1px solid var(--line); background: rgba(255,255,255,.03); color: rgba(241,243,247,.62);
+    border-radius: 999px; padding: 2px 7px; font: inherit; font-size: 8px; cursor: pointer; white-space: nowrap; position: relative; }
+  .chip:hover { color: #fff; border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.07); }
+  .chip.rel .n { position: absolute; top: -4px; right: -3px; background: var(--bad); color: #fff;
+    font-size: 7px; padding: 0 2.5px; border-radius: 999px; }
   .mic:hover { border-color: rgba(139,123,255,.85); }
-  .mic .micdot { width: 5px; height: 5px; border-radius: 50%; background: #cfc4ff; }
   body.rec .mic .micdot { display: none; }
   body.rec .mic .wave { display: flex; position: absolute; }
   body.rec .mic { border-color: rgba(255,93,108,.8); background: rgba(255,93,108,.18); }
-  .mic .wave { position: absolute; }
   .inp { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--txt); font: inherit; font-size: 9px; padding: 0; }
   .inp::placeholder { color: rgba(241,243,247,.28); }
   .inp:focus { outline: none; }
@@ -135,8 +151,8 @@
   /* overlay */
   .ov { position: absolute; inset: 0; padding: 8px 10px; display: none; flex-direction: column; gap: 5px;
     background: linear-gradient(180deg, #0a0a0f 0%, #060608 100%); border-radius: 14px; }
-  body.ov-notif #ovNotif, body.ov-buat #ovBuat, body.ov-bulan #ovBulan, body.setelan #setelPanel { display: flex; }
-  body.ov-notif .body1, body.ov-buat .body1, body.ov-bulan .body1, body.setelan .body1 { display: none; }
+  body.ov-notif #ovNotif, body.ov-buat #ovBuat, body.ov-bulan #ovBulan, body.ov-rapat #ovRapat, body.setelan #setelPanel { display: flex; }
+  body.ov-notif .body1, body.ov-buat .body1, body.ov-bulan .body1, body.ov-rapat .body1, body.setelan .body1 { display: none; }
   .ovhead { display: flex; align-items: center; gap: 5px; flex: none; }
   .ovhead b { font-size: 8px; letter-spacing: .12em; text-transform: uppercase; color: rgba(241,243,247,.6); }
   .ovhead .spacer { flex: 1; }
@@ -163,6 +179,11 @@
   .notif .n .aksi button { border: 1px solid var(--line); background: none; color: var(--dim);
     border-radius: 4px; font: inherit; font-size: 7.5px; padding: 1px 5px; cursor: pointer; }
 
+  .pilih { text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+    border-radius: 7px; padding: 6px 8px; cursor: pointer; color: var(--txt); font: inherit; display: block; width: 100%; }
+  .pilih:hover { border-color: rgba(139,123,255,.5); background: rgba(139,123,255,.1); }
+  .pilih b { display: block; font-size: 9px; font-weight: 700; }
+  .pilih span { display: block; font-size: 8px; color: var(--dim); margin-top: 1px; line-height: 1.35; }
   .srow { display: flex; align-items: center; gap: 6px; font-size: 8.5px; }
   .srow label { color: var(--dim); min-width: 72px; }
   .srow input[type=range] { flex: 1; accent-color: var(--acc); }
@@ -191,11 +212,8 @@
           <b id="clock">--:--</b>
           <span id="dateNow">—</span>
           <div class="kanan">
-            <button class="ibtn" id="btnBulan" title="Kalender bulan">▦</button>
-            <button class="ibtn" id="btnTambah" title="Tugas baru">＋</button>
-            <button class="ibtn rel" id="btnNotif" title="Notifikasi">🔔<span class="n" id="notifN" style="display:none">0</span></button>
-            <button class="ibtn" id="btnSetel" title="Setelan">⚙</button>
-            <button class="ibtn" id="close" title="Tutup">✕</button>
+            <button class="ibtn" id="btnSetel" title="Setelan pill">⚙</button>
+            <button class="ibtn" id="close" title="Tutup pill (app tetap jalan)">✕</button>
           </div>
         </div>
 
@@ -207,12 +225,22 @@
           </div>
           <div class="daftar" id="daftar"></div>
           <div class="hasil" id="hasil"></div>
-          <div class="tambah">
-            <button class="mic" id="talk" title="Bicara"><span class="micdot"></span><span class="wave"><i></i><i></i><i></i></span></button>
-            <input class="inp" id="aiText" placeholder="bicara atau tulis…" />
-            <button class="btn" id="btnRapat" title="Rekam rapat (mic)"><span id="rapatTxt">rapat</span></button>
-            <button class="btn" id="btnRapatOnline" title="Rapat online (mic + sistem)"><span id="rapatOnlineTxt">online</span></button>
-            <button class="btn mini" id="aiKirim" title="Kirim">↵</button>
+          <!-- AI: baris utama, paling jelas -->
+          <div class="ai">
+            <button class="mik" id="talk" title="Bicara ke LockIn (tekan untuk mulai / berhenti)">
+              <span class="mikdot"></span><span class="wave"><i></i><i></i><i></i><i></i></span>
+              <span class="mikteks" id="talkTeks">Bicara</span>
+            </button>
+            <input class="inp" id="aiText" placeholder="…atau tulis perintah" />
+            <button class="kirim" id="aiKirim" title="Kirim ke AI">Kirim</button>
+          </div>
+
+          <!-- baris aksi lain, semua berlabel -->
+          <div class="aksi">
+            <button class="chip" id="btnTambah">＋ Tugas</button>
+            <button class="chip" id="btnBulan">▦ Bulan</button>
+            <button class="chip rel" id="btnNotif">🔔 Notif<span class="n" id="notifN" style="display:none">0</span></button>
+            <button class="chip" id="btnRapat">🎙 Rekam rapat</button>
           </div>
         </div>
 
@@ -246,6 +274,22 @@
             </div>
             <div><button class="btn" id="fSimpan" style="border:1px solid rgba(139,123,255,.45);border-radius:5px;padding:3px 8px;color:#cfc4ff">Simpan</button></div>
             <div class="empty" id="fMsg"></div>
+          </div>
+        </div>
+
+        <!-- overlay: pilih sumber rekaman rapat -->
+        <div class="ov" id="ovRapat">
+          <div class="ovhead"><b>Rekam rapat</b><span class="spacer"></span><button class="ibtn" data-tutup="ov-rapat">✕</button></div>
+          <div class="ovbody">
+            <button class="pilih" id="rapatMic">
+              <b>🎙 Mikrofon</b>
+              <span>Rapat tatap muka. Merekam suara di ruangan lewat mic laptop.</span>
+            </button>
+            <button class="pilih" id="rapatOnline">
+              <b>🎧 Rapat online (mic + peserta)</b>
+              <span>Zoom / Meet / Discord. Merekam suara peserta dari sistem DAN suara kamu.</span>
+            </button>
+            <div class="snote">Setelah berhenti, transkrip + ringkasan otomatis masuk Notes.</div>
           </div>
         </div>
 
@@ -325,7 +369,7 @@
   window.lockin.prefs().then(terapkan).catch(() => terapkan({}));
   async function simpanPrefs(isi) { P = { ...P, ...isi }; terapkan(P); await window.lockin.setPrefs(isi); }
 
-  function tutupOverlay() { document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "setelan"); }
+  function tutupOverlay() { document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "ov-rapat", "setelan"); }
   document.querySelectorAll("[data-tutup]").forEach((b) => b.addEventListener("click", tutupOverlay));
   const tog = (kelas) => { const on = document.body.classList.contains(kelas); tutupOverlay(); if (!on) document.body.classList.add(kelas); };
   $("btnTambah").addEventListener("click", () => tog("ov-buat"));
@@ -518,7 +562,8 @@
   }
   function statusBicara(on) {
     document.body.classList.toggle("rec", on);
-    talk.title = on ? "Merekam… tekan untuk berhenti" : "Bicara";
+    talk.title = on ? "Merekam… tekan untuk berhenti" : "Bicara ke LockIn";
+    $("talkTeks").textContent = on ? "Stop" : "Bicara";
   }
 
   async function mulaiRekam(jenis) {
@@ -541,7 +586,7 @@
       const bytes = new Uint8Array(await new Blob(chunks, { type: "audio/webm" }).arrayBuffer());
       if (jenis === "rapat" || jenis === "rapat-online") {
         statusBicara(false);
-        $("rapatTxt").textContent = "rapat"; $("rapatOnlineTxt").textContent = "online";
+        
         tampil('<span class="kutip">menyusun ringkasan…</span>');
         const r = await window.lockin.meeting(bytes);
         tampil(r.error ? '<span class="err">' + r.error + "</span>" : "<b>" + r.title + "</b> — tersimpan di Notes");
@@ -555,13 +600,17 @@
     };
     rec.start();
     statusBicara(true);
-    if (jenis === "rapat-online") $("rapatOnlineTxt").textContent = "sistem…";
-    if (jenis === "rapat") $("rapatTxt").textContent = "rekam…";
+    
+    
   }
 
   talk.addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("cepat"); });
-  $("btnRapat").addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("rapat"); });
-  $("btnRapatOnline").addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("rapat-online"); });
+  $("btnRapat").addEventListener("click", () => {
+    if (rec && rec.state === "recording") { rec.stop(); return; }
+    tog("ov-rapat");
+  });
+  $("rapatMic").addEventListener("click", () => { tutupOverlay(); mulaiRekam("rapat"); });
+  $("rapatOnline").addEventListener("click", () => { tutupOverlay(); mulaiRekam("rapat-online"); });
 
   $("aiKirim").addEventListener("click", async () => {
     const teks = $("aiText").value.trim();
