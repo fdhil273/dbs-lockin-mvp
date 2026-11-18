@@ -105,7 +105,7 @@ export default function ProjectDetail() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
 
   // STATE FORM
-  const [taskForm, setTaskForm] = useState({ title: "", quad: "Q1", dueDate: "" });
+  const [taskForm, setTaskForm] = useState({ title: "", quad: "Q1", dueDate: "", assigneeId: "" });
   const [noteForm, setNoteForm] = useState({ title: "", content: "" });
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState("EDITOR");
@@ -170,10 +170,10 @@ export default function ProjectDetail() {
     if (task) {
       setEditingTaskId(task.id);
       const dateStr = task.dueDate ? new Date(task.dueDate).toISOString().split('T')[0] : "";
-      setTaskForm({ title: task.title, quad: task.quadrant, dueDate: dateStr });
+      setTaskForm({ title: task.title, quad: task.quadrant, dueDate: dateStr, assigneeId: task.assigneeId || "" });
     } else {
       setEditingTaskId(null);
-      setTaskForm({ title: "", quad: "Q1", dueDate: "" });
+      setTaskForm({ title: "", quad: "Q1", dueDate: "", assigneeId: "" });
     }
     setIsTaskModalOpen(true);
   };
@@ -184,9 +184,9 @@ export default function ProjectDetail() {
     
     startTransition(async () => {
       if (editingTaskId) {
-        await editTask(editingTaskId, taskForm.title, taskForm.quad, taskForm.dueDate, projectId);
+        await editTask(editingTaskId, taskForm.title, taskForm.quad, taskForm.dueDate, projectId, "TASK", undefined, undefined, taskForm.assigneeId);
       } else {
-        await createTask(taskForm.title, taskForm.quad, taskForm.dueDate, projectId);
+        await createTask(taskForm.title, taskForm.quad, taskForm.dueDate, projectId, "TASK", undefined, undefined, taskForm.assigneeId);
       }
       await fetchProjectDetail();
       setIsTaskModalOpen(false);
@@ -670,6 +670,23 @@ export default function ProjectDetail() {
             <form onSubmit={handleSaveTask} className="space-y-5">
               <div>
                 <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Nama Tugas</label>
+                <div className="mb-2">
+                  <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Ditugaskan ke</label>
+                  <select
+                    value={taskForm.assigneeId}
+                    onChange={(e) => setTaskForm({ ...taskForm, assigneeId: e.target.value })}
+                    className="w-full bg-white border border-venus/50 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-planetary/50 focus:outline-none appearance-none text-center"
+                  >
+                    <option value="">-- belum ditugaskan --</option>
+                    {[project?.owner, ...(project?.members || []).map((m: any) => m.user)]
+                      .filter(Boolean)
+                      .filter((u: any, i: number, arr: any[]) => arr.findIndex((x: any) => x?.id === u?.id) === i)
+                      .map((u: any) => (
+                        <option key={u.id} value={u.id}>{u.name || "Anggota"}</option>
+                      ))}
+                  </select>
+                </div>
+
                 <input type="text" autoFocus required value={taskForm.title} onChange={(e) => setTaskForm({...taskForm, title: e.target.value})} className="w-full bg-white border border-venus/50 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-planetary/50 focus:outline-none text-center font-medium" />
               </div>
               <div className="grid grid-cols-2 gap-4">

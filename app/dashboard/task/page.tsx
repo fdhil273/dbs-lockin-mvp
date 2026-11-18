@@ -5,7 +5,7 @@ import {
   Flame, CalendarDays, Users, Ban, Plus, 
   CheckCircle2, Edit, Trash2, Folder, X, Search, Loader2, Calendar
 } from "lucide-react";
-import { createTask, getTasks, toggleTaskStatus, deleteTask as deleteTaskAction, editTask, getProjects, moveTask } from "@/app/actions/task";
+import { createTask, getTasks, toggleTaskStatus, deleteTask as deleteTaskAction, editTask, getProjects, moveTask, getProjectMembers } from "@/app/actions/task";
 
 export default function TaskMatrixPage() {
   const [tasks, setTasks] = useState<any[]>([]);
@@ -18,7 +18,8 @@ export default function TaskMatrixPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   
-  const [formData, setFormData] = useState({ title: "", quad: "Q1", dueDate: "", projectId: "" });
+  const [formData, setFormData] = useState({ title: "", quad: "Q1", dueDate: "", projectId: "", assigneeId: "" });
+  const [anggota, setAnggota] = useState<{ id: string; name: string }[]>([]);
 
   const fetchData = async () => {
     setIsLoadingFetch(true);
@@ -57,7 +58,8 @@ export default function TaskMatrixPage() {
 
   const openAddModal = (quad = "Q1") => {
     setEditingId(null);
-    setFormData({ title: "", quad, dueDate: "", projectId: "" });
+    setFormData({ title: "", quad, dueDate: "", projectId: "", assigneeId: "" });
+    setAnggota([]);
     setIsModalOpen(true);
   };
 
@@ -71,9 +73,17 @@ export default function TaskMatrixPage() {
       title: task.title, 
       quad: task.quadrant, 
       dueDate: formattedDate,
-      projectId: task.projectId || "" 
+      projectId: task.projectId || "",
+      assigneeId: task.assigneeId || "",
     });
+    muatAnggota(task.projectId || "");
     setIsModalOpen(true);
+  };
+
+  const muatAnggota = async (projectId: string) => {
+    if (!projectId) { setAnggota([]); return; }
+    const a = await getProjectMembers(projectId);
+    setAnggota(a as any);
   };
 
   const saveTask = (e: React.FormEvent) => {
@@ -82,9 +92,9 @@ export default function TaskMatrixPage() {
     
     startTransition(async () => {
       if (editingId) {
-        await editTask(editingId, formData.title, formData.quad, formData.dueDate, formData.projectId);
+        await editTask(editingId, formData.title, formData.quad, formData.dueDate, formData.projectId, "TASK", undefined, undefined, formData.assigneeId);
       } else {
-        await createTask(formData.title, formData.quad, formData.dueDate, formData.projectId);
+        await createTask(formData.title, formData.quad, formData.dueDate, formData.projectId, "TASK", undefined, undefined, formData.assigneeId);
       }
       await fetchData();
       setIsModalOpen(false);
@@ -243,7 +253,7 @@ export default function TaskMatrixPage() {
               <div>
                 <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Hubungkan ke Project (Opsional)</label>
                 <select 
-                  value={formData.projectId} onChange={(e) => setFormData({...formData, projectId: e.target.value})} 
+                  value={formData.projectId} onChange={(e) => { setFormData({...formData, projectId: e.target.value, assigneeId: ""}); muatAnggota(e.target.value); }} 
                   className="w-full bg-white border border-venus/50 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-planetary/50 focus:outline-none appearance-none text-center"
                 >
                   <option value="">-- Berdiri Sendiri --</option>
@@ -251,6 +261,21 @@ export default function TaskMatrixPage() {
                     <option key={proj.id} value={proj.id}>
                       {proj.name}
                     </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Ditugaskan ke</label>
+                <select
+                  value={formData.assigneeId}
+                  onChange={(e) => setFormData({ ...formData, assigneeId: e.target.value })}
+                  disabled={!formData.projectId}
+                  className="w-full bg-white border border-venus/50 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-planetary/50 focus:outline-none appearance-none text-center disabled:opacity-50"
+                >
+                  <option value="">{formData.projectId ? "-- belum ditugaskan --" : "pilih project dulu"}</option>
+                  {anggota.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
                   ))}
                 </select>
               </div>
