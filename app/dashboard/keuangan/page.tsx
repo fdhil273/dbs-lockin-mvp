@@ -168,39 +168,75 @@ export default function KeuanganPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-paper-surface border border-planetary/10 p-5">
-          <p className="text-xs text-galaxy/60 flex items-center gap-1"><ArrowDownLeft size={14} /> Masuk</p>
-          <p className="text-xl font-semibold text-emerald-600 mt-1">{rupiah(masuk)}</p>
-        </div>
-        <div className="rounded-2xl bg-paper-surface border border-planetary/10 p-5">
-          <p className="text-xs text-galaxy/60 flex items-center gap-1"><ArrowUpRight size={14} /> Keluar</p>
-          <p className="text-xl font-semibold text-rose-600 mt-1">{rupiah(keluar)}</p>
-        </div>
-        <div className="rounded-2xl bg-planetary text-white p-5">
-          <p className="text-xs opacity-70">Saldo</p>
-          <p className="text-xl font-semibold mt-1">{rupiah(saldo)}</p>
-        </div>
-      </div>
+      {(() => {
+        const bulanIni = new Date().getMonth();
+        const thnIni = new Date().getFullYear();
+        const bulan = (r: any) => new Date(r.date).getMonth() === bulanIni && new Date(r.date).getFullYear() === thnIni;
+        const masukBulan = rows.filter((r) => r.type === "IN" && bulan(r)).reduce((a, r) => a + r.amount, 0);
+        const keluarBulan = rows.filter((r) => r.type === "OUT" && bulan(r)).reduce((a, r) => a + r.amount, 0);
 
-      <section className="rounded-2xl bg-paper-surface border border-planetary/10 p-5">
-        <h2 className="font-medium text-galaxy mb-3">6 bulan terakhir</h2>
-        <div className="flex items-end gap-3 h-32">
-          {bulanan.map((b) => (
-            <div key={b.label} className="flex-1 flex flex-col items-center gap-1">
-              <div className="flex items-end gap-1 h-24">
-                <div className="w-3 rounded-t bg-emerald-400" style={{ height: Math.max(2, (b.masuk / maksBulan) * 90) }} title={"Masuk " + rupiah(b.masuk)} />
-                <div className="w-3 rounded-t bg-rose-400" style={{ height: Math.max(2, (b.keluar / maksBulan) * 90) }} title={"Keluar " + rupiah(b.keluar)} />
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* saldo */}
+            <div className="rounded-3xl bg-[#0f172a] text-white p-6 flex flex-col justify-between min-h-[150px]">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] uppercase tracking-[0.18em] text-white/50">Saldo saat ini</p>
+                <Wallet size={16} className="text-white/30" />
               </div>
-              <span className="text-[10px] text-galaxy/50">{b.label}</span>
+              <p className="text-[26px] font-extrabold tracking-tight mt-2">{rupiah(saldo)}</p>
+              <div className="flex gap-4 mt-4 text-[11px]">
+                <span className="flex items-center gap-1 text-emerald-300"><ArrowDownLeft size={12} /> {rupiah(masuk)}</span>
+                <span className="flex items-center gap-1 text-rose-300"><ArrowUpRight size={12} /> {rupiah(keluar)}</span>
+              </div>
             </div>
-          ))}
-        </div>
-        <div className="flex gap-4 mt-2 text-[11px] text-galaxy/60">
-          <span className="flex items-center gap-1"><i className="w-2 h-2 rounded bg-emerald-400 inline-block" /> masuk</span>
-          <span className="flex items-center gap-1"><i className="w-2 h-2 rounded bg-rose-400 inline-block" /> keluar</span>
-        </div>
 
+            {/* KPI 2x2 */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-white border border-planetary/10 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Masuk bulan ini</p>
+                <p className="text-sm font-extrabold text-emerald-600 mt-1">{rupiah(masukBulan)}</p>
+              </div>
+              <div className="rounded-2xl bg-white border border-planetary/10 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Keluar bulan ini</p>
+                <p className="text-sm font-extrabold text-rose-600 mt-1">{rupiah(keluarBulan)}</p>
+              </div>
+              <div className="rounded-2xl bg-white border border-planetary/10 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Transaksi</p>
+                <p className="text-sm font-extrabold text-galaxy mt-1">{rows.length} catatan</p>
+              </div>
+              <div className="rounded-2xl bg-white border border-planetary/10 p-4">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">Selisih bulan ini</p>
+                <p className={`text-sm font-extrabold mt-1 ${masukBulan - keluarBulan >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                  {rupiah(masukBulan - keluarBulan)}
+                </p>
+              </div>
+            </div>
+
+            {/* grafik 6 bulan */}
+            <div className="rounded-2xl bg-white border border-planetary/10 p-4">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-galaxy/40">6 bulan terakhir</p>
+                <span className="flex gap-3 text-[10px] text-galaxy/40">
+                  <span className="flex items-center gap-1"><i className="w-2 h-2 rounded bg-emerald-400 inline-block" />masuk</span>
+                  <span className="flex items-center gap-1"><i className="w-2 h-2 rounded bg-rose-400 inline-block" />keluar</span>
+                </span>
+              </div>
+              <div className="flex items-end gap-2 h-28">
+                {bulanan.map((b) => (
+                  <div key={b.label} className="flex-1 flex flex-col items-center gap-1">
+                    <div className="flex items-end gap-1 h-20">
+                      <div className="w-2.5 rounded-t bg-emerald-400" style={{ height: Math.max(2, (b.masuk / maksBulan) * 76) }} title={"Masuk " + rupiah(b.masuk)} />
+                      <div className="w-2.5 rounded-t bg-rose-400" style={{ height: Math.max(2, (b.keluar / maksBulan) * 76) }} title={"Keluar " + rupiah(b.keluar)} />
+                    </div>
+                    <span className="text-[9px] text-galaxy/40">{b.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      <section className="rounded-2xl bg-paper-surface border border-planetary/10 p-5">
         {perKategori.length > 0 && (() => {
           const warna = ["#6f5bff", "#22c55e", "#f59e0b", "#ef4444", "#06b6d4", "#a855f7", "#64748b"];
           const total = perKategori.reduce((a, k) => a + k.total, 0) || 1;
