@@ -4,18 +4,55 @@ import { useState, useEffect, useTransition, useRef } from "react";
 import { StickyNote, Plus, Search, Loader2, Trash2, Edit, X, Folder, ImagePlus } from "lucide-react";
 import { getNotes, createNote, deleteNote, editNote } from "@/app/actions/note";
 import { getProjects } from "@/app/actions/project"; // Untuk mengambil daftar project di Dropdown
+import Toast from "@/components/Toast";
 
-// Isi catatan bisa memuat gambar: ![ket](data:image/...)
-function renderIsi(isi: string) {
-  const bagian = isi.split(/(!\[[^\]]*\]\([^)]*\))/g);
+// Isi catatan bisa memuat gambar ![ket](url) dan markdown ringan:
+// ## judul, - poin, **tebal**, `kode`, --- garis.
+function inline(teks: string, kunci: string) {
+  const bagian = teks.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return bagian.map((b, i) => {
-    const m = b.match(/!\[[^\]]*\]\(([^)]*)\)/);
-    if (m && (m[1].startsWith("data:image") || m[1].startsWith("/api/file/"))) {
-      // eslint-disable-next-line @next/next/no-img-element
-      return <img key={i} src={m[1]} alt="gambar catatan" className="rounded-xl border border-venus/40 max-h-72 my-2" />;
+    if (b.startsWith("**") && b.endsWith("**")) {
+      return <strong key={kunci + i} className="font-extrabold text-amber-900">{b.slice(2, -2)}</strong>;
     }
-    return <span key={i}>{b}</span>;
+    if (b.startsWith("`") && b.endsWith("`")) {
+      return <code key={kunci + i} className="px-1 py-0.5 rounded bg-amber-100 text-[0.9em]">{b.slice(1, -1)}</code>;
+    }
+    return <span key={kunci + i}>{b}</span>;
   });
+}
+
+function renderIsi(isi: string) {
+  const baris = isi.split(/\r?\n/);
+  const keluar: React.ReactNode[] = [];
+
+  baris.forEach((b, i) => {
+    const g = b.match(/^!\[[^\]]*\]\(([^)]+)\)$/);
+    if (g) {
+      const src = g[1];
+      if (src.startsWith("data:image") || src.startsWith("/api/file/") || src.startsWith("http")) {
+        // eslint-disable-next-line @next/next/no-img-element
+        keluar.push(<img key={i} src={src} alt="gambar catatan" className="rounded-xl border border-amber-200 max-h-72 my-2" />);
+        return;
+      }
+    }
+    if (/^---+$/.test(b.trim())) { keluar.push(<hr key={i} className="my-3 border-amber-200/70" />); return; }
+    if (b.startsWith("### ")) { keluar.push(<h4 key={i} className="font-extrabold text-amber-900 mt-3 mb-1 text-sm">{inline(b.slice(4), "h4" + i)}</h4>); return; }
+    if (b.startsWith("## ")) { keluar.push(<h3 key={i} className="font-extrabold text-amber-900 mt-4 mb-1.5 text-base">{inline(b.slice(3), "h3" + i)}</h3>); return; }
+    if (b.startsWith("# ")) { keluar.push(<h2 key={i} className="font-extrabold text-amber-900 mt-4 mb-2 text-lg">{inline(b.slice(2), "h2" + i)}</h2>); return; }
+    if (/^[-*] /.test(b)) {
+      keluar.push(
+        <div key={i} className="flex gap-2 text-sm leading-relaxed">
+          <span className="text-amber-500">•</span>
+          <span>{inline(b.slice(2), "li" + i)}</span>
+        </div>
+      );
+      return;
+    }
+    if (!b.trim()) { keluar.push(<div key={i} className="h-1.5" />); return; }
+    keluar.push(<p key={i} className="text-sm leading-relaxed whitespace-pre-wrap">{inline(b, "p" + i)}</p>);
+  });
+
+  return keluar;
 }
 
 export default function NotesPage() {
@@ -30,6 +67,7 @@ export default function NotesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ title: "", content: "", projectId: "" });
   const [unggahGambar, setUnggahGambar] = useState(false);
+  const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const gambarRef = useRef<HTMLInputElement | null>(null);
 
   const sisipGambar = async (file?: File | null) => {
@@ -47,7 +85,7 @@ export default function NotesPage() {
     // Simpan sebagai file di server: isi catatan jadi tautan pendek, bukan teks panjang.
     const r = await fetch("/api/notes/img", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.url) { alert(j.error || "gagal mengunggah gambar"); setUnggahGambar(false); return; }
+    if (!r.ok || !j.url) { setToast({ ok: false, msg: j.error || "Gagal mengunggah gambar." }); setUnggahGambar(false); return; }
     setFormData((f) => ({ ...f, content: (f.content ? f.content + "\n" : "") + "![gambar](" + j.url + ")" }));
     setUnggahGambar(false);
   };
@@ -99,6 +137,7 @@ export default function NotesPage() {
       }
       await fetchData();
       setIsModalOpen(false);
+      setToast({ ok: true, msg: editingId ? "Catatan diperbarui." : "Catatan tersimpan." });
     });
   };
 
@@ -269,6 +308,7 @@ export default function NotesPage() {
         </div>
       )}
 
+      <Toast state={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

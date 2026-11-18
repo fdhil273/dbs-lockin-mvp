@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { 
-  Mic, MonitorUp, History, Send, Plus, 
+  Mic, MonitorUp, History, Send, Plus, Paperclip, 
   MessageSquare, StopCircle, PanelLeftClose, 
   PanelLeftOpen, User, RotateCw, Edit3, CalendarDays, 
   Folder, CheckCircle2, Loader2, Search, Pencil, Trash2, Check, X
@@ -11,6 +11,7 @@ import {
 
 import { getSidebarSessions, getSessionChats, saveTriageResult, renameSession, deleteSession } from "@/app/actions/ai";
 import { createNote } from "@/app/actions/note";
+import Toast from "@/components/Toast";
 import { getProjects } from "@/app/actions/task";
 
 export default function AIAgentWorkspace() {
@@ -34,6 +35,9 @@ export default function AIAgentWorkspace() {
   const socketRef = useRef<WebSocket | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const potonganRef = useRef<Blob[]>([]);
+  const berkasRef = useRef<HTMLInputElement | null>(null);
+  const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const fetchSidebar = async () => {
@@ -118,6 +122,20 @@ export default function AIAgentWorkspace() {
     }
   };
 
+  // Berkas teks dilampirkan sebagai konteks: isinya masuk ke kotak pesan.
+  const unggahBerkas = async (file?: File | null) => {
+    if (!file) return;
+    if (file.size > 300 * 1024) { setToast({ ok: false, msg: "File lebih dari 300 KB. Ringkas dulu." }); return; }
+    try {
+      const teks = await file.text();
+      if (!teks.trim()) { setToast({ ok: false, msg: "File kosong." }); return; }
+      setInputText((prev) => (prev ? prev + "\n\n" : "") + "[[isi " + file.name + "]]\n" + teks.slice(0, 8000));
+      setToast({ ok: true, msg: "Isi " + file.name + " dilampirkan. Tambahkan pertanyaan lalu kirim." });
+    } catch {
+      setToast({ ok: false, msg: "File tidak bisa dibaca (harus teks: txt/md/csv/json)." });
+    }
+  };
+
   const handleStartRecording = async (mode: "mic" | "screen") => {
     try {
       let stream: MediaStream;
@@ -129,25 +147,31 @@ export default function AIAgentWorkspace() {
       setIsRecording(true);
       setLiveTranscript("");
 
-      const DEEPGRAM_KEY = process.env.NEXT_PUBLIC_DEEPGRAM_API_KEY;
-      socketRef.current = new WebSocket('wss://api.deepgram.com/v1/listen?model=nova-3&language=id&smart_format=true&punctuate=true', ['token', DEEPGRAM_KEY as string]);
-
-      socketRef.current.onopen = () => {
-        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
-        mediaRecorderRef.current = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-        mediaRecorderRef.current.addEventListener('dataavailable', (e) => {
-          if (e.data.size > 0 && socketRef.current?.readyState === 1) socketRef.current.send(e.data);
-        });
-        mediaRecorderRef.current.start(250); 
-      };
-
-      socketRef.current.onmessage = (message) => {
-        const received = JSON.parse(message.data);
-        if (received.type === 'Results') {
-          const transcript = received.channel.alternatives[0]?.transcript;
-          if (transcript) setLiveTranscript(prev => prev + " " + transcript);
+      // Rekam utuh lalu kirim ke /api/stt (kunci Deepgram tetap di server).
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+      potonganRef.current = [];
+      mediaRecorderRef.current = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      mediaRecorderRef.current.addEventListener("dataavailable", (e) => {
+        if (e.data.size > 0) potonganRef.current.push(e.data);
+      });
+      mediaRecorderRef.current.addEventListener("stop", async () => {
+        const blob = new Blob(potonganRef.current, { type: "audio/webm" });
+        potonganRef.current = [];
+        if (blob.size < 3000) { setToast({ ok: false, msg: "Rekaman terlalu pendek." }); return; }
+        setLiveTranscript("Mentranskrip…");
+        try {
+          const r = await fetch("/api/stt", { method: "POST", headers: { "Content-Type": "audio/webm" }, body: blob });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j?.error || "gagal");
+          setInputText((prev) => (prev ? prev + " " : "") + j.transcript);
+          setLiveTranscript("");
+          setToast({ ok: true, msg: "Transkrip masuk ke kotak pesan. Periksa lalu kirim." });
+        } catch (e: any) {
+          setLiveTranscript("");
+          setToast({ ok: false, msg: "Transkrip gagal: " + String(e?.message || e) });
         }
-      };
+      });
+      mediaRecorderRef.current.start(500);
       stream.getVideoTracks()[0]?.addEventListener('ended', () => handleStopRecording());
     } catch (error) { alert("Akses dibatalkan."); }
   };
@@ -176,13 +200,10 @@ export default function AIAgentWorkspace() {
   };
 
   const handleStopRecording = () => {
-    if (mediaRecorderRef.current) mediaRecorderRef.current.stop();
-    if (socketRef.current) socketRef.current.close();
-    if (streamRef.current) streamRef.current.getTracks().forEach(track => track.stop());
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") mediaRecorderRef.current.stop();
+    if (streamRef.current) streamRef.current.getTracks().forEach((track) => track.stop());
     setIsRecording(false);
     setRecordMode(null);
-    if (liveTranscript.trim()) setInputText(prev => prev + " " + liveTranscript.trim());
-    setLiveTranscript("");
   };
 
   const TriageCard = ({ data }: { data: any }) => {
@@ -191,17 +212,18 @@ export default function AIAgentWorkspace() {
     const [isSaving, setIsSaving] = useState(false);
     const [isSaved, setIsSaved] = useState(false);
 
-    const handleApprove = async (simpanCatatan = false) => {
+    const handleApprove = async () => {
       setIsSaving(true);
       try {
-        // Tugas & jadwal selalu disimpan; catatan meeting hanya kalau diminta.
-        await saveTriageResult(data, selectedProject, {
-          simpanCatatan,
-          judulCatatan: "Rekaman meeting",
-        });
+        // Tugas & jadwal disimpan; catatan rapat dibuat lewat tombol rapat di pill.
+        await saveTriageResult(data, selectedProject, { simpanCatatan: false, judulCatatan: "" });
         setIsSaved(true);
-      } catch (error) { alert("Gagal menyimpan ke Database."); }
-      finally { setIsSaving(false); }
+        setToast({ ok: true, msg: "Tugas & jadwal tersimpan." });
+      } catch (error) {
+        setToast({ ok: false, msg: "Gagal menyimpan ke database." });
+      } finally {
+        setIsSaving(false);
+      }
     };
 
     if (!data) return null;
@@ -237,12 +259,10 @@ export default function AIAgentWorkspace() {
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
-            <button onClick={() => handleApprove(false)} disabled={isSaving} className="bg-gray-900 text-white px-4 py-2 rounded-lg font-bold text-xs hover:bg-blue-600 flex items-center shadow-sm">
+            <button onClick={handleApprove} disabled={isSaving} className="bg-gray-900 text-white px-4 py-2 rounded-lg font-bold text-xs hover:bg-blue-600 flex items-center shadow-sm">
               {isSaving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <CheckCircle2 className="w-4 h-4 mr-2" />} Simpan Tugas
             </button>
-            <button onClick={() => handleApprove(true)} disabled={isSaving} className="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg font-bold text-xs hover:bg-gray-50 flex items-center shadow-sm">
-              📝 Simpan + Catatan
-            </button>
+
           </div>
         )}
       </div>
@@ -384,6 +404,11 @@ export default function AIAgentWorkspace() {
                 </div>
               )}
 
+              <input ref={berkasRef} type="file" accept=".txt,.md,.csv,.json,.log" className="hidden" onChange={(e) => unggahBerkas(e.target.files?.[0])} />
+              <button onClick={() => berkasRef.current?.click()} disabled={isProcessing} title="Lampirkan file teks" className="p-2.5 rounded-full bg-white border text-gray-500 hover:text-blue-600">
+                <Paperclip className="w-5 h-5" />
+              </button>
+
               <button onClick={() => isRecording && recordMode === "mic" ? handleStopRecording() : handleStartRecording("mic")} disabled={isProcessing} className={`p-2.5 rounded-full ${isRecording && recordMode === "mic" ? "bg-red-100 text-red-600 ring-2 ring-red-400" : "bg-white border text-gray-500 hover:text-blue-600"}`}>
                 {isRecording && recordMode === "mic" ? <StopCircle className="w-5 h-5"/> : <Mic className="w-5 h-5"/>}
               </button>
@@ -398,6 +423,8 @@ export default function AIAgentWorkspace() {
           </div>
         </div>
       </div>
+
+      <Toast state={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

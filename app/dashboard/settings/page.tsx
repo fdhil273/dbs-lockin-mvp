@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { UserCircle2, CalendarDays, Lock, Camera, Edit, LogOut, Save, X, Loader2, CheckCircle2 } from "lucide-react";
 import { getUserProfile, updateUserProfile, saveAvatar } from "@/app/actions/settings";
 import { logoutUser } from "@/app/actions/auth";
+import Toast from "@/components/Toast";
 import AiEngineSettings from "@/components/AiEngineSettings";
 import PillSetting from "@/components/PillSetting";
 
@@ -20,6 +21,7 @@ export default function SettingsPage() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [isLoadingFetch, setIsLoadingFetch] = useState(true);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -31,7 +33,7 @@ export default function SettingsPage() {
         setFormData({
           name: user.name || "Pengguna",
           email: user.email || "",
-          birthDate: user.birthDate || "Belum diatur",
+          birthDate: user.birthDate || "",
           password: "••••••••"
         });
         if ((user as any).avatar) setAvatar((user as any).avatar);
@@ -54,13 +56,14 @@ export default function SettingsPage() {
     setIsSaving(false);
 
     if (result.success) {
+      setToast({ ok: true, msg: "Perubahan tersimpan." });
       setIsEditing(false);
       setShowSuccess(true);
       // Reset password ke titik-titik lagi jika berhasil
       setFormData(prev => ({ ...prev, password: "••••••••" }));
       setTimeout(() => setShowSuccess(false), 3000);
     } else {
-      alert("Gagal menyimpan pengaturan ke Database.");
+      setToast({ ok: false, msg: "Gagal menyimpan pengaturan." });
     }
   };
 
@@ -77,8 +80,8 @@ export default function SettingsPage() {
     ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
     const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
     const r = await saveAvatar(dataUrl);
-    if (r.success) setAvatar(dataUrl);
-    else alert("Gagal menyimpan foto.");
+    if (r.success) { setAvatar(dataUrl); setToast({ ok: true, msg: "Foto profil diperbarui." }); }
+    else setToast({ ok: false, msg: "Gagal menyimpan foto (maks ~200 KB)." });
     setUploading(false);
   };
 
@@ -123,8 +126,9 @@ export default function SettingsPage() {
                 onChange={(e) => pilihFoto(e.target.files?.[0])}
               />
               <button
-                onClick={() => (isEditing ? fileRef.current?.click() : null)}
-                className={`absolute bottom-0 right-0 p-1.5 rounded-full border-[3px] border-white transition-colors shadow-sm ${isEditing ? "bg-blue-600 hover:bg-blue-700 cursor-pointer" : "bg-[#2e42a5] opacity-70 cursor-not-allowed"}`}
+                onClick={() => fileRef.current?.click()}
+                title="Ganti foto profil"
+                className="absolute bottom-0 right-0 p-1.5 rounded-full border-[3px] border-white transition-colors shadow-sm bg-blue-600 hover:bg-blue-700 cursor-pointer"
               >
                 {uploading ? <Loader2 className="w-4 h-4 text-white animate-spin" /> : <Camera className="w-4 h-4 text-white" />}
               </button>
@@ -177,8 +181,7 @@ export default function SettingsPage() {
                 <div>
                   <label className="block text-xs font-bold text-gray-500 mb-2">Birth Date</label>
                   <input 
-                    type="text" 
-                    placeholder="DD/MM/YYYY"
+                    type="date"
                     value={formData.birthDate} 
                     onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
                     disabled={!isEditing} 
@@ -246,6 +249,7 @@ export default function SettingsPage() {
 
         </div>
       </div>
+      <Toast state={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
