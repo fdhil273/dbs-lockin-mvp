@@ -28,8 +28,8 @@ export async function loginUser(email: string, pass: string) {
   try {
     const user = await prisma.user.findUnique({ where: { email } })
     
-    if (!user) return { error: "Akun tidak ditemukan. Silakan daftar terlebih dahulu." }
-    if (!verifyPassword(pass, user.password)) return { error: "Password salah. Coba lagi." }
+    // Pesan seragam: jangan beri tahu mana yang salah (enumerasi akun).
+    if (!user || !verifyPassword(pass, user.password)) return { error: "Email atau password salah." }
 
     // Akun lama yang passwordnya masih polos: naikkan ke hash sekarang juga.
     if (!isHashed(user.password)) {

@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { getSessionUserId } from "@/lib/session";
 
 
@@ -15,8 +15,14 @@ export async function getUserProfile() {
     const userId = await getUserId();
     if (!userId) return null;
     
+    // Jangan pernah kirim hash password ke client.
     const user = await prisma.user.findUnique({
-      where: { id: userId }
+      where: { id: userId },
+      select: {
+        id: true, name: true, email: true, birthDate: true, avatar: true,
+        persona: true, aiProvider: true, aiBaseUrl: true, aiModel: true, pillAktif: true,
+        role: true, // dipakai Sidebar, bukan rahasia
+      },
     });
     
     return user;
@@ -24,7 +30,7 @@ export async function getUserProfile() {
 }
 
 // Menyimpan Perubahan Profil
-export async function updateUserProfile(data: { name: string; birthDate: string; password?: string }) {
+export async function updateUserProfile(data: { name: string; birthDate: string; password?: string; currentPassword?: string }) {
   try {
     const userId = await getUserId();
     if (!userId) return { success: false };
@@ -35,8 +41,14 @@ export async function updateUserProfile(data: { name: string; birthDate: string;
       birthDate: data.birthDate,
     };
 
-    // Jika password diisi / diubah, ikut simpan sebagai hash scrypt
+    // Ganti password WAJIB verifikasi password lama.
     if (data.password && data.password !== "••••••••") {
+      if (data.password.length < 6) return { success: false, error: "Password minimal 6 karakter." };
+      if (!data.currentPassword) return { success: false, error: "Masukkan password lama dulu." };
+      const baris = await prisma.user.findUnique({ where: { id: userId }, select: { password: true } });
+      if (!baris || !verifyPassword(data.currentPassword, baris.password)) {
+        return { success: false, error: "Password lama salah." };
+      }
       updateData.password = hashPassword(data.password);
     }
 
@@ -57,7 +69,13 @@ export async function saveAvatar(dataUrl: string | null) {
   try {
     const userId = await getUserId();
     if (!userId) return { success: false };
-    if (dataUrl && dataUrl.length > 400_000) return { success: false, error: "gambar terlalu besar" };
+    if (dataUrl) {
+      if (dataUrl.length > 400_000) return { success: false, error: "gambar terlalu besar" };
+      // Hanya data URL gambar, bukan string bebas.
+      if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+        return { success: false, error: "format gambar tidak dikenal" };
+      }
+    }
     await prisma.user.update({ where: { id: userId }, data: { avatar: dataUrl } });
     return { success: true };
   } catch {

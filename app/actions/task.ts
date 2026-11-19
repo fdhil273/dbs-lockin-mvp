@@ -3,12 +3,35 @@
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { getSessionUserId } from "@/lib/session";
-import { assertProjectEditor } from "@/lib/project-access"
+import { assertProjectEditor, assertProjectAccess, requireProjectEditor, projectMemberIds } from "@/lib/project-access"
 
 async function getCurrentUserId() {
   const userId = await getSessionUserId();
   if (!userId) throw new Error("Anda belum login!")
   return userId
+}
+
+const KUADRAN = ["Q1", "Q2", "Q3", "Q4"];
+
+function bersihkanJudul(title: unknown) {
+  const judul = String(title ?? "").trim().slice(0, 200);
+  if (!judul) throw new Error("Judul tugas tidak boleh kosong.");
+  return judul;
+}
+
+// projectId + assigneeId dari client divalidasi di sini, sekali untuk semua.
+async function siapkanTautan(projectId?: string, assigneeId?: string) {
+  const pid = projectId && projectId.trim() ? projectId.trim() : null;
+  if (pid) await requireProjectEditor(pid);
+
+  let aid: string | null = null;
+  if (assigneeId && assigneeId.trim()) {
+    if (!pid) throw new Error("Penanggung jawab hanya untuk tugas di dalam project.");
+    const boleh = await projectMemberIds(pid);
+    if (!boleh.includes(assigneeId.trim())) throw new Error("Orang itu bukan anggota project ini.");
+    aid = assigneeId.trim();
+  }
+  return { pid, aid };
 }
 
 // Tugas pribadi: hanya pemilik barisnya yang boleh ubah.
@@ -40,6 +63,9 @@ export async function getProjects() {
 // 1. CREATE (SUDAH DITAMBAH TYPE, ENDDATE, NOTE)
 // ==========================================
 export async function createTask(title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string, assigneeId?: string) {
+  const judul = bersihkanJudul(title);
+  const kuadran = KUADRAN.includes(quadrant) ? quadrant : "Q2";
+  const { pid, aid } = await siapkanTautan(projectId, assigneeId);
   const userId = await getCurrentUserId()
 
   // Kalau ditautkan ke project, pastikan boleh mengubah project itu.
@@ -47,16 +73,16 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
   
   await prisma.task.create({
     data: {
-      title,
-      quadrant, 
+      title: judul,
+      quadrant: kuadran, 
       status: "TODO", 
       type, // <-- INI PENYELAMAT KITA!
       userId,
-      assigneeId: assigneeId && assigneeId.trim() ? assigneeId : null,
+      assigneeId: aid,
       dueDate: dueDateStr ? new Date(dueDateStr) : null,
       endDate: endDateStr ? new Date(endDateStr) : null, // <-- UNTUK JAM SELESAI
       note: note || null, // <-- UNTUK CATATAN
-      projectId: projectId || null, 
+      projectId: pid, 
     }
   })
   revalidatePath('/dashboard/task')
@@ -107,6 +133,9 @@ export async function toggleTaskStatus(id: string, currentStatus: string) {
 // 4. UPDATE DETAILS (SUDAH DITAMBAH TYPE, ENDDATE, NOTE)
 // ==========================================
 export async function editTask(id: string, title: string, quadrant: string, dueDateStr?: string, projectId?: string, type: string = "TASK", endDateStr?: string, note?: string, assigneeId?: string) {
+  const judul = bersihkanJudul(title);
+  const kuadran = KUADRAN.includes(quadrant) ? quadrant : "Q2";
+  const { pid, aid } = await siapkanTautan(projectId, assigneeId);
   await assertTaskWritable(id)
   if (projectId) await assertProjectEditor(projectId)
 
@@ -119,7 +148,8 @@ export async function editTask(id: string, title: string, quadrant: string, dueD
       dueDate: dueDateStr ? new Date(dueDateStr) : null,
       endDate: endDateStr ? new Date(endDateStr) : null,
       note: note || null,
-      projectId: projectId || null,
+      projectId: pid,
+      assigneeId: aid,
     }
   })
   revalidatePath('/dashboard/task')
@@ -141,18 +171,10 @@ export async function moveTask(id: string, quadrant: string) {
 
   const tugas = await prisma.task.update({ where: { id }, data: { quadrant } })
 
-  // Dulu pindah kuadran meninggalkan salinan lama (duplikat). Setelah dipindah,
-  // hapus kembaran dengan judul sama yang masih nyangkut di kuadran lain.
-  if (tugas.title) {
-    await prisma.task.deleteMany({
-      where: {
-        userId: tugas.userId,
-        title: tugas.title,
-        type: tugas.type,
-        id: { not: tugas.id },
-      },
-    })
-  }
+  // JANGAN hapus tugas lain berjudul sama: dulu blok deleteMany di sini
+  // menghapus tugas serupa di project lain (kehilangan data). Duplikat hanya
+  // muncul karena bug lama, dan sumbernya sudah diperbaiki.
+  void tugas;
 
   revalidatePath("/dashboard/task")
   return { success: true }
@@ -160,7 +182,8 @@ export async function moveTask(id: string, quadrant: string) {
 
 // Anggota project (untuk dropdown penanggung jawab tugas).
 export async function getProjectMembers(projectId: string) {
-  const userId = await getCurrentUserId()
+  await getCurrentUserId()
+  await assertProjectAccess(projectId) // dulu: siapa pun yang tahu id bisa enumerasi anggota
   const p = await prisma.project.findUnique({
     where: { id: projectId },
     select: {

@@ -13,7 +13,8 @@ export default function SettingsPage() {
     name: "", // Menggunakan name/username dari DB
     email: "",
     birthDate: "",
-    password: "••••••••" // Placeholder rahasia
+    password: "••••••••", // Placeholder rahasia
+    currentPassword: "",
   });
 
   const [isEditing, setIsEditing] = useState(false);
@@ -34,7 +35,8 @@ export default function SettingsPage() {
           name: user.name || "Pengguna",
           email: user.email || "",
           birthDate: user.birthDate || "",
-          password: "••••••••"
+          password: "••••••••",
+          currentPassword: "",
         });
         if ((user as any).avatar) setAvatar((user as any).avatar);
       }
@@ -50,7 +52,8 @@ export default function SettingsPage() {
     const result = await updateUserProfile({
       name: formData.name,
       birthDate: formData.birthDate,
-      password: formData.password
+      password: formData.password,
+      currentPassword: formData.currentPassword,
     });
 
     setIsSaving(false);
@@ -60,7 +63,7 @@ export default function SettingsPage() {
       setIsEditing(false);
       setShowSuccess(true);
       // Reset password ke titik-titik lagi jika berhasil
-      setFormData(prev => ({ ...prev, password: "••••••••" }));
+      setFormData(prev => ({ ...prev, password: "••••••••", currentPassword: "" }));
       setTimeout(() => setShowSuccess(false), 3000);
     } else {
       setToast({ ok: false, msg: "Gagal menyimpan pengaturan." });
@@ -188,6 +191,19 @@ export default function SettingsPage() {
                     className={`w-full bg-[#f8fafc] border-0 rounded-xl px-4 py-3.5 text-sm outline-none transition-all ${isEditing ? "text-gray-900 ring-2 ring-blue-100 focus:ring-[#2e42a5]" : "text-gray-500"}`} 
                   />
                 </div>
+
+                {isEditing && formData.password && formData.password !== "••••••••" && (
+                  <div>
+                    <label className="block text-xs font-bold text-gray-500 mb-2">Password lama</label>
+                    <input
+                      type="password"
+                      value={formData.currentPassword}
+                      onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
+                      placeholder="wajib untuk ganti password"
+                      className="w-full bg-[#f8fafc] border-0 rounded-xl px-4 py-3.5 text-sm text-gray-900 outline-none ring-2 ring-blue-100 focus:ring-[#2e42a5]"
+                    />
+                  </div>
+                )}
               </div>
             </section>
 

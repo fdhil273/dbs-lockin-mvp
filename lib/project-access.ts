@@ -49,3 +49,24 @@ export async function assertProjectOwner(projectId: string) {
   if (!access.isOwner) throw new Error("Hanya pemilik project yang bisa melakukan ini.");
   return access;
 }
+
+// id project harus uuid — mencegah nilai aneh masuk ke path/query.
+export function isUuid(v: unknown): v is string {
+  return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+}
+
+// Dipakai SEMUA jalur tulis yang menyebut projectId dari client.
+export async function requireProjectEditor(projectId: string) {
+  if (!isUuid(projectId)) throw new Error("Project tidak valid.");
+  return assertProjectEditor(projectId);
+}
+
+// Daftar id user yang boleh jadi penanggung jawab tugas di project ini.
+export async function projectMemberIds(projectId: string): Promise<string[]> {
+  const p = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { ownerId: true, members: { select: { userId: true } } },
+  });
+  if (!p) return [];
+  return [p.ownerId, ...p.members.map((m) => m.userId)];
+}

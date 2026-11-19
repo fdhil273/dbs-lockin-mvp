@@ -25,6 +25,8 @@ export async function POST(req: NextRequest) {
     if (!transcript) return NextResponse.json({ error: "Transkrip kosong" }, { status: 400 });
 
     const userId = await getActiveUserId();
+    // Dulu anonim bisa membakar kuota Gemini lewat endpoint ini.
+    if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
     
     // 1. Konteks lengkap dari DB (tugas, project, keuangan, anggota, catatan)
     let prompt = "";

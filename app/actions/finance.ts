@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireProjectEditor } from "@/lib/project-access";
 import { getSessionUserId } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 
@@ -46,6 +47,8 @@ export async function addFinance(type: string, amount: number, description: stri
   if (!Number.isFinite(nominal) || nominal <= 0) return { error: "nominal harus lebih dari 0" };
   if (type !== "IN" && type !== "OUT") return { error: "jenis tidak dikenal" };
 
+  const pid = projectId && projectId.trim() ? projectId.trim() : null;
+  if (pid) await requireProjectEditor(pid); // dulu: projectId client langsung disimpan
   const d = dateStr ? new Date(dateStr) : new Date();
   await prisma.finance.create({
     data: {
@@ -53,7 +56,7 @@ export async function addFinance(type: string, amount: number, description: stri
       type,
       amount: nominal,
       description: (description || "").slice(0, 200) || null,
-      projectId: projectId && projectId.trim() ? projectId : null,
+      projectId: pid,
       kategori: kategori && kategori.trim() ? kategori.trim().slice(0, 40) : null,
       akun: akun && akun.trim() ? akun.trim().slice(0, 40) : null,
       date: isNaN(d.getTime()) ? new Date() : d,
@@ -81,7 +84,11 @@ export async function editFinance(
   if (isi.description !== undefined) data.description = isi.description.slice(0, 200) || null;
   if (isi.kategori !== undefined) data.kategori = isi.kategori.trim().slice(0, 40) || null;
   if (isi.akun !== undefined) data.akun = isi.akun.trim().slice(0, 40) || null;
-  if (isi.projectId !== undefined) data.projectId = isi.projectId.trim() || null;
+  if (isi.projectId !== undefined) {
+    const pid = isi.projectId.trim() || null;
+    if (pid) await requireProjectEditor(pid);
+    data.projectId = pid;
+  }
   if (isi.dateStr !== undefined && isi.dateStr) {
     const d = new Date(isi.dateStr);
     if (!isNaN(d.getTime())) data.date = d;

@@ -48,7 +48,7 @@ export async function createNote(title: string, content: string, projectId?: str
       title, 
       content, 
       userId, 
-      projectId: projectId || null 
+      projectId: projectId || null
     }
   })
   revalidatePath('/dashboard/notes')
@@ -58,6 +58,15 @@ export async function createNote(title: string, content: string, projectId?: str
 export async function editNote(id: string, title: string, content: string, projectId?: string) {
   await assertNoteWritable(id)
   if (projectId) await assertProjectEditor(projectId)
+
+  // Catatan milik project tidak boleh "dilepas" jadi catatan pribadi:
+  // isinya menghilang dari pemilik project. Hanya owner yang boleh memindah.
+  const asal = await prisma.note.findUnique({ where: { id }, select: { projectId: true } });
+  const tujuan = projectId && projectId.trim() ? projectId.trim() : null;
+  if (asal?.projectId && asal.projectId !== tujuan) {
+    const { assertProjectOwner } = await import("@/lib/project-access");
+    await assertProjectOwner(asal.projectId);
+  }
 
   await prisma.note.update({
     where: { id },

@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireProjectEditor } from "@/lib/project-access";
 import { getSessionUserId } from "@/lib/session";
 
 
@@ -129,6 +130,8 @@ export async function saveTriageResult(
     const userId = await getUserId();
     if (!userId) throw new Error("Unauthorized");
     const validProjectId = projectId && projectId.trim() !== "" ? projectId : null;
+    // Dulu: projectId dari client langsung dipakai -> bisa menulis ke project orang lain.
+    if (validProjectId) await requireProjectEditor(validProjectId);
 
     // Ringkasan hanya masuk Notes kalau diminta (tombol "Simpan ke Catatan").
     if (opsi.simpanCatatan && (data.message || data.summary)) {
