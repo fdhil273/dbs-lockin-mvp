@@ -421,6 +421,7 @@ export default function ProjectDetail() {
                       <div>
                         <p className={`text-sm font-bold ${task.status === "DONE" ? "text-galaxy/40 line-through" : "text-galaxy"}`}>{task.title}</p>
                         <span className={`text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-md mt-1 inline-block ${task.quadrant === 'Q1' ? 'bg-red-100 text-red-600' : task.quadrant === 'Q2' ? 'bg-sky-100 text-sky-600' : task.quadrant === 'Q3' ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-600'}`}>{task.quadrant}</span>
+                        <span className="text-[10px] font-bold text-planetary ml-2">👤 {task.assignee?.name || task.user?.name || "belum ditugaskan"}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">

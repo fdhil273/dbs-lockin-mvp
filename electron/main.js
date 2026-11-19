@@ -29,6 +29,8 @@ async function startServer() {
       HOSTNAME: "127.0.0.1",
       NODE_OPTIONS: "--dns-result-order=ipv4first",
       ELECTRON_RUN_AS_NODE: "1",
+      // Kunci sesi per instalasi (paket tidak lagi membawa SESSION_SECRET)
+      SESSION_SECRET: sessionSecret(),
     },
     stdio: "ignore",
   });
@@ -130,6 +132,24 @@ function env(key) {
   }
 }
 
+// SESSION_SECRET tidak lagi dikirim di paket. Dibuat acak sekali per instalasi
+// dan disimpan di folder data pengguna (tak ikut ke pengguna lain).
+function sessionSecret() {
+  try {
+    const f = path.join(app.getPath("userData"), "session.secret");
+    if (fs.existsSync(f)) {
+      const isi = fs.readFileSync(f, "utf8").trim();
+      if (isi.length >= 32) return isi;
+    }
+    const baru = require("crypto").randomBytes(32).toString("hex");
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, baru, { mode: 0o600 });
+    return baru;
+  } catch {
+    return "";
+  }
+}
+
 async function cookieHeader() {
   const list = await session.defaultSession.cookies.get({ url: APP_URL });
   return list.map((c) => `${c.name}=${c.value}`).join("; ");
@@ -177,7 +197,12 @@ function createPill() {
   pillWindow.setAlwaysOnTop(true, "screen-saver");
   pillWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   // Kaca asli kalau Windows 11 (acrylic); di Windows 10 diabaikan dan CSS yang bekerja.
-  try { pillWindow.setBackgroundMaterial("acrylic"); } catch {}
+  // Windows 11 build >= 22000: acrylic native. Di Windows 10 efek ini melukis
+  // kotak abu-abu di seluruh jendela (transparansi hilang) -> jangan dipanggil.
+  try {
+    const build = Number((require("os").release().split(".")[2] || "0"));
+    if (build >= 22000) pillWindow.setBackgroundMaterial("acrylic");
+  } catch {}
   pillWindow.loadFile(path.join(__dirname, "pill.html"));
 
   pillWindow.on("closed", () => { pillWindow = null; });

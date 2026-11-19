@@ -60,7 +60,13 @@ export async function getProjectById(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId }, 
     include: {
-      tasks: { orderBy: { createdAt: 'desc' } },
+      tasks: {
+        orderBy: { createdAt: 'desc' },
+        include: {
+          assignee: { select: { id: true, name: true } },
+          user: { select: { id: true, name: true } },
+        },
+      },
       notes: { orderBy: { createdAt: 'desc' } },
       attachments: {
         orderBy: { createdAt: 'desc' },

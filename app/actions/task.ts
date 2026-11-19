@@ -66,8 +66,20 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
 // 2. READ
 export async function getTasks() {
   const userId = await getCurrentUserId()
-  return await prisma.task.findMany({
+  // Tugas pribadi + tugas semua project tempat user jadi anggota/owner.
+  const keanggotaan = await prisma.projectMember.findMany({
     where: { userId },
+    select: { projectId: true },
+  });
+  const projectIds = keanggotaan.map((m) => m.projectId);
+  return await prisma.task.findMany({
+    where: {
+      OR: [
+        { userId },
+        { projectId: { in: projectIds } },
+        { project: { ownerId: userId } },
+      ],
+    },
     include: {
       project: { select: { name: true } },
       assignee: { select: { id: true, name: true } },
