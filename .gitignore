@@ -53,3 +53,6 @@ next-env.d.ts
 electron/shot.js
 electron/test_loopback.js
 electron/kosong.html
+
+# contoh env boleh masuk (tanpa nilai asli)
+!.env.example
