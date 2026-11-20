@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionUserId } from "@/lib/session";
+import { periksaBaseUrl } from "@/lib/ai-url";
 
 // Uji cepat mesin AI sebelum dipakai: bedakan "kunci salah", "server mati",
 // dan "model tak mendukung mode JSON" — bukan gagal senyap.
@@ -10,7 +11,12 @@ export async function POST(req: NextRequest) {
   const { provider, baseUrl, model } = await req.json().catch(() => ({}));
 
   if (provider === "lokal") {
-    const base = String(baseUrl || "http://127.0.0.1:8080").replace(/\/+$/, "");
+    let base: string;
+    try {
+      base = periksaBaseUrl(baseUrl || "http://127.0.0.1:8080", { izinkanLokal: true });
+    } catch (e: any) {
+      return NextResponse.json({ ok: false, pesan: String(e?.message || e) }, { status: 400 });
+    }
     try {
       const r = await fetch(base + "/v1/models", { signal: AbortSignal.timeout(8000) });
       if (!r.ok) {
@@ -34,10 +40,10 @@ export async function POST(req: NextRequest) {
         }),
       });
       if (!r.ok) {
-        const t = await r.text().catch(() => "");
+        // Isi respons tidak dikirim ke client (bisa memuat potongan prompt/info server).
         return NextResponse.json({
           ok: false,
-          pesan: `Server lokal hidup, tapi permintaan JSON ditolak (HTTP ${r.status}). Model ini mungkin tidak mendukung mode JSON${t ? ": " + t.slice(0, 120) : ""}. Coba model lain.`,
+          pesan: `Server lokal hidup, tapi permintaan JSON ditolak (HTTP ${r.status}). Model ini mungkin tidak mendukung mode JSON. Coba model lain.`,
         });
       }
       const j = await r.json();

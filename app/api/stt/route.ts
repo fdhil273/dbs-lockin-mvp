@@ -6,7 +6,7 @@ export async function POST(req: NextRequest) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
 
-  const key = process.env.DEEPGRAM_API_KEY || process.env.NEXT_PUBLIC_DEEPGRAM_API_KEY;
+  const key = process.env.DEEPGRAM_API_KEY;
   if (!key) return NextResponse.json({ error: "DEEPGRAM_API_KEY kosong di .env" }, { status: 500 });
 
   const buf = Buffer.from(await req.arrayBuffer());

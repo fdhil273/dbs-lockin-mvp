@@ -7,7 +7,8 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const { id } = await ctx.params;
 
   const formData = await req.formData();
-  if (!formData.get("projectId")) formData.append("projectId", id);
+  // projectId SELALU dari URL — jangan pernah percaya nilai dari form.
+  formData.set("projectId", id);
 
   const result = await uploadAttachment(formData);
   return Response.json(result, { status: result.error ? 400 : 200 });

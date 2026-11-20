@@ -167,6 +167,19 @@ async function transcribe(buf) {
   return j?.results?.channels?.[0]?.alternatives?.[0]?.transcript || "";
 }
 
+
+// Jendela LockIn tak boleh membuka tab baru atau pindah ke situs lain.
+// (Kalau ada tautan asing dirender, ini yang menahan.)
+function pasangPenjaga(win) {
+  try {
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e, url) => {
+      const boleh = url.startsWith(APP_URL) || url.startsWith("file://");
+      if (!boleh) e.preventDefault();
+    });
+  } catch {}
+}
+
 function createPill() {
   const { w, h } = ukuranJendela();
   pillWindow = new BrowserWindow({
@@ -189,6 +202,8 @@ function createPill() {
       sandbox: true,
     },
   });
+
+  pasangPenjaga(pillWindow);
 
   // Jendela selebar 520px, tapi hanya pulau kecil yang boleh menangkap klik.
   pillWindow.setIgnoreMouseEvents(true, { forward: true });
@@ -248,6 +263,7 @@ function showMain(route = "/dashboard") {
       sandbox: true,
     },
   });
+  pasangPenjaga(mainWindow);
   mainWindow.loadURL(APP_URL + route).catch((e) => log("loadURL gagal: " + e.message));
   mainWindow.webContents.on("did-fail-load", (_e, code, desc) => log("did-fail-load " + code + " " + desc));
   mainWindow.webContents.on("did-finish-load", () => log("main selesai memuat"));
@@ -347,16 +363,20 @@ app.whenReady().then(async () => {
   await startServer();
   setTimeout(cekPillAktif, 4000);
   // Pill butuh mikrofon; izin lain tetap ditolak.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => {
+  const ORIGIN_KITA = ["http://127.0.0.1:3001", "file://"];
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
+    let origin = "";
+    try { origin = new URL(wc.getURL()).origin; } catch {}
+    const dariKita = ORIGIN_KITA.some((o) => wc.getURL().startsWith(o)) || origin === "null";
+    if (!dariKita) return cb(false);
     cb(permission === "media" || permission === "audioCapture" || permission === "display-capture");
   });
 
   // Share screen / rekam layar: tanpa ini getDisplayMedia gagal di Electron.
   session.defaultSession.setDisplayMediaRequestHandler(
     async (_req, cb) => {
-      const sources = await desktopCapturer.getSources({ types: ["screen", "window"] });
-      const layar = sources.find((s) => s.name.toLowerCase().includes("entire screen")) || sources[0];
-      cb({ video: layar, audio: "loopback" });
+      // Pemilih milik Windows: user menentukan layar/jendela sendiri.
+      cb({ useSystemPicker: true });
     },
     { useSystemPicker: false },
   );
@@ -441,7 +461,11 @@ ipcMain.handle("voice:add", async (_e, bytes) => {
   }
 });
 
-ipcMain.on("pill:open", (_e, route) => showMain(route || "/dashboard"));
+ipcMain.on("pill:open", (_e, route) => {
+  // Dulu route bebas: "@evil.com" bisa memindahkan host jendela utama.
+  const aman = typeof route === "string" && /^\/[a-z0-9\/_-]*$/i.test(route) ? route : "/dashboard";
+  showMain(aman);
+});
 // Tutup pill = sembunyikan saja. App tetap hidup (musik/rapat/notif lanjut).
 ipcMain.on("pill:sembunyi", () => {
   if (pillWindow) pillWindow.hide();

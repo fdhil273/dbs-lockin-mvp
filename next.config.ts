@@ -9,4 +9,19 @@ const nextConfig: NextConfig = {
   },
 };
 
+// Header keamanan dasar. CSP longgar untuk script inline karena Next menyisipkan
+// bootstrap inline; frame & sniff tetap ditutup.
+const headers = async () => [
+  {
+    source: "/:path*",
+    headers: [
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "Permissions-Policy", value: "geolocation=(), payment=()" },
+    ],
+  },
+];
+
+nextConfig.headers = headers;
 export default nextConfig;

@@ -69,14 +69,16 @@ export async function GET() {
   try {
     const tenggat = overdue.slice(0, 6);
     if (tenggat.length) {
-      const judul = tenggat.map((t) => "Terlambat: " + t.title);
+      // Dedup per tugas (link "task:<id>"), bukan per judul: dua tugas berjudul
+      // sama tidak boleh saling menutupi.
+      const tautan = tenggat.map((t) => "task:" + t.id);
       const sudah = await prisma.notification.findMany({
-        where: { userId, title: { in: judul }, createdAt: { gte: startOfDay } },
-        select: { title: true },
+        where: { userId, link: { in: tautan }, createdAt: { gte: startOfDay } },
+        select: { link: true },
       });
-      const ada = new Set(sudah.map((s) => s.title));
+      const ada = new Set(sudah.map((s) => s.link));
       const baru = tenggat
-        .filter((t) => !ada.has("Terlambat: " + t.title))
+        .filter((t) => !ada.has("task:" + t.id))
         .map((t) => ({
           userId,
           title: "Terlambat: " + t.title,

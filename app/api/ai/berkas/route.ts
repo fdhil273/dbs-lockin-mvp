@@ -6,6 +6,8 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
 // Baca isi berkas yang diunggah ke AI Agent: teks langsung, gambar lewat model vision.
 export async function POST(req: NextRequest) {
+  const klaim = Number(req.headers.get("content-length") || 0);
+  if (klaim > 9 * 1024 * 1024) return NextResponse.json({ error: "berkas terlalu besar (maks 8 MB)" }, { status: 413 });
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
 

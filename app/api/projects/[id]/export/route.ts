@@ -2,6 +2,12 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { assertProjectAccess } from "@/lib/project-access";
 
+// Sel yang dimulai =, +, -, @ bisa dieksekusi sebagai formula oleh Excel.
+const cegahFormula = (v: unknown) => {
+  const s = String(v ?? "");
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+};
+
 // CSV satu sel: dibungkus kutip, kutip di dalamnya digandakan.
 const cell = (value: unknown) => {
   const text = value === null || value === undefined ? "" : String(value);
@@ -23,13 +29,13 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
     const header = ["Judul", "Kuadran", "Status", "Tipe", "Mulai", "Selesai", "Catatan", "Dibuat", "Diselesaikan"];
     const rows = project.tasks.map((task) => [
-      task.title,
+      cegahFormula(task.title),
       task.quadrant,
       task.status,
       task.type,
       iso(task.dueDate),
       iso(task.endDate),
-      task.note ?? "",
+      cegahFormula(task.note ?? ""),
       iso(task.createdAt),
       iso(task.completedAt),
     ]);

@@ -15,8 +15,12 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ path: stri
   const rel = (parts || []).join("/");
   const full = path.join(ROOT, rel);
 
-  // Cegah keluar dari folder uploads.
-  if (!full.startsWith(ROOT)) return NextResponse.json({ error: "jalur tidak sah" }, { status: 400 });
+  // Cegah keluar dari folder uploads. startsWith saja bisa lolos untuk folder
+  // bersaudara (uploads-2/...), jadi pakai path.relative.
+  const relCek = path.relative(ROOT, full);
+  if (!relCek || relCek.startsWith("..") || path.isAbsolute(relCek)) {
+    return NextResponse.json({ error: "jalur tidak sah" }, { status: 400 });
+  }
 
   try {
     const buf = await readFile(full);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { periksaBaseUrl } from "@/lib/ai-url";
 import { bangunPrompt } from "@/lib/ai-prompt";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
@@ -14,10 +15,16 @@ async function jalankanAi(userId: string, prompt: string): Promise<string> {
   });
 
   if (u?.aiProvider === "lokal") {
-    const base = (u.aiBaseUrl || "http://127.0.0.1:8080").replace(/\/+$/, "");
+    let base: string;
+    try {
+      base = periksaBaseUrl(u.aiBaseUrl || "http://127.0.0.1:8080", { izinkanLokal: true });
+    } catch (e: any) {
+      throw new Error(String(e?.message || "Alamat server AI tidak sah."));
+    }
     const r = await fetch(base + "/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(45000),
       body: JSON.stringify({
         model: u.aiModel || "local",
         temperature: 0.2,

@@ -329,6 +329,11 @@
 
 <script>
   const $ = (id) => document.getElementById(id);
+  // Semua teks dari server (judul tugas, notifikasi, transkrip) harus di-escape:
+  // data itu bisa berasal dari anggota project lain.
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const island = $("island"), hasil = $("hasil"), talk = $("talk");
 
   let P = { mode: "sedang", scale: 1, align: "tengah", miniClock: "waktu", lyricsOffset: 0,
@@ -382,7 +387,7 @@
 
   async function muatHari() {
     const d = await window.lockin.data();
-    if (!d || d.error) { $("daftar").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
+    if (!d || d.error) { $("daftar").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
     data = d;
     if (!hariTerpilih) hariTerpilih = kunciHari(new Date());
     gambarStrip();
@@ -418,7 +423,7 @@
     const hapus = opt.id ? '<button class="x" data-hapus="' + opt.id + '" title="Hapus">✕</button>' : "";
     return '<div class="row' + (opt.late ? " late" : "") + '"><span class="t">' +
       (at ? (opt.late ? new Date(at).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : jam(at)) : "—") +
-      "</span>" + cek + '<span class="ti">' + judul + "</span>" + hapus + "</div>";
+      "</span>" + cek + '<span class="ti">' + esc(judul) + "</span>" + hapus + "</div>";
   }
 
   // satu daftar: telat dulu, lalu hari terpilih
@@ -466,7 +471,7 @@
   // ---------- kalender bulan (overlay) ----------
   async function muatKalender(ym) {
     const d = await window.lockin.month(ym || calYM || "");
-    if (!d || d.error) { $("calGrid").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
+    if (!d || d.error) { $("calGrid").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "gagal") + "</div>"; return; }
     calYM = d.ym; calData = d.hari;
     gambarKalender(); gambarStrip();
     if (document.body.classList.contains("ov-bulan")) gambarDaftar();
@@ -520,14 +525,14 @@
   // ---------- notif ----------
   async function muatNotif(tandai) {
     const d = await window.lockin.notif(tandai);
-    if (!d || d.error) { $("notifList").innerHTML = '<div class="empty">' + (d && d.error ? d.error : "gagal") + "</div>"; return; }
+    if (!d || d.error) { $("notifList").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "gagal") + "</div>"; return; }
     $("notifN").style.display = (d.belum || 0) > 0 ? "" : "none";
     $("notifN").textContent = d.belum || 0;
     $("notifList").innerHTML = (d.rows || []).length
       ? d.rows.map((x) => {
           const idTugas = (x.link || "").startsWith("task:") ? x.link.slice(5) : "";
           const aksi = idTugas ? '<div class="aksi"><button data-selesai="' + idTugas + '">selesai</button><button data-hapus="' + idTugas + '">hapus</button></div>' : "";
-          return '<div class="n"><p>' + x.title + "</p>" + (x.body ? '<p class="waktu">' + x.body + "</p>" : "") + aksi + "</div>";
+          return '<div class="n"><p>' + esc(x.title) + "</p>" + (x.body ? '<p class="waktu">' + esc(x.body) + "</p>" : "") + aksi + "</div>";
         }).join("")
       : '<div class="empty">belum ada</div>';
   }
@@ -557,8 +562,8 @@
   let rec = null, chunks = [], stream = null, jenisRekam = "cepat";
   function tampil(html) { hasil.className = "hasil tampil"; hasil.innerHTML = html; }
   function tampilHasil(r) {
-    const items = (r.created || []).map((c) => '<div class="item"><span class="tag">' + c.type + "</span><span>" + c.title + "</span></div>").join("");
-    tampil((r.transcript ? '<span class="kutip">“' + r.transcript + "”</span>" : "") + (items || '<span class="err">tak ada yang tercatat</span>'));
+    const items = (r.created || []).map((c) => '<div class="item"><span class="tag">' + esc(c.type) + "</span><span>" + esc(c.title) + "</span></div>").join("");
+    tampil((r.transcript ? '<span class="kutip">“' + esc(r.transcript) + "”</span>" : "") + (items || '<span class="err">tak ada yang tercatat</span>'));
   }
   function statusBicara(on) {
     document.body.classList.toggle("rec", on);

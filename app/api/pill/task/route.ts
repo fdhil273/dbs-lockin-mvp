@@ -9,14 +9,14 @@ export async function PATCH(req: NextRequest) {
 
   const { id, status } = await req.json().catch(() => ({}) as any);
   if (!id) return NextResponse.json({ error: "id kosong" }, { status: 400 });
+  // Nilai asing ditolak, bukan diam-diam diubah jadi TODO.
+  if (status !== "DONE" && status !== "TODO") {
+    return NextResponse.json({ error: "status tidak dikenal" }, { status: 400 });
+  }
 
-  const milik = await prisma.task.findFirst({ where: { id, userId }, select: { id: true } });
-  if (!milik) return NextResponse.json({ error: "tugas tidak ada" }, { status: 404 });
-
-  await prisma.task.update({
-    where: { id },
-    data: { status: status === "DONE" ? "DONE" : "TODO" },
-  });
+  // updateMany = satu operasi atomik (dulu findFirst lalu update: ada celah TOCTOU).
+  const hasil = await prisma.task.updateMany({ where: { id, userId }, data: { status } });
+  if (hasil.count === 0) return NextResponse.json({ error: "tugas tidak ada" }, { status: 404 });
   return NextResponse.json({ ok: true });
 }
 

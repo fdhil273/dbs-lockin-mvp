@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { revalidatePath } from "next/cache";
+import { periksaBaseUrl } from "@/lib/ai-url";
 
 export type AiSettings = { provider: string; baseUrl: string; model: string };
 
@@ -28,13 +29,18 @@ export async function saveAiSettings(input: AiSettings) {
   const baseUrl = (input.baseUrl || "http://127.0.0.1:8080").trim().replace(/\/+$/, "");
   const model = (input.model || "local").trim();
 
-  if (provider === "lokal" && !/^https?:\/\//.test(baseUrl)) {
-    return { success: false, error: "alamat lokal harus diawali http:// atau https://" };
+  let aman = baseUrl;
+  if (provider === "lokal") {
+    try {
+      aman = periksaBaseUrl(baseUrl, { izinkanLokal: true });
+    } catch (e: any) {
+      return { success: false, error: String(e?.message || e) };
+    }
   }
 
   await prisma.user.update({
     where: { id: userId },
-    data: { aiProvider: provider, aiBaseUrl: baseUrl, aiModel: model },
+    data: { aiProvider: provider, aiBaseUrl: aman, aiModel: model },
   });
   revalidatePath("/dashboard/pengaturan-ai");
   return { success: true };
@@ -43,7 +49,12 @@ export async function saveAiSettings(input: AiSettings) {
 /** Uji cepat: apakah server AI lokal menjawab. */
 export async function testLocalAi() {
   const s = await getAiSettings();
-  const url = (s.baseUrl || "http://127.0.0.1:8080") + "/v1/models";
+  let url: string;
+  try {
+    url = periksaBaseUrl(s.baseUrl || "http://127.0.0.1:8080", { izinkanLokal: true }) + "/v1/models";
+  } catch (e: any) {
+    return { ok: false, error: String(e?.message || e) };
+  }
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 4000);

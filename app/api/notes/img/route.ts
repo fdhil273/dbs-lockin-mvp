@@ -15,13 +15,31 @@ export async function POST(req: NextRequest) {
   const ext = MAP[tipe];
   if (!ext) return NextResponse.json({ error: "hanya jpg/png/webp" }, { status: 415 });
 
-  const buf = Buffer.from(await req.arrayBuffer());
-  if (buf.length > 6 * 1024 * 1024) return NextResponse.json({ error: "gambar terlalu besar" }, { status: 413 });
+  // Tolak dari header dulu supaya isi raksasa tak sempat dibaca ke memori.
+  const klaim = Number(req.headers.get("content-length") || 0);
+  if (klaim > 6 * 1024 * 1024) return NextResponse.json({ error: "gambar terlalu besar" }, { status: 413 });
 
-  const dir = path.join(process.cwd(), "public", "uploads", "notes");
-  await mkdir(dir, { recursive: true });
-  const nama = crypto.randomUUID() + "." + ext;
-  await writeFile(path.join(dir, nama), buf);
+  try {
+    const buf = Buffer.from(await req.arrayBuffer());
+    if (buf.length > 6 * 1024 * 1024) return NextResponse.json({ error: "gambar terlalu besar" }, { status: 413 });
 
-  return NextResponse.json({ url: "/api/file/notes/" + nama });
+    // Isi file harus benar-benar gambar, bukan cuma header yang mengaku.
+    const tanda: Record<string, number[]> = {
+      jpg: [0xff, 0xd8, 0xff],
+      png: [0x89, 0x50, 0x4e, 0x47],
+      webp: [0x52, 0x49, 0x46, 0x46],
+    };
+    const harus = tanda[ext];
+    const cocok = harus.every((b, i) => buf[i] === b);
+    if (!cocok) return NextResponse.json({ error: "isi file bukan gambar" }, { status: 415 });
+
+    const dir = path.join(process.cwd(), "public", "uploads", "notes");
+    await mkdir(dir, { recursive: true });
+    const nama = crypto.randomUUID() + "." + ext;
+    await writeFile(path.join(dir, nama), buf);
+
+    return NextResponse.json({ url: "/api/file/notes/" + nama });
+  } catch {
+    return NextResponse.json({ error: "gagal menyimpan gambar" }, { status: 500 });
+  }
 }

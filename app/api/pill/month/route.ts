@@ -10,14 +10,22 @@ export async function GET(req: NextRequest) {
   const ym = req.nextUrl.searchParams.get("ym") || "";
   const m = /^(\d{4})-(\d{2})$/.exec(ym);
   const now = new Date();
-  const tahun = m ? Number(m[1]) : now.getFullYear();
-  const bulan = m ? Number(m[2]) - 1 : now.getMonth();
+  let tahun = m ? Number(m[1]) : now.getFullYear();
+  let bulan = m ? Number(m[2]) - 1 : now.getMonth();
+  // Dulu "00" dan "99" lolos regex.
+  if (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100) tahun = now.getFullYear();
+  if (!Number.isInteger(bulan) || bulan < 0 || bulan > 11) bulan = now.getMonth();
 
   const awal = new Date(tahun, bulan, 1);
   const akhir = new Date(tahun, bulan + 1, 1);
 
+  // Tugas pribadi + tugas project tempat user jadi anggota (sama seperti getTasks).
+  const anggota = await prisma.projectMember.findMany({ where: { userId }, select: { projectId: true } });
   const rows = await prisma.task.findMany({
-    where: { userId, dueDate: { gte: awal, lt: akhir } },
+    where: {
+      dueDate: { gte: awal, lt: akhir },
+      OR: [{ userId }, { projectId: { in: anggota.map((a) => a.projectId) } }, { project: { ownerId: userId } }],
+    },
     orderBy: { dueDate: "asc" },
     select: { id: true, title: true, type: true, status: true, quadrant: true, dueDate: true },
   });
