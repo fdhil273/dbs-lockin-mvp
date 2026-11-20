@@ -365,6 +365,15 @@ setInterval(cekFullscreen, 5000);
 
 app.whenReady().then(async () => {
   await startServer();
+  // Server Action punya ID yang berubah tiap build. Cache lama = tombol diam
+  // ("Memeriksa...") karena JS lama memanggil aksi yang sudah tidak ada.
+  try {
+    await session.defaultSession.clearCache();
+    await session.defaultSession.clearStorageData({ storages: ["cachestorage", "serviceworkers"] });
+    console.log("CACHE dibersihkan");
+  } catch (e) {
+    console.log("CACHE gagal dibersihkan: " + e.message);
+  }
   setTimeout(cekPillAktif, 4000);
   // Pill butuh mikrofon; izin lain tetap ditolak.
   const ORIGIN_KITA = ["http://127.0.0.1:3001", "file://"];

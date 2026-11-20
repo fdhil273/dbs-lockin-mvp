@@ -25,15 +25,26 @@ export default function LoginPage() {
       return;
     }
 
-    const result = await loginUser(email, password);
-    // Jangan bawa state akun sebelumnya ke akun baru.
-    if ((result as any)?.success) { try { localStorage.clear(); sessionStorage.clear(); } catch {} }
-    
-    if (result?.error) {
-      setError(result.error);
+    try {
+      const result = await loginUser(email, password);
+      // Jangan bawa state akun sebelumnya ke akun baru.
+      if ((result as any)?.success) { try { localStorage.clear(); sessionStorage.clear(); } catch {} }
+
+      if (result?.error) {
+        setError(result.error);
+        setIsLoading(false);
+      } else {
+        router.push("/dashboard");
+      }
+    } catch (err: any) {
+      // Dulu kegagalan aksi membuat tombol berhenti di "Memeriksa..." selamanya.
+      const pesan = String(err?.message || err);
+      setError(
+        /Server Action|not found/i.test(pesan)
+          ? "Aplikasi memuat versi lama. Tutup LockIn lalu buka lagi."
+          : "Gagal masuk: " + pesan.slice(0, 120)
+      );
       setIsLoading(false);
-    } else {
-      router.push("/dashboard");
     }
   };
 

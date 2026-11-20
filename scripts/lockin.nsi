@@ -19,6 +19,11 @@ SetCompressor /SOLID lzma
 
 Section "LockIn" SecMain
   SetOutPath "$INSTDIR"
+  ; Bersihkan sisa build lama: chunk .next yang tertinggal membuat browser
+  ; memanggil Server Action yang sudah tidak ada (tombol diam di "Memeriksa...").
+  RMDir /r "$INSTDIR\resources\app\.next"
+  RMDir /r "$INSTDIR\resources\app\electron"
+  RMDir /r "$INSTDIR\resources\app\public"
   File /r "E:\WAICY_LockIn\dist-exe\LockIn\*.*"
 
   WriteRegStr HKCU "Software\LockIn" "InstallDir" "$INSTDIR"
