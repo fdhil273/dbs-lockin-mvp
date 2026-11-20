@@ -16,9 +16,9 @@
     --spring: cubic-bezier(.34, 1.28, .5, 1);
     --pw: 440px; --ph: 248px;
   }
-  body.mode-kecil  { --pw: 400px; --ph: 220px; }
-  body.mode-sedang { --pw: 440px; --ph: 248px; }
-  body.mode-besar  { --pw: 520px; --ph: 300px; }
+  body.mode-kecil  { --pw: 430px; --ph: 240px; }
+  body.mode-sedang { --pw: 480px; --ph: 276px; }
+  body.mode-besar  { --pw: 570px; --ph: 334px; }
 
   * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
@@ -35,13 +35,13 @@
     box-shadow: 0 20px 50px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.06); }
 
   .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    gap: 6px; padding: 0 10px; font-size: 10px; font-weight: 600; pointer-events: none; }
+    gap: 6px; padding: 0 11px; font-size: 11.5px; font-weight: 600; pointer-events: none; }
   body.open .cap { opacity: 0; }
   .dot { width: 14px; height: 14px; flex: none; border-radius: 60%;
     background: url("assets/logo.png") center/contain no-repeat; }
   .led { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-  .nx { font-size: 10px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .badge { font-size: 8px; font-weight: 700; padding: 1px 4px; border-radius: 999px; background: var(--bad); color: #fff; }
+  .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 999px; background: var(--bad); color: #fff; }
   .wave { display: none; align-items: flex-end; gap: 1.5px; height: 11px; }
   .wave i { width: 2px; border-radius: 2px; background: var(--acc); height: 3px; }
   body.rec .wave, body.music .wave { display: flex; }
@@ -61,11 +61,11 @@
   body.open .panel { display: flex; }
 
   .head { display: flex; align-items: baseline; gap: 6px; flex: none; }
-  .head b { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 650; }
-  .head span { font-size: 8.5px; color: var(--dim); }
+  .head b { font-size: 13.5px; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .head span { font-size: 10px; color: var(--dim); }
   .head .kanan { margin-left: auto; display: flex; align-items: center; gap: 2px; }
   .ibtn { width: 18px; height: 18px; border-radius: 5px; border: 0; cursor: pointer; background: transparent;
-    color: var(--dim); font-size: 9px; display: grid; place-items: center; }
+    color: var(--dim); font-size: 10.5px; display: grid; place-items: center; }
   .ibtn:hover { background: rgba(255,255,255,.07); color: var(--txt); }
   .ibtn.rel { position: relative; }
   .ibtn .n { position: absolute; top: -2px; right: -2px; background: var(--bad); color: #fff;
@@ -77,8 +77,8 @@
   .hari { border: 0; background: none; padding: 2px 0; border-radius: 6px; cursor: pointer;
     display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--dim); font: inherit; }
   .hari:hover { background: rgba(255,255,255,.06); }
-  .hari .d { font-size: 7px; letter-spacing: .04em; text-transform: uppercase; }
-  .hari .n { font-size: 10px; font-variant-numeric: tabular-nums; color: rgba(241,243,247,.8); }
+  .hari .d { font-size: 8.5px; letter-spacing: .04em; text-transform: uppercase; }
+  .hari .n { font-size: 12px; font-variant-numeric: tabular-nums; color: rgba(241,243,247,.8); }
   .hari .titik { width: 3px; height: 3px; border-radius: 50%; background: transparent; }
   .hari.ada .titik { background: var(--acc); }
   .hari.ada.ev .titik { background: #57d9ff; }
@@ -89,9 +89,9 @@
   .daftar { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px; }
   .daftar::-webkit-scrollbar { width: 3px; }
   .daftar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 9px; }
-  .row { display: flex; align-items: center; gap: 6px; padding: 3px 2px; border-radius: 4px; font-size: 9.5px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 4px 2px; border-radius: 4px; font-size: 11.5px; }
   .row:hover { background: rgba(255,255,255,.05); }
-  .row .t { color: var(--dim); font-size: 8px; min-width: 30px; font-variant-numeric: tabular-nums; }
+  .row .t { color: var(--dim); font-size: 9.5px; min-width: 30px; font-variant-numeric: tabular-nums; }
   .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row.late .t, .row.late .ti { color: #ff9aa4; }
   .cek { width: 11px; height: 11px; flex: none; border-radius: 3px; border: 1px solid rgba(255,255,255,.16);
@@ -100,16 +100,19 @@
   .x { border: 0; background: none; color: rgba(255,255,255,.14); cursor: pointer; font-size: 8px; padding: 0 1px; }
   .row:hover .x { color: rgba(255,255,255,.4); }
   .x:hover { color: var(--bad); }
-  .empty { font-size: 8.5px; color: rgba(241,243,247,.3); padding: 2px; }
-  .pisah { font-size: 6.5px; letter-spacing: .14em; text-transform: uppercase; color: rgba(241,243,247,.26);
+  .empty { font-size: 10px; color: rgba(241,243,247,.3); padding: 2px; }
+  .pisah { font-size: 7.5px; letter-spacing: .14em; text-transform: uppercase; color: rgba(241,243,247,.26);
     margin: 3px 0 1px; }
 
-  .musik { display: none; align-items: center; gap: 4px; font-size: 8px; color: #7fe4ff; flex: none; margin-top: 3px; }
+  .musik { display: none; align-items: center; gap: 5px; font-size: 9.5px; color: #7fe4ff; flex: none; margin-top: 3px; }
   .musik.on { display: flex; }
   .musik .teks { flex: 1; min-width: 0; }
   .musik .lagu { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(241,243,247,.75); }
 
-  .hasil { display: none; font-size: 8.5px; color: var(--dim); max-height: 46px; overflow-y: auto; flex: none; }
+  .mbtn { border: 0; background: rgba(127,228,255,.12); color: #7fe4ff; cursor: pointer;
+    font: inherit; font-size: 9px; line-height: 1; padding: 3px 5px; border-radius: 6px; }
+  .mbtn:hover { background: rgba(127,228,255,.26); }
+  .hasil { display: none; font-size: 10px; color: var(--dim); max-height: 46px; overflow-y: auto; flex: none; }
   .hasil.tampil { display: block; }
   .hasil .kutip { font-style: italic; }
   .hasil .item { display: flex; gap: 4px; }
@@ -120,20 +123,20 @@
   .ai { display: flex; align-items: center; gap: 5px; flex: none; }
   .mik { display: flex; align-items: center; gap: 5px; flex: none; cursor: pointer;
     border: 1px solid rgba(139,123,255,.55); background: rgba(139,123,255,.18);
-    color: #e8e3ff; border-radius: 999px; padding: 3px 9px 3px 7px; font: inherit; font-size: 9px; font-weight: 650; }
+    color: #e8e3ff; border-radius: 999px; padding: 4px 10px 4px 8px; font: inherit; font-size: 10.5px; font-weight: 650; }
   .mik:hover { border-color: rgba(139,123,255,.95); background: rgba(139,123,255,.28); }
   .mikdot { width: 6px; height: 6px; border-radius: 50%; background: #cfc4ff; flex: none; }
   body.rec .mik { border-color: rgba(255,93,108,.85); background: rgba(255,93,108,.22); color: #ffd9dd; }
   body.rec .mik .mikdot { display: none; }
   body.rec .mik .wave { display: flex; }
   .mik .wave { height: 9px; }
-  .kirim { border: 0; background: none; color: var(--acc); font: inherit; font-size: 9px; font-weight: 700; cursor: pointer; padding: 0 3px; flex: none; }
+  .kirim { border: 0; background: none; color: var(--acc); font: inherit; font-size: 10.5px; font-weight: 700; cursor: pointer; padding: 0 3px; flex: none; }
   .kirim:hover { color: #fff; }
 
   /* chip aksi berlabel */
   .aksi { display: flex; align-items: center; gap: 4px; flex: none; overflow: hidden; }
   .chip { border: 1px solid var(--line); background: rgba(255,255,255,.03); color: rgba(241,243,247,.62);
-    border-radius: 999px; padding: 2px 7px; font: inherit; font-size: 8px; cursor: pointer; white-space: nowrap; position: relative; }
+    border-radius: 999px; padding: 3px 8px; font: inherit; font-size: 9.5px; cursor: pointer; white-space: nowrap; position: relative; }
   .chip:hover { color: #fff; border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.07); }
   .chip.rel .n { position: absolute; top: -4px; right: -3px; background: var(--bad); color: #fff;
     font-size: 7px; padding: 0 2.5px; border-radius: 999px; }
@@ -141,10 +144,10 @@
   body.rec .mic .micdot { display: none; }
   body.rec .mic .wave { display: flex; position: absolute; }
   body.rec .mic { border-color: rgba(255,93,108,.8); background: rgba(255,93,108,.18); }
-  .inp { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--txt); font: inherit; font-size: 9px; padding: 0; }
+  .inp { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--txt); font: inherit; font-size: 10.5px; padding: 0; }
   .inp::placeholder { color: rgba(241,243,247,.28); }
   .inp:focus { outline: none; }
-  .btn { border: 0; background: none; color: var(--dim); font: inherit; font-size: 8.5px; cursor: pointer; padding: 0 2px; }
+  .btn { border: 0; background: none; color: var(--dim); font: inherit; font-size: 10px; cursor: pointer; padding: 0 2px; }
   .btn:hover { color: var(--txt); }
   .btn.mini { font-size: 10px; }
 
@@ -219,10 +222,10 @@
 
         <div class="body1">
           <div class="strip" id="strip"></div>
-          <div class="musik" id="musik">
+          <div class="musik" id="musik"><button class="mbtn" data-media="prev" title="Sebelumnya">⏮</button>
             <span>♪</span>
             <span class="teks"><span class="lagu" id="musikLagu">—</span></span>
-          </div>
+          <button class="mbtn" data-media="play" title="Putar/Jeda">⏯</button><button class="mbtn" data-media="next" title="Berikutnya">⏭</button></div>
           <div class="daftar" id="daftar"></div>
           <div class="hasil" id="hasil"></div>
           <!-- AI: baris utama, paling jelas -->
@@ -537,6 +540,9 @@
       : '<div class="empty">belum ada</div>';
   }
   $("btnRead").addEventListener("click", () => muatNotif(true));
+  document.querySelectorAll("[data-media]").forEach((b) =>
+    b.addEventListener("click", () => window.lockin.media(b.dataset.media))
+  );
 
   // ---------- setelan ----------
   function gambarSetelan() {

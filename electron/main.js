@@ -56,7 +56,11 @@ let lastToggle = 0;
 const PREFS_PATH = path.join(app.getPath("userData"), "pill-prefs.json");
 
 // Panel lebar-pendek: bentuk yang dipakai ReyLand, tidak "menuhin layar".
-const UKURAN = { kecil: [400, 220], sedang: [440, 248], besar: [520, 300] };
+const UKURAN = {
+  kecil: [430, 240],
+  sedang: [480, 276],
+  besar: [570, 334],
+};
 const JENDELA_MARGIN = 40; // ruang bayangan + animasi
 
 const PREFS_AWAL = {
@@ -467,6 +471,25 @@ ipcMain.on("pill:open", (_e, route) => {
   showMain(aman);
 });
 // Tutup pill = sembunyikan saja. App tetap hidup (musik/rapat/notif lanjut).
+// Tombol media Windows: 179 play/pause, 176 next, 177 prev.
+ipcMain.handle("pill:media", async (_e, aksi) => {
+  const kode = { play: 179, pause: 179, next: 176, prev: 177 }[String(aksi)];
+  if (!kode) return { ok: false };
+  try {
+    await new Promise((res, rej) =>
+      execFile(
+        "powershell.exe",
+        ["-NoProfile", "-Command", `(New-Object -ComObject WScript.Shell).SendKeys([char]${kode})`],
+        { windowsHide: true, timeout: 4000 },
+        (err) => (err ? rej(err) : res(null))
+      )
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+});
+
 ipcMain.on("pill:sembunyi", () => {
   if (pillWindow) pillWindow.hide();
 });
