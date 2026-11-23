@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { ambilSegar } from "@/lib/cache";
 
 // Kalender sebulan penuh untuk pill: ?ym=2026-11
 export async function GET(req: NextRequest) {
@@ -16,6 +17,13 @@ export async function GET(req: NextRequest) {
   if (!Number.isInteger(tahun) || tahun < 2000 || tahun > 2100) tahun = now.getFullYear();
   if (!Number.isInteger(bulan) || bulan < 0 || bulan > 11) bulan = now.getMonth();
 
+  // Kalender jarang berubah: 10 menit cukup, dan menghemat ±1 request DB/menit.
+  const kunci = "bulan-" + tahun + "-" + (bulan + 1);
+  const hasil = await ambilSegar(userId, kunci, 10 * 60_000, () => hitungBulan(userId, tahun, bulan));
+  return NextResponse.json(hasil);
+}
+
+async function hitungBulan(userId: string, tahun: number, bulan: number) {
   const awal = new Date(tahun, bulan, 1);
   const akhir = new Date(tahun, bulan + 1, 1);
 
@@ -39,9 +47,9 @@ export async function GET(req: NextRequest) {
     else hari[k].tugas.push(item);
   }
 
-  return NextResponse.json({
+  return {
     ym: `${tahun}-${String(bulan + 1).padStart(2, "0")}`,
     awal: awal.toISOString(),
     hari,
-  });
+  };
 }

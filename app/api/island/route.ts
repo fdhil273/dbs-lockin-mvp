@@ -1,12 +1,25 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { ambilSegar } from "@/lib/cache";
 
 // Ringkasan untuk pulau (island): dipanggil tiap 60 detik oleh jendela pill.
+// Hasilnya di-cache 20 detik di disk (bukan DB) — pill tidak menghajar database
+// tiap kali jendela muncul, tapi tetap segar.
+const TTL_ISLAND = 20_000;
+
 export async function GET() {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
 
+  try {
+    return NextResponse.json(await ambilSegar(userId, "island", TTL_ISLAND, () => hitungIsland(userId)));
+  } catch {
+    return NextResponse.json({ error: "gagal memuat ringkasan" }, { status: 500 });
+  }
+}
+
+async function hitungIsland(userId: string) {
   const now = new Date();
   const startOfDay = new Date(now);
   startOfDay.setHours(0, 0, 0, 0);
@@ -18,7 +31,13 @@ export async function GET() {
   const [me, all] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
     prisma.task.findMany({
-      where: { userId },
+      where: {
+        OR: [
+          { userId },
+          { project: { members: { some: { userId } } } },
+          { project: { ownerId: userId } },
+        ],
+      },
       select: { id: true, title: true, type: true, status: true, quadrant: true, dueDate: true },
       orderBy: { dueDate: "asc" },
     }),
@@ -97,7 +116,7 @@ export async function GET() {
     .filter((t) => t.dueDate && t.dueDate >= now && t.dueDate <= in30)
     .map((t) => ({ id: t.id, title: t.title, at: t.dueDate }));
 
-  return NextResponse.json({
+  return {
     name: me?.name || "",
     now: now.toISOString(),
     todayEvents,
@@ -110,5 +129,5 @@ export async function GET() {
     week,
     dueSoon,
     counts: { open: open.length, done: tasks.length - open.length, events: events.length },
-  });
+  };
 }

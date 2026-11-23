@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { hapusCache } from "@/lib/cache";
 
 // Buat tugas/acara langsung dari pill, tanpa membuka jendela app.
 export async function POST(req: NextRequest) {

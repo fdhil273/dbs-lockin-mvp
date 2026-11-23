@@ -31,6 +31,8 @@ async function startServer() {
       ELECTRON_RUN_AS_NODE: "1",
       // Kunci sesi per instalasi (paket tidak lagi membawa SESSION_SECRET)
       SESSION_SECRET: sessionSecret(),
+      // Cache lokal (bukan DB) untuk island & kalender pill.
+      LOCAL_CACHE_DIR: path.join(app.getPath("userData"), "data-cache"),
     },
     stdio: "ignore",
   });

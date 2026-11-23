@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { getSessionUserId } from "@/lib/session";
 import { assertProjectEditor, assertProjectAccess, requireProjectEditor, projectMemberIds } from "@/lib/project-access"
+import { hapusCache } from "@/lib/cache";
 
 async function getCurrentUserId() {
   const userId = await getSessionUserId();
@@ -85,7 +86,7 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
       projectId: pid, 
     }
   })
-  revalidatePath('/dashboard/task')
+  revalidatePath('/dashboard/task'); await hapusCache(userId, 'island')
   revalidatePath('/dashboard/jadwal')
 }
 
@@ -125,7 +126,7 @@ export async function toggleTaskStatus(id: string, currentStatus: string) {
       completedAt: newStatus === "DONE" ? new Date() : null
     }
   })
-  revalidatePath('/dashboard/task')
+  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
   revalidatePath('/dashboard/jadwal')
 }
 
@@ -152,7 +153,7 @@ export async function editTask(id: string, title: string, quadrant: string, dueD
       assigneeId: aid,
     }
   })
-  revalidatePath('/dashboard/task')
+  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
   revalidatePath('/dashboard/jadwal')
 }
 
@@ -160,7 +161,7 @@ export async function editTask(id: string, title: string, quadrant: string, dueD
 export async function deleteTask(id: string) {
   await assertTaskWritable(id)
   await prisma.task.delete({ where: { id } })
-  revalidatePath('/dashboard/task')
+  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
   revalidatePath('/dashboard/jadwal')
 }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
+import { hapusCache } from "@/lib/cache";
 
 // Tandai selesai / hapus tugas langsung dari pill.
 export async function PATCH(req: NextRequest) {
@@ -17,7 +18,7 @@ export async function PATCH(req: NextRequest) {
   // updateMany = satu operasi atomik (dulu findFirst lalu update: ada celah TOCTOU).
   const hasil = await prisma.task.updateMany({ where: { id, userId }, data: { status } });
   if (hasil.count === 0) return NextResponse.json({ error: "tugas tidak ada" }, { status: 404 });
-  return NextResponse.json({ ok: true });
+  await hapusCache(userId, "island", "bulan-" + new Date().getFullYear() + "-" + (new Date().getMonth() + 1)); return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(req: NextRequest) {
