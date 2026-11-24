@@ -309,6 +309,90 @@
     border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 650; }
   .inp { font-size: 11px; color: var(--fg-txt); }
   .kirim { color: var(--fg-teal); font-size: 11px; }
+
+  /* ============ Tata letak absolut: panel 475x275, koordinat Figma x0.470 ============ */
+  .panel { position: absolute; inset: 0; padding: 0; display: none; }
+  body.open .panel { display: block; }
+
+  .head { position: absolute; left: 32px; top: 8px; right: 10px; display: flex; align-items: center; gap: 6px; }
+  .head #dateNow { font-size: 13.5px; font-weight: 700; color: #fafafa; }
+
+  .view { position: absolute; inset: 0; }
+  .view-agent { display: none; padding: 14px 16px 60px; }
+  body[data-view="agent"] .view-kal { display: none; }
+  body[data-view="agent"] .view-agent { display: flex; flex-direction: column; gap: 6px; }
+
+  .kalHead { position: absolute; left: 23px; top: 30px; width: 178px; display: flex; align-items: center; justify-content: space-between; }
+  .kalHead span { font-size: 12.5px; font-weight: 700; color: #f7f7f7; }
+  .kalHead button { border: 0; background: none; padding: 0; cursor: pointer; opacity: .8; }
+  .kalHead button:hover { opacity: 1; }
+  .kalHead img { width: 12px; height: 12px; display: block; }
+
+  #calMain { position: absolute; left: 23px; top: 50px; width: 178px;
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px 0; }
+  #calMain .dow { text-align: center; font-size: 9.5px; color: #a9a9a9; }
+  #calMain .d { position: relative; height: 21px; display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 600; color: #f8f8f8; cursor: pointer; border-radius: 9px; border: 1.5px solid transparent; }
+  #calMain .d:hover { background: #141414; }
+  #calMain .d.pad { visibility: hidden; }
+  #calMain .d.today { color: #a5f0f5; }
+  #calMain .d.sel { background: #18373b; border-color: #a5f0f5; }
+  #calMain .d .dot2 { position: absolute; bottom: 1px; display: flex; gap: 2px; }
+  #calMain .d .dot2 i { width: 2px; height: 2px; border-radius: 50%; background: #a5f0f5; }
+  #calMain .d .dot2 i.ev { background: #ffd479; }
+
+  .divV { position: absolute; left: 222px; top: 36px; height: 191px; width: 1px; background: #292929; }
+
+  .kananPanel { position: absolute; left: 233px; right: 10px; top: 24px; bottom: 52px; display: flex; flex-direction: column; }
+  .rpTitle { font-size: 13.5px; font-weight: 700; color: #f9f9f9; }
+  .rpSub { font-size: 10.5px; color: #b2b2b2; margin-top: 2px; }
+  .rpTitle2 { font-size: 13.5px; font-weight: 700; color: #f9f9f9; margin-top: 12px; }
+  .daftar { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin-top: 5px; }
+  .daftar::-webkit-scrollbar { width: 3px; }
+  .daftar::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 9px; }
+  .row { display: flex; align-items: center; gap: 6px; height: 22px; font-size: 11.5px; color: #eee; padding: 0 3px; border-radius: 6px; }
+  .row:hover { background: #141414; }
+  .row .t { color: #aaa; font-size: 11px; min-width: 34px; }
+  .cek { width: 11px; height: 11px; border-radius: 2px; border: 1px solid #858585; flex: none;
+    background: transparent; color: transparent; cursor: pointer; font-size: 7px; display: grid; place-items: center; padding: 0; }
+  .row .q { flex: none; font-size: 9.5px; font-weight: 600; padding: 2px 6px; border-radius: 3px; }
+  .row .q.q1 { background: #201615; color: #f3a69d; }
+  .row .q.q2 { background: #112123; color: #90d2d4; }
+  .row .q.q3 { background: #211d15; color: #e5c38b; }
+  .row .q.q4 { background: #1a1a1a; color: #9a9a9a; }
+  .pisah { font-size: 9px; color: #7f7f7f; letter-spacing: .1em; text-transform: uppercase; margin: 3px 0 1px; }
+  .empty { font-size: 10.5px; color: #7f7f7f; }
+
+  .tambahRow { display: flex; align-items: center; gap: 6px; flex: none; height: 27px; margin-top: 6px;
+    border-radius: 10px; padding: 0 10px; cursor: pointer; color: #9e9e9e; font: inherit; font-size: 11.5px;
+    background: linear-gradient(180deg, #232323, #0b0b0b); border: 0; text-align: left; }
+  .tambahRow:hover { color: #e9fafb; }
+  .tambahRow .q { margin-left: auto; font-size: 10px; color: #9e9e9e; }
+  .tambahRow .chev { width: 8px; height: 8px; opacity: .7; }
+
+  .nav { position: absolute; left: 53px; bottom: 5px; width: 362px; height: 32px;
+    background: #121212; border: 1px solid #343434; border-radius: 17px; display: flex; align-items: center; gap: 3px; padding: 3px; }
+  .navi { width: 31px; height: 26px; border-radius: 13px; border: 1.5px solid transparent; background: transparent;
+    display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer;
+    color: #bfbfbf; font: inherit; font-size: 11.5px; font-weight: 600; padding: 0; }
+  .navi img { width: 13px; height: 13px; opacity: .85; }
+  .navi:hover { background: #1b1b1b; }
+  .navi.on { background: #203d41; border-color: #4d797c; color: #e9fafb; }
+  .navi.wide { flex: 1; }
+  .nav [data-nav="musik"] { display: none; }
+  body.music .nav [data-nav="musik"] { display: flex; }
+
+  .side { position: absolute; bottom: 1px; left: 12px; width: 25px; height: 25px; border-radius: 13px;
+    background: #0f0f0f; border: 1px solid #272727; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .side img { width: 13px; height: 13px; opacity: .8; }
+  .side:hover { background: #203d41; border-color: #4d797c; }
+  .side.kanan { left: auto; right: 12px; }
+
+  .musik { position: absolute; left: 233px; right: 10px; bottom: 34px; display: none; align-items: center; gap: 6px;
+    font-size: 10.5px; color: #bfbfbf; }
+  .musik.on { display: flex; }
+  .musik .lagu { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #a5f0f5; }
+
   .ov { background: #000; border-radius: 36px; }
 </style>
 </head>
@@ -327,59 +411,78 @@
 
       <div class="panel">
         <div class="head">
-          <b id="clock">--:--</b>
+          <b id="clock" style="display:none">--:--</b>
           <span id="dateNow">—</span>
-          <div class="kanan">
-            <button class="ibtn" id="btnSetel" title="Setelan pill">⚙</button>
-            <button class="ibtn" id="close" title="Tutup pill (app tetap jalan)">✕</button>
+        </div>
+
+        <!-- ============ tampilan Kalender (default) ============ -->
+        <div class="view view-kal">
+          <div class="kalHead">
+            <button id="calPrev" title="Bulan sebelumnya"><img src="assets/figma/prev.svg" alt=""></button>
+            <span id="calLabel">—</span>
+            <button id="calNext" title="Bulan berikutnya"><img src="assets/figma/next.svg" alt=""></button>
+          </div>
+          <div id="calMain"></div>
+
+          <div class="divV"></div>
+
+          <div class="kananPanel">
+            <div class="rpTitle">Hari ini</div>
+            <div class="rpSub" id="tglHari">—</div>
+            <div class="rpTitle2">Tugas</div>
+            <div class="daftar" id="daftar"></div>
+            <button class="tambahRow" id="btnTambah2">Tambah tugas...<span class="q">Q1</span>
+              <img class="chev" src="assets/figma/chevron.svg" alt=""></button>
           </div>
         </div>
 
-        <div class="body1">
-          <div class="kolKal">
-            <div class="kalHead">
-              <button id="calPrev" title="Bulan sebelumnya">‹</button>
-              <span id="calLabel">—</span>
-              <button id="calNext" title="Bulan berikutnya">›</button>
-            </div>
-            <div id="calMain"></div>
-          </div>
-          <div class="kolTugas">
-            <div class="tHead" id="tglHari">—</div>
-            <div class="strip" id="strip"></div>
-          <div class="musik" id="musik"><button class="mbtn" data-media="prev" title="Sebelumnya">⏮</button>
-            <span>♪</span>
-            <span class="teks"><span class="lagu" id="musikLagu">—</span></span>
-          <button class="mbtn" data-media="play" title="Putar/Jeda">⏯</button><button class="mbtn" data-media="next" title="Berikutnya">⏭</button></div>
-            <div class="daftar" id="daftar"></div>
-            <button class="tambahRow" id="btnTambah2">Tambah tugas… <span class="q">Q1</span></button>
-            <div class="hasil" id="hasil"></div>
-          </div>
-          <!-- AI: baris utama, paling jelas -->
+        <!-- ============ tampilan Agent (bicara / AI) ============ -->
+        <div class="view view-agent" id="viewAgent">
+          <div class="hasil" id="hasil"></div>
           <div class="ai">
-            <button class="mik" id="talk" title="Bicara ke LockIn (tekan untuk mulai / berhenti)">
+            <button class="mik" id="talk" title="Bicara ke LockIn">
               <span class="mikdot"></span><span class="wave"><i></i><i></i><i></i><i></i></span>
               <span class="mikteks" id="talkTeks">Bicara</span>
             </button>
             <input class="inp" id="aiText" placeholder="…atau tulis perintah" />
             <button class="kirim" id="aiKirim" title="Kirim ke AI">Kirim</button>
           </div>
-
-          <!-- baris aksi lain, semua berlabel -->
-          <div class="aksi nav">
-            <button class="chip" id="navAgent" data-nav="agent" title="AI Agent">◆ Agent</button>
-            <button class="chip" id="navMeeting" data-nav="meeting" title="Rekam rapat">🎙 Meeting</button>
-            <button class="chip on" id="navKalender" data-nav="kalender" title="Kalender">▦ Kalender</button>
-            <button class="chip" id="navKontrol" data-nav="kontrol" title="Setelan & notifikasi">⚙ Kontrol</button>
-            <button class="chip" id="navMusik" data-nav="musik" title="Musik">♪ Musik</button>
-          </div>
-          <div class="aksi" style="display:none">
-            <button class="chip" id="btnTambah">＋ Tugas</button>
-            <button class="chip" id="btnBulan">▦ Bulan</button>
-            <button class="chip rel" id="btnNotif">🔔 Notif<span class="n" id="notifN" style="display:none">0</span></button>
-            <button class="chip" id="btnRapat">🎙 Rekam rapat</button>
-          </div>
         </div>
+
+        <!-- strip musik (tampil hanya saat memutar) -->
+        <div class="musik" id="musik">
+          <button class="mbtn" data-media="prev" title="Sebelumnya">⏮</button>
+          <span class="teks"><span class="lagu" id="musikLagu">—</span></span>
+          <button class="mbtn" data-media="play" title="Putar/Jeda">⏯</button>
+          <button class="mbtn" data-media="next" title="Berikutnya">⏭</button>
+        </div>
+
+        <div class="strip" id="strip"></div>
+
+        <!-- nav bawah: satu tab aktif lebar + tombol ikon -->
+        <nav class="nav">
+          <button class="navi" data-nav="agent" id="navAgent" title="Agent"><img src="assets/figma/timer.svg" alt=""></button>
+          <button class="navi" data-nav="meeting" id="navMeeting" title="Meeting"><img src="assets/figma/mic.svg" alt=""></button>
+          <button class="navi wide on" data-nav="kalender" id="navKalender" title="Kalender">
+            <img src="assets/figma/calendar.svg" alt=""><span>Kalender</span>
+          </button>
+          <button class="navi" data-nav="kontrol" id="navKontrol" title="Kontrol"><img src="assets/figma/sliders.svg" alt=""></button>
+          <button class="navi" data-nav="musik" id="navMusik" title="Musik">♪</button>
+        </nav>
+
+        <button class="side" id="sideSetel" title="Setelan"><img src="assets/figma/settings.svg" alt=""></button>
+        <button class="side kanan" id="sideBuka" title="Buka LockIn"><img src="assets/figma/right.svg" alt=""></button>
+
+        <!-- tombol lama (disembunyikan, tetap hidup untuk JS) -->
+        <div class="aksi" style="display:none">
+          <button class="chip" id="btnTambah">＋ Tugas</button>
+          <button class="chip" id="btnBulan">▦ Bulan</button>
+          <button class="chip rel" id="btnNotif">🔔 Notif<span class="n" id="notifN" style="display:none">0</span></button>
+          <button class="chip" id="btnRapat">🎙 Rekam rapat</button>
+          <button class="chip" id="btnSetel">⚙</button>
+          <button class="chip" id="close">✕</button>
+        </div>
+      </div>
 
         <!-- overlay: kalender bulan -->
         <div class="ov" id="ovBulan">
@@ -671,10 +774,16 @@
         gambarDaftar();
       })
     );
-    if ($("tglHari") && hariTerpilih) {
-      $("tglHari").textContent = new Date(hariTerpilih + "T00:00:00").toLocaleDateString("id-ID", {
-        weekday: "long", day: "numeric", month: "long",
+    if (hariTerpilih) {
+      const tglPanjang = new Date(hariTerpilih + "T00:00:00").toLocaleDateString("id-ID", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
       });
+      if ($("dateNow")) $("dateNow").textContent = tglPanjang;
+      const isi = (calData && calData[hariTerpilih]) || { tugas: [], acara: [] };
+      const ringkas = isi.acara.length
+        ? isi.acara.slice(0, 2).map((a) => esc(a.title)).join(" · ")
+        : "Tidak ada agenda";
+      if ($("tglHari")) $("tglHari").textContent = ringkas;
     }
   }
 
@@ -703,15 +812,22 @@
 
   // ---------- nav panel (Figma: Agent · Meeting · Kalender · Kontrol, + Musik saat memutar) ----------
   (function pasangNav() {
-    const semua = () => [...document.querySelectorAll(".aksi.nav .chip")];
-    const aktif = (nama) => semua().forEach((b) => b.classList.toggle("on", b.dataset.nav === nama));
+    const semua = () => [...document.querySelectorAll(".nav .navi")];
+    const aktif = (nama) => {
+      semua().forEach((b) => b.classList.toggle("on", b.dataset.nav === nama));
+      document.body.dataset.view = nama === "agent" ? "agent" : "kalender";
+    };
 
     const a = $("navAgent"), m = $("navMeeting"), k = $("navKalender"), o = $("navKontrol"), mu = $("navMusik");
     if (a) a.addEventListener("click", () => { aktif("agent"); if ($("aiText")) $("aiText").focus(); });
-    if (m) m.addEventListener("click", () => { aktif("meeting"); tog("ov-rapat"); });
+    if (m) m.addEventListener("click", () => { aktif("kalender"); tog("ov-rapat"); });
     if (k) k.addEventListener("click", () => { aktif("kalender"); if ($("ovBulan")) tutupOverlay(); });
-    if (o) o.addEventListener("click", () => { aktif("kontrol"); tog("setelan"); gambarSetelan(); });
-    if (mu) mu.addEventListener("click", () => { aktif("musik"); if ($("musik")) $("musik").classList.toggle("on"); });
+    if (o) o.addEventListener("click", () => { aktif("kalender"); tog("setelan"); gambarSetelan(); });
+    if (mu) mu.addEventListener("click", () => { if ($("musik")) $("musik").classList.toggle("on"); });
+
+    if ($("sideSetel")) $("sideSetel").addEventListener("click", () => { tog("setelan"); gambarSetelan(); });
+    if ($("sideBuka")) $("sideBuka").addEventListener("click", () => window.lockin.open("/dashboard"));
+    document.body.dataset.view = "kalender";
   })();
 
   // ---------- notif ----------
