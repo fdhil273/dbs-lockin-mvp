@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld("lockin", {
   onPrefs: (cb) => ipcRenderer.on("pill:prefs", (_e, p) => cb(p)),
   istirahat: (menit) => ipcRenderer.send("pill:istirahat", menit),
   // Lagu yang sedang diputar + lirik sinkron
+  view: (nama) => ipcRenderer.invoke("pill:view", nama),
+  aksi: (nama, nilai) => ipcRenderer.invoke("pill:aksi", nama, nilai),
   media: () => ipcRenderer.invoke("media:now"),
   lirik: (isi) => ipcRenderer.invoke("media:lirik", isi),
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),

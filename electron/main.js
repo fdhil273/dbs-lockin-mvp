@@ -501,6 +501,81 @@ ipcMain.handle("pill:media", async (_e, aksi) => {
   }
 });
 
+
+// ---------- ukuran jendela per tampilan (desain Figma) ----------
+const TINGGI = { kalender: 275, agent: 190, meeting: 190, kontrol: 217 };
+ipcMain.handle("pill:view", (_e, nama) => {
+  if (!pillWindow) return { ok: false };
+  const h = TINGGI[nama] || TINGGI.kalender;
+  const { w } = ukuranJendela();
+  pillWindow.setBounds({ x: posisiX(w), y: 0, width: w, height: h });
+  return { ok: true, h };
+});
+
+// ---------- aksi sistem dari panel Kontrol ----------
+ipcMain.handle("pill:aksi", async (_e, aksi, nilai) => {
+  const pw = (skrip) =>
+    new Promise((res, rej) =>
+      execFile("powershell.exe", ["-NoProfile", "-Command", skrip], { windowsHide: true, timeout: 8000 },
+        (err, stdout) => (err ? rej(err) : res(String(stdout || "").trim())))
+    );
+
+  try {
+    if (aksi === "kunci") {
+      await pw("rundll32.exe user32.dll,LockWorkStation");
+      return { ok: true };
+    }
+
+    if (aksi === "wifi" || aksi === "bt") {
+      // Radio API Windows. Kalau driver menolak, klien akan membuka Settings.
+      const jenis = aksi === "wifi" ? 1 : 2; // RadioKind: 1=WiFi, 2=Bluetooth
+      const on = nilai === "1";
+      const skrip = `
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[Windows.Devices.Radios.Radio, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
+$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+  $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation' + [char]96 + '1' })[0]
+function Await($op, $t) { $task = $asTask.MakeGenericMethod($t).Invoke($null, @($op)); $task.Wait(6000) | Out-Null; $task.Result }
+$akses = Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])
+if ($akses -ne 'Allowed') { Write-Output 'DENIED'; exit }
+$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+$r = $radios | Where-Object { $_.Kind -eq ${jenis} } | Select-Object -First 1
+if (-not $r) { Write-Output 'NONE'; exit }
+$target = if (${on ? "$true" : "$false"}) { 'On' } else { 'Off' }
+Await ($r.SetStateAsync($target)) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
+Write-Output 'OK'`;
+      const hasil = await pw(skrip);
+      return { ok: /OK/.test(hasil), alasan: hasil || "gagal" };
+    }
+
+    if (aksi === "terang") {
+      const persen = Math.max(0, Math.min(100, Number(nilai) || 0));
+      await pw(`(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods).WmiSetBrightness(1,${persen})`);
+      return { ok: true };
+    }
+
+    if (aksi === "volume") {
+      // 174 turun, 175 naik — satu langkah per panggilan.
+      const tombol = Number(nilai) > 0 ? 175 : 174;
+      await pw(`(New-Object -ComObject WScript.Shell).SendKeys([char]${tombol})`);
+      return { ok: true };
+    }
+
+    if (aksi === "settings") {
+      const { shell } = require("electron");
+      const izin = ["ms-settings:network-wifi", "ms-settings:bluetooth", "ms-settings:batterysaver",
+        "ms-settings:nightlight", "ms-settings:display", "ms-settings:notifications"];
+      const url = izin.includes(String(nilai)) ? String(nilai) : "ms-settings:";
+      await shell.openExternal(url);
+      return { ok: true };
+    }
+
+    return { ok: false, alasan: "aksi tidak dikenal" };
+  } catch (e) {
+    return { ok: false, alasan: String(e && e.message ? e.message : e).slice(0, 120) };
+  }
+});
+
 ipcMain.on("pill:sembunyi", () => {
   if (pillWindow) pillWindow.hide();
 });
