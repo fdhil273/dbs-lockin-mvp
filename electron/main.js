@@ -59,9 +59,9 @@ const PREFS_PATH = path.join(app.getPath("userData"), "pill-prefs.json");
 
 // Panel lebar-pendek: bentuk yang dipakai ReyLand, tidak "menuhin layar".
 const UKURAN = {
-  kecil: [430, 254],
-  sedang: [481, 281],
-  besar: [568, 332],
+  kecil: [424, 248],
+  sedang: [475, 275],
+  besar: [562, 326],
 };
 const JENDELA_MARGIN = 40; // ruang bayangan + animasi
 
