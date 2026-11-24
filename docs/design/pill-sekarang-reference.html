@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:" />
+<title>LockIn Island</title>
+<style>
+  :root {
+    --ink: #07070a;
+    --line: rgba(255,255,255,.07);
+    --txt: #f1f3f7;
+    --dim: rgba(241,243,247,.42);
+    --acc: #8b7bff;
+    --ok: #46e0a5;
+    --bad: #ff5d6c;
+    --spring: cubic-bezier(.34, 1.28, .5, 1);
+    /* token dari file Figma "Panel Musik" (3:27), diskalakan ke pill */
+    --fg-bg: #000;
+    --fg-line: #414545;
+    --fg-card: #121212;
+    --fg-cardline: #343434;
+    --fg-act: #203d41;
+    --fg-actline: #4d797c;
+    --fg-txt: #f8f8f8;
+    --fg-dim: #bfbfbf;
+    --fg-mute: #919191;
+    --fg-acc: #3a95bf;
+    --fg-rad: 26px;
+    --pw: 440px; --ph: 248px;
+  }
+  body.mode-kecil  { --pw: 424px; --ph: 248px; }
+  body.mode-sedang { --pw: 475px; --ph: 275px; }
+  body.mode-besar  { --pw: 562px; --ph: 326px; }
+
+  * { box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--txt); }
+  .stage { height: 100%; display: flex; justify-content: center; align-items: flex-start; padding-top: 4px; }
+
+  .island { position: relative; width: 118px; height: 27px; border-radius: 999px;
+    background: var(--ink); border: 1px solid rgba(255,255,255,.06);
+    box-shadow: 0 8px 24px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    transition: width .26s var(--spring), height .28s var(--spring), border-radius .2s ease; }
+  body.open .island { width: var(--pw); height: var(--ph); border-radius: var(--fg-rad);
+    background: var(--fg-bg); border: 2px solid var(--fg-line);
+    box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+
+  .cap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    gap: 6px; padding: 0 11px; font-size: 11.5px; font-weight: 600; pointer-events: none; }
+  body.open .cap { opacity: 0; }
+  .dot { width: 14px; height: 14px; flex: none; border-radius: 60%;
+    background: url("assets/logo.png") center/contain no-repeat; }
+  .led { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .nx { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .badge { font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 999px; background: var(--bad); color: #fff; }
+  .wave { display: none; align-items: flex-end; gap: 1.5px; height: 11px; }
+  .wave i { width: 2px; border-radius: 2px; background: var(--acc); height: 3px; }
+  body.rec .wave, body.music .wave { display: flex; }
+  body.rec .wave i { background: var(--bad); animation: bar .9s ease-in-out infinite; }
+  body.music .wave i { animation: bar 1.4s ease-in-out infinite; }
+  body.rec .wave i:nth-child(2), body.music .wave i:nth-child(2) { animation-delay: .15s; }
+  body.rec .wave i:nth-child(3), body.music .wave i:nth-child(3) { animation-delay: .3s; }
+  body.rec .wave i:nth-child(4), body.music .wave i:nth-child(4) { animation-delay: .45s; }
+  @keyframes bar { 0%,100% { height: 3px } 50% { height: 11px } }
+  body.rec .led { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+  body.music .led { background: #57d9ff; box-shadow: 0 0 7px #57d9ff; }
+  body.music #capTime { display: none; }
+  body.music #capLagu { display: inline; color: #7fe4ff; }
+
+  /* panel: satu kolom, tanpa kotak, tanpa garis divider */
+  .panel { position: absolute; inset: 0; padding: 11px 14px 10px; display: none; flex-direction: column; gap: 8px; }
+  body.open .panel { display: flex; }
+
+  .head { display: flex; align-items: baseline; gap: 6px; flex: none; }
+  .head b { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--fg-txt); }
+  .head span { font-size: 10px; color: var(--fg-dim); }
+  .head .kanan { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+  .ibtn { width: 22px; height: 22px; border-radius: 999px; border: 1px solid #272727; cursor: pointer;
+    background: #0f0f0f; color: var(--fg-dim); font-size: 11px; display: grid; place-items: center; }
+  .ibtn:hover { background: var(--fg-act); border-color: var(--fg-actline); color: var(--fg-txt); }
+  .ibtn.rel { position: relative; }
+  .ibtn .n { position: absolute; top: -2px; right: -2px; background: var(--bad); color: #fff;
+    font-size: 7px; padding: 0 2.5px; border-radius: 999px; }
+
+  /* strip 7 hari (mengganti grid sebulan) */
+  .body1 { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; }
+  .strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; flex: none; }
+  .hari { border: 1px solid transparent; background: none; padding: 3px 0; border-radius: 10px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--dim); font: inherit; }
+  .hari:hover { background: rgba(255,255,255,.06); }
+  .hari .d { font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+  .hari .n { font-size: 13px; font-variant-numeric: tabular-nums; color: rgba(241,243,247,.8); }
+  .hari .titik { width: 3px; height: 3px; border-radius: 50%; background: transparent; }
+  .hari.ada .titik { background: var(--acc); }
+  .hari.ada.ev .titik { background: #57d9ff; }
+  .hari.sel { background: var(--fg-act); border-color: var(--fg-actline); }
+  .hari.sel .n { color: #e9fafb; font-weight: 700; }
+  .hari.ini .n { color: #e9fafb; font-weight: 700; }
+
+  .daftar { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding-bottom: 4px; }
+  .daftar::-webkit-scrollbar { width: 3px; }
+  .daftar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 9px; }
+  .row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 12px; font-size: 12.5px; color: var(--fg-txt); }
+  .row:hover { background: #141414; }
+  .row .t { color: var(--fg-mute); font-size: 10px; min-width: 30px; font-variant-numeric: tabular-nums; }
+  .row .ti { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.late .t, .row.late .ti { color: #ff9aa4; }
+  .cek { width: 16px; height: 16px; flex: none; border-radius: 6px; border: 1px solid var(--fg-line);
+    background: transparent; color: transparent; cursor: pointer; font-size: 9px; display: grid; place-items: center; padding: 0; }
+  .cek:hover { border-color: var(--ok); color: var(--ok); }
+  .x { border: 0; background: none; color: rgba(255,255,255,.14); cursor: pointer; font-size: 8px; padding: 0 1px; }
+  .row:hover .x { color: rgba(255,255,255,.4); }
+  .x:hover { color: var(--bad); }
+  .empty { font-size: 10px; color: rgba(241,243,247,.3); padding: 2px; }
+  .pisah { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: #7a7a7a;
+    margin: 3px 0 1px; }
+
+  .musik { display: none; align-items: center; gap: 6px; font-size: 10.5px; color: var(--fg-dim); flex: none; margin-top: 2px; }
+  .musik.on { display: flex; }
+  .musik .teks { flex: 1; min-width: 0; }
+  .musik .lagu { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(241,243,247,.75); }
+
+  .mbtn { border: 1.3px solid #777a7b; background: #323536; color: #f5f5f5; cursor: pointer;
+    font: inherit; font-size: 9px; line-height: 1; padding: 0; width: 20px; height: 20px;
+    border-radius: 999px; display: grid; place-items: center; }
+  .mbtn[data-media="play"] { background: #f6fafe; color: #111; border-color: #777a7b; width: 24px; height: 24px; }
+  .mbtn:hover { border-color: #e9fafb; }
+  .hasil { display: none; font-size: 10px; color: var(--dim); max-height: 46px; overflow-y: auto; flex: none; }
+  .hasil.tampil { display: block; }
+  .hasil .kutip { font-style: italic; }
+  .hasil .item { display: flex; gap: 4px; }
+  .hasil .tag { font-size: 7px; color: #cfc4ff; }
+  .err { color: var(--bad); }
+
+  /* AI: baris utama */
+  .ai { display: flex; align-items: center; gap: 5px; flex: none; }
+  .mik { display: flex; align-items: center; gap: 6px; flex: none; cursor: pointer;
+    border: 1.5px solid var(--fg-actline); background: var(--fg-act);
+    color: #e9fafb; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 11.5px; font-weight: 650; }
+  .mik:hover { border-color: rgba(139,123,255,.95); background: rgba(139,123,255,.28); }
+  .mikdot { width: 6px; height: 6px; border-radius: 50%; background: #cfc4ff; flex: none; }
+  body.rec .mik { border-color: rgba(255,93,108,.85); background: rgba(255,93,108,.22); color: #ffd9dd; }
+  body.rec .mik .mikdot { display: none; }
+  body.rec .mik .wave { display: flex; }
+  .mik .wave { height: 9px; }
+  .kirim { border: 0; background: none; color: var(--fg-acc); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; padding: 0 3px; flex: none; }
+  .kirim:hover { color: #fff; }
+
+  /* chip aksi berlabel */
+  .aksi { display: flex; align-items: center; gap: 4px; flex: none; overflow: hidden; }
+  .chip { border: 1px solid var(--fg-cardline); background: var(--fg-card); color: var(--fg-dim);
+    border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap; position: relative; }
+  .chip:hover { color: #e9fafb; border-color: var(--fg-actline); background: var(--fg-act); }
+  .chip.rel .n { position: absolute; top: -4px; right: -3px; background: var(--bad); color: #fff;
+    font-size: 7px; padding: 0 2.5px; border-radius: 999px; }
+  .mic:hover { border-color: rgba(139,123,255,.85); }
+  body.rec .mic .micdot { display: none; }
+  body.rec .mic .wave { display: flex; position: absolute; }
+  body.rec .mic { border-color: rgba(255,93,108,.8); background: rgba(255,93,108,.18); }
+  .inp { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--fg-txt); font: inherit; font-size: 11.5px; padding: 0; }
+  .inp::placeholder { color: rgba(241,243,247,.28); }
+  .inp:focus { outline: none; }
+  .btn { border: 0; background: none; color: var(--dim); font: inherit; font-size: 10px; cursor: pointer; padding: 0 2px; }
+  .btn:hover { color: var(--txt); }
+  .btn.mini { font-size: 10px; }
+
+  /* overlay */
+  .ov { position: absolute; inset: 0; padding: 10px 12px; display: none; flex-direction: column; gap: 6px;
+    background: var(--fg-bg); border-radius: var(--fg-rad); }
+  body.ov-notif #ovNotif, body.ov-buat #ovBuat, body.ov-bulan #ovBulan, body.ov-rapat #ovRapat, body.setelan #setelPanel { display: flex; }
+  body.ov-notif .body1, body.ov-buat .body1, body.ov-bulan .body1, body.ov-rapat .body1, body.setelan .body1 { display: none; }
+  .ovhead { display: flex; align-items: center; gap: 5px; flex: none; }
+  .ovhead b { font-size: 8px; letter-spacing: .12em; text-transform: uppercase; color: rgba(241,243,247,.6); }
+  .ovhead .spacer { flex: 1; }
+  .ovbody { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .ovbody::-webkit-scrollbar { width: 3px; }
+  .ovbody::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 9px; }
+
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .cal .dow { text-align: center; font-size: 6.5px; color: rgba(241,243,247,.3); padding-bottom: 2px; }
+  .cal .d { position: relative; height: 24px; border-radius: 10px; border: 1px solid transparent; display: grid; place-items: center;
+    font-size: 10.5px; color: var(--fg-dim); cursor: pointer; }
+  .cal .d:hover { background: rgba(255,255,255,.07); }
+  .cal .d.pad { cursor: default; }
+  .cal .d.today { color: #e9fafb; font-weight: 800; }
+  .cal .d.sel { background: var(--fg-act); border-color: var(--fg-actline); color: #e9fafb; }
+  .cal .d .dot2 { position: absolute; bottom: 1px; display: flex; gap: 1.5px; }
+  .cal .d .dot2 i { width: 2px; height: 2px; border-radius: 50%; background: var(--acc); }
+  .cal .d .dot2 i.ev { background: #57d9ff; }
+
+  .notif .n { padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 8.5px; }
+  .notif .n p { margin: 0; }
+  .notif .n .waktu { font-size: 7px; color: var(--dim); }
+  .notif .n .aksi { display: flex; gap: 5px; margin-top: 2px; }
+  .notif .n .aksi button { border: 1px solid var(--line); background: none; color: var(--dim);
+    border-radius: 4px; font: inherit; font-size: 7.5px; padding: 1px 5px; cursor: pointer; }
+
+  .pilih { text-align: left; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+    border-radius: 7px; padding: 6px 8px; cursor: pointer; color: var(--txt); font: inherit; display: block; width: 100%; }
+  .pilih:hover { border-color: rgba(139,123,255,.5); background: rgba(139,123,255,.1); }
+  .pilih b { display: block; font-size: 9px; font-weight: 700; }
+  .pilih span { display: block; font-size: 8px; color: var(--dim); margin-top: 1px; line-height: 1.35; }
+  .srow { display: flex; align-items: center; gap: 6px; font-size: 8.5px; }
+  .srow label { color: var(--dim); min-width: 72px; }
+  .srow input[type=range] { flex: 1; accent-color: var(--acc); }
+  .seg { display: flex; gap: 2px; }
+  .seg button { border: 1px solid transparent; background: none; color: var(--dim); border-radius: 5px;
+    font: inherit; font-size: 8px; padding: 1px 6px; cursor: pointer; }
+  .seg button.on { color: #cfc4ff; border-color: rgba(139,123,255,.45); background: rgba(139,123,255,.12); }
+  .snote { font-size: 7px; color: rgba(241,243,247,.26); }
+
+  /* ================= Figma v2: island tertutup 213x33, panel 481x281 ================= */
+  :root {
+    --fg-line: #414545;
+    --fg-teal: #a5f0f5;
+    --fg-act: #203d41;
+    --fg-actline: #4d797c;
+    --fg-txt: #f8f8f8;
+    --fg-dim: #a9a9a9;
+    --fg-mute: #b2b2b2;
+  }
+
+  .stage { padding-top: 0; }
+  .island { width: 207px; height: 27px; border-radius: 18px; background: #000;
+    border: 1px solid #171717; box-shadow: 0 8px 20px rgba(0,0,0,.28); }
+  body.open .island { width: var(--pw); height: var(--ph); border-radius: 36px;
+    background: #000; border: 2px solid var(--fg-line); }
+
+  .cap { justify-content: space-between; padding: 0 12px; gap: 7px; font-size: 12.5px; font-weight: 600; color: #fff; }
+  .cap .dot, .cap .led, .cap .badge + * { }
+  .cap .dot { display: none; }
+  .cap .led { display: none; }
+  .cap > span:nth-child(2) { display: none; }        /* teks "LockIn" disembunyikan */
+  .cap .nx { font-size: 12.5px; font-weight: 600; color: #fff; }
+  .cap #capLagu { max-width: 150px; color: var(--fg-teal); }
+  .cap .badge { font-size: 9.5px; padding: 1px 5px; background: #ff5d6c; }
+
+  .panel { padding: 11px 12px 10px; gap: 7px; }
+  .head { align-items: center; gap: 8px; }
+  .head b { font-size: 13px; font-weight: 700; color: var(--fg-txt); }
+  .head span { font-size: 10.5px; color: var(--fg-dim); }
+
+  .body1 { display: grid; grid-template-columns: 203px 1fr; gap: 8px; min-height: 0; }
+
+  /* kolom kiri: kalender bulan */
+  .kolKal { display: flex; flex-direction: column; gap: 4px; min-height: 0;
+    padding-right: 10px; border-right: 1px solid #292929; }
+  .kalHead { display: flex; align-items: center; justify-content: space-between; flex: none; }
+  .kalHead span { font-size: 11.5px; font-weight: 700; color: #f7f7f7; }
+  .kalHead button { border: 0; background: none; color: var(--fg-dim); cursor: pointer;
+    font: inherit; font-size: 13px; padding: 0 3px; border-radius: 6px; }
+  .kalHead button:hover { background: #1b1b1b; color: #fff; }
+  #calMain { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; flex: none; }
+  #calMain .dow { text-align: center; font-size: 9px; color: var(--fg-dim); padding-bottom: 1px; }
+  #calMain .d { position: relative; height: 21px; border-radius: 9px; display: grid; place-items: center;
+    font-size: 11px; font-weight: 600; color: var(--fg-txt); cursor: pointer; border: 1px solid transparent; }
+  #calMain .d:hover { background: #141414; }
+  #calMain .d.pad { visibility: hidden; }
+  #calMain .d.today { color: var(--fg-teal); }
+  #calMain .d.sel { background: #18373b; border-color: var(--fg-teal); border-width: 1.5px; color: #fff; }
+  #calMain .d .dot2 { position: absolute; bottom: 1px; display: flex; gap: 1.5px; }
+  #calMain .d .dot2 i { width: 2px; height: 2px; border-radius: 50%; background: var(--fg-teal); }
+  #calMain .d .dot2 i.ev { background: #ffd479; }
+
+  /* kolom kanan: daftar tugas hari terpilih */
+  .kolTugas { display: flex; flex-direction: column; min-height: 0; gap: 4px; }
+  .tHead { font-size: 11.5px; font-weight: 700; color: #f9f9f9; flex: none; }
+  .daftar { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .daftar::-webkit-scrollbar { width: 3px; }
+  .daftar::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 9px; }
+  .row { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 7px;
+    font-size: 11px; color: #eee; }
+  .row:hover { background: #141414; }
+  .row .t { color: var(--fg-dim); font-size: 10px; min-width: 32px; }
+  .cek { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #858585; flex: none;
+    background: transparent; color: transparent; cursor: pointer; font-size: 8px; display: grid; place-items: center; padding: 0; }
+  .cek:hover { border-color: var(--fg-teal); color: var(--fg-teal); }
+  .row .q { flex: none; font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px; }
+  .row .q.q1 { background: #201615; color: #f3a69d; }
+  .row .q.q2 { background: #112123; color: #90d2d4; }
+  .row .q.q3 { background: #211d15; color: #e5c38b; }
+  .row .q.q4 { background: #1a1a1a; color: #9a9a9a; }
+  .tambahRow { display: flex; align-items: center; gap: 6px; flex: none; height: 26px;
+    border-radius: 10px; padding: 0 8px; cursor: pointer; color: #9e9e9e; font-size: 11px;
+    background: linear-gradient(180deg, #232323, #0b0b0b); border: 0; text-align: left; }
+  .tambahRow:hover { color: #e9fafb; }
+  .tambahRow span.q { margin-left: auto; font-size: 9px; font-weight: 700; color: #9e9e9e; }
+  .pisah { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: #7f7f7f; margin: 2px 0 1px; }
+  .empty { font-size: 10.5px; color: #7f7f7f; padding: 2px; }
+
+  /* strip 7 hari lama disembunyikan (kalender bulan menggantikan) */
+  .strip { display: none; }
+
+  /* nav bawah: 4 tab + musik kondisional */
+  .aksi.nav { display: flex; gap: 6px; background: #121212; border: 1px solid #343434;
+    border-radius: 18px; padding: 3px; flex: none; }
+  .aksi.nav .chip { flex: 1; height: 26px; border-radius: 13px; background: transparent;
+    border: 1px solid transparent; color: #bfbfbf; font-size: 10.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; }
+  .aksi.nav .chip:hover { background: #1b1b1b; color: #fff; }
+  .aksi.nav .chip.on { background: var(--fg-act); border-color: var(--fg-actline); color: #e9fafb; }
+  .aksi.nav [data-nav="musik"] { display: none; }
+  body.music .aksi.nav [data-nav="musik"] { display: flex; }
+  .aksi.nav .chip.rel .n { position: absolute; top: -5px; right: -5px; background: #ff5d6c;
+    color: #fff; font-size: 8.5px; padding: 0 3px; border-radius: 999px; }
+
+  .mik { border: 1.5px solid var(--fg-actline); background: var(--fg-act); color: #e9fafb;
+    border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 650; }
+  .inp { font-size: 11px; color: var(--fg-txt); }
+  .kirim { color: var(--fg-teal); font-size: 11px; }
+
+  /* ============ Tata letak absolut: panel 475x275, koordinat Figma x0.470 ============ */
+  .panel { position: absolute; inset: 0; padding: 0; display: none; }
+  body.open .panel { display: block; }
+
+  .head { position: absolute; left: 32px; top: 8px; right: 10px; display: flex; align-items: center; gap: 6px; }
+  .head #dateNow { font-size: 13.5px; font-weight: 700; color: #fafafa; }
+
+  .view { position: absolute; inset: 0; }
+  .view-agent { display: none; padding: 14px 16px 60px; }
+  body[data-view="agent"] .view-kal { display: none; }
+  body[data-view="agent"] .view-agent { display: flex; flex-direction: column; gap: 6px; }
+
+  .kalHead { position: absolute; left: 23px; top: 30px; width: 178px; display: flex; align-items: center; justify-content: space-between; }
+  .kalHead span { font-size: 12.5px; font-weight: 700; color: #f7f7f7; }
+  .kalHead button { border: 0; background: none; padding: 0; cursor: pointer; opacity: .8; }
+  .kalHead button:hover { opacity: 1; }
+  .kalHead img { width: 12px; height: 12px; display: block; }
+
+  #calMain { position: absolute; left: 23px; top: 50px; width: 178px;
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px 0; }
+  #calMain .dow { text-align: center; font-size: 9.5px; color: #a9a9a9; }
+  #calMain .d { position: relative; height: 21px; display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 600; color: #f8f8f8; cursor: pointer; border-radius: 9px; border: 1.5px solid transparent; }
+  #calMain .d:hover { background: #141414; }
+  #calMain .d.pad { visibility: hidden; }
+  #calMain .d.today { color: #a5f0f5; }
+  #calMain .d.sel { background: #18373b; border-color: #a5f0f5; }
+  #calMain .d .dot2 { position: absolute; bottom: 1px; display: flex; gap: 2px; }
+  #calMain .d .dot2 i { width: 2px; height: 2px; border-radius: 50%; background: #a5f0f5; }
+  #calMain .d .dot2 i.ev { background: #ffd479; }
+
+  .divV { position: absolute; left: 222px; top: 36px; height: 191px; width: 1px; background: #292929; }
+
+  .kananPanel { position: absolute; left: 233px; right: 10px; top: 24px; bottom: 52px; display: flex; flex-direction: column; }
+  .rpTitle { font-size: 13.5px; font-weight: 700; color: #f9f9f9; }
+  .rpSub { font-size: 10.5px; color: #b2b2b2; margin-top: 2px; }
+  .rpTitle2 { font-size: 13.5px; font-weight: 700; color: #f9f9f9; margin-top: 12px; }
+  .daftar { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin-top: 5px; }
+  .daftar::-webkit-scrollbar { width: 3px; }
+  .daftar::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 9px; }
+  .row { display: flex; align-items: center; gap: 6px; height: 22px; font-size: 11.5px; color: #eee; padding: 0 3px; border-radius: 6px; }
+  .row:hover { background: #141414; }
+  .row .t { color: #aaa; font-size: 11px; min-width: 34px; }
+  .cek { width: 11px; height: 11px; border-radius: 2px; border: 1px solid #858585; flex: none;
+    background: transparent; color: transparent; cursor: pointer; font-size: 7px; display: grid; place-items: center; padding: 0; }
+  .row .q { flex: none; font-size: 9.5px; font-weight: 600; padding: 2px 6px; border-radius: 3px; }
+  .row .q.q1 { background: #201615; color: #f3a69d; }
+  .row .q.q2 { background: #112123; color: #90d2d4; }
+  .row .q.q3 { background: #211d15; color: #e5c38b; }
+  .row .q.q4 { background: #1a1a1a; color: #9a9a9a; }
+  .pisah { font-size: 9px; color: #7f7f7f; letter-spacing: .1em; text-transform: uppercase; margin: 3px 0 1px; }
+  .empty { font-size: 10.5px; color: #7f7f7f; }
+
+  .tambahRow { display: flex; align-items: center; gap: 6px; flex: none; height: 27px; margin-top: 6px;
+    border-radius: 10px; padding: 0 10px; cursor: pointer; color: #9e9e9e; font: inherit; font-size: 11.5px;
+    background: linear-gradient(180deg, #232323, #0b0b0b); border: 0; text-align: left; }
+  .tambahRow:hover { color: #e9fafb; }
+  .tambahRow .q { margin-left: auto; font-size: 10px; color: #9e9e9e; }
+  .tambahRow .chev { width: 8px; height: 8px; opacity: .7; }
+
+  .nav { position: absolute; left: 53px; bottom: 5px; width: 362px; height: 32px;
+    background: #121212; border: 1px solid #343434; border-radius: 17px; display: flex; align-items: center; gap: 3px; padding: 3px; }
+  .navi { width: 31px; height: 26px; border-radius: 13px; border: 1.5px solid transparent; background: transparent;
+    display: flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer;
+    color: #bfbfbf; font: inherit; font-size: 11.5px; font-weight: 600; padding: 0; }
+  .navi img { width: 13px; height: 13px; opacity: .85; }
+  .navi:hover { background: #1b1b1b; }
+  .navi.on { background: #203d41; border-color: #4d797c; color: #e9fafb; }
+  .navi.wide { flex: 1; }
+  .nav [data-nav="musik"] { display: none; }
+  body.music .nav [data-nav="musik"] { display: flex; }
+
+  .side { position: absolute; bottom: 1px; left: 12px; width: 25px; height: 25px; border-radius: 13px;
+    background: #0f0f0f; border: 1px solid #272727; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .side img { width: 13px; height: 13px; opacity: .8; }
+  .side:hover { background: #203d41; border-color: #4d797c; }
+  .side.kanan { left: auto; right: 12px; }
+
+  .musik { position: absolute; left: 233px; right: 10px; bottom: 34px; display: none; align-items: center; gap: 6px;
+    font-size: 10.5px; color: #bfbfbf; }
+  .musik.on { display: flex; }
+  .musik .lagu { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #a5f0f5; }
+
+  .ov { background: #000; border-radius: 36px; }
+
+  /* ---- island tertutup: persen + baterai ---- */
+  .capPct { font-size: 12px; color: #fff; margin-left: auto; }
+  .capBat { position: relative; width: 20px; height: 10.5px; border: 1px solid #dde6e2;
+    border-radius: 2.5px; background: #080b0a; flex: none; }
+  .capBat i { position: absolute; left: .5px; top: .5px; height: 7.5px; width: 0%; border-radius: 1.5px; background: #f5faf8; }
+  .capBat::after { content: ""; position: absolute; right: -3px; top: 3px; width: 1.6px; height: 4.5px;
+    background: #dde6e2; border-radius: 1px; }
+  body.open .capPct, body.open .capBat { display: none; }
+
+  /* ---- musik ringkas (desain 3:484: 688x88 -> 326x42) ---- */
+  .miniMusik { display: none; position: absolute; inset: 0; align-items: center; gap: 10px; padding: 0 12px; }
+  body.music:not(.open) .island { width: 326px; height: 42px; }
+  body.music:not(.open) .cap { display: none; }
+  body.music:not(.open) .miniMusik { display: flex; }
+  .miniMusik .sampul { width: 26px; height: 26px; border-radius: 6px; flex: none;
+    background: linear-gradient(135deg, #2b4a41, #112223); display: grid; place-items: center;
+    color: #a5f0f5; font-size: 11px; }
+  .miniMusik .judul { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .miniMusik .eq { display: flex; align-items: flex-end; gap: 2px; height: 15px; flex: none; }
+  .miniMusik .eq i { width: 2.4px; border-radius: 1.5px; background: #19b6e5; height: 9px; animation: eqb 1.2s ease-in-out infinite; }
+  .miniMusik .eq i:nth-child(2) { height: 14px; animation-delay: .2s; }
+  .miniMusik .eq i:nth-child(3) { height: 9px; animation-delay: .4s; }
+  .miniMusik .eq i:nth-child(4) { height: 14px; animation-delay: .6s; }
+  @keyframes eqb { 0%,100% { height: 6px } 50% { height: 15px } }
+
+  /* ---- Agent: cincin timer (desain 30:2: 246 -> 116) ---- */
+  .cincin { width: 116px; height: 116px; border-radius: 50%; margin: 16px auto 8px;
+    background: radial-gradient(circle at 50% 45%, #0d2a2e, #05080a 70%);
+    border: 1.5px solid #1f3e43; display: grid; place-items: center; flex: none; }
+  .cincin .muka { width: 101px; height: 101px; border-radius: 50%; background: #071014;
+    border: 1px solid #17343a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+  .cincin .ikonMic { width: 17px; height: 21px; opacity: .9; }
+  .cincin .siap { font-size: 12px; color: #a5f0f5; font-weight: 600; }
+  body.rec .cincin { border-color: #ff5d6c; box-shadow: 0 0 14px rgba(255,93,108,.35); }
+
+  /* ---- Meeting: dua kartu (desain 33:186: 439x225 -> 206x106) ---- */
+  .view-meeting { display: none; padding: 0; }
+  body[data-view="meeting"] .view-kal { display: none; }
+  body[data-view="meeting"] .view-meeting { display: block; }
+  .view-meeting .mTitle { position: absolute; left: 90px; top: 11px; font-size: 13.5px; font-weight: 700; color: #f8f8f8; }
+  .view-meeting .kartu { position: absolute; top: 34px; width: 206px; height: 106px; border-radius: 18px;
+    background: #0f0f0f; border: 1px solid #272727; color: #f8f8f8; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    font: inherit; font-size: 13px; font-weight: 600; }
+  .view-meeting .kartu img { width: 22px; height: 22px; opacity: .9; }
+  .view-meeting .kartu:hover { border-color: #4d797c; background: #14252a; }
+  #kartuOnline { left: 28px; }
+  #kartuOffline { left: 242px; }
+
+  /* ---- Kontrol (desain 3:392: 1010x455 -> 475x214) ---- */
+  .view-kontrol { display: none; }
+  body[data-view="kontrol"] .view-kal { display: none; }
+  body[data-view="kontrol"] .view-kontrol { display: block; }
+  .tile { position: absolute; top: 10px; width: 103px; height: 48px; border-radius: 12px;
+    background: #0f0f0f; border: 1px solid #272727; color: #f8f8f8; cursor: pointer;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+    gap: 2px; padding: 0 9px; font: inherit; text-align: left; }
+  .tile img { position: absolute; right: 8px; top: 8px; width: 13px; height: 13px; opacity: .55; }
+  .tile .t1 { font-size: 11px; font-weight: 600; }
+  .tile .t2 { font-size: 9px; color: #9e9e9e; }
+  .tile.besar { left: 12px; width: 214px; }
+  .tile.besar .t2 { color: #a5f0f5; }
+  #tileBt { left: 236px; }
+  #tileGelap { left: 346px; width: 109px; }
+  .tile.aktif { background: #0e2a2e; border-color: #4d797c; }
+
+  .tombol { position: absolute; top: 66px; width: 83px; height: 45px; border-radius: 12px;
+    background: #121212; border: 1px solid #343434; color: #e9eaea; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    font: inherit; font-size: 9.5px; }
+  .tombol .ikon { font-size: 13px; }
+  .tombol:hover { border-color: #4d797c; background: #14252a; }
+  .tombol.aktif { background: #0e2a2e; border-color: #4d797c; color: #a5f0f5; }
+  #btnSenyap { left: 12px; } #btnNight { left: 101px; } #btnHemat { left: 190px; }
+  #btnWarna { left: 279px; } #btnKunci { left: 368px; }
+
+  .slider { position: absolute; top: 119px; width: 214px; height: 38px; display: flex; align-items: center; gap: 7px;
+    background: #121212; border: 1px solid #343434; border-radius: 12px; padding: 0 9px; }
+  #slVolume { left: 12px; } #slTerang { left: 236px; }
+  .slider .track { flex: 1; height: 5px; border-radius: 3px; background: #3a3a3a; overflow: hidden; cursor: pointer; }
+  .slider .track i { display: block; height: 100%; background: #a5f0f5; border-radius: 3px; }
+  .slider .sbtn { border: 0; background: none; color: #cfcfcf; font-size: 13px; cursor: pointer; padding: 0 3px; }
+  .slider .sikon { font-size: 12px; color: #cfcfcf; }
+  .slider .snilai { font-size: 9.5px; color: #9e9e9e; min-width: 26px; text-align: right; }
+</style>
+</head>
+<body class="mode-sedang">
+  <div class="stage">
+    <div class="island" id="island">
+      <div class="cap">
+        <div class="dot"></div>
+        <span>LockIn</span>
+        <div class="wave"><i></i><i></i><i></i><i></i></div>
+        <span class="nx" id="capTime">--:--</span>
+        <span class="nx capPct" id="capPct">--%</span>
+        <span class="capBat"><i id="capBatFill"></i></span>
+        <span class="nx" id="capLagu" style="display:none;max-width:92px"></span>
+        <span class="badge" id="capBadge" style="display:none">0</span>
+        <span class="led"></span>
+      </div>
+
+      <div class="miniMusik" id="miniMusik">
+        <div class="sampul" id="miniSampul"></div>
+        <span class="judul" id="miniJudul">—</span>
+        <div class="eq"><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="panel">
+        <div class="head">
+          <b id="clock" style="display:none">--:--</b>
+          <span id="dateNow">—</span>
+        </div>
+
+        <!-- ============ tampilan Kalender (default) ============ -->
+        <div class="view view-kal">
+          <div class="kalHead">
+            <button id="calPrev" title="Bulan sebelumnya"><img src="assets/figma/prev.svg" alt=""></button>
+            <span id="calLabel">—</span>
+            <button id="calNext" title="Bulan berikutnya"><img src="assets/figma/next.svg" alt=""></button>
+          </div>
+          <div id="calMain"></div>
+
+          <div class="divV"></div>
+
+          <div class="kananPanel">
+            <div class="rpTitle">Hari ini</div>
+            <div class="rpSub" id="tglHari">—</div>
+            <div class="rpTitle2">Tugas</div>
+            <div class="daftar" id="daftar"></div>
+            <button class="tambahRow" id="btnTambah2">Tambah tugas...<span class="q">Q1</span>
+              <img class="chev" src="assets/figma/chevron.svg" alt=""></button>
+          </div>
+        </div>
+
+        <!-- ============ tampilan Agent (desain 30:2) ============ -->
+        <div class="view view-agent" id="viewAgent">
+          <div class="cincin" id="cincin">
+            <div class="muka">
+              <img class="ikonMic" src="assets/figma/mic.svg" alt="">
+              <span class="siap" id="siapTeks">Siap</span>
+            </div>
+          </div>
+          <div class="hasil" id="hasil"></div>
+          <div class="ai">
+            <button class="mik" id="talk" title="Bicara ke LockIn">
+              <span class="mikdot"></span><span class="wave"><i></i><i></i><i></i><i></i></span>
+              <span class="mikteks" id="talkTeks">Bicara</span>
+            </button>
+            <input class="inp" id="aiText" placeholder="…atau tulis perintah" />
+            <button class="kirim" id="aiKirim" title="Kirim ke AI">Kirim</button>
+          </div>
+        </div>
+
+        <!-- ============ tampilan Meeting (desain 33:186) ============ -->
+        <div class="view view-meeting" id="viewMeeting">
+          <div class="mTitle">Transkrip Meeting</div>
+          <button class="kartu" id="kartuOnline">
+            <img src="assets/figma/timer.svg" alt="">
+            <span>Online</span>
+          </button>
+          <button class="kartu" id="kartuOffline">
+            <img src="assets/figma/mic.svg" alt="">
+            <span>Offline</span>
+          </button>
+        </div>
+
+        <!-- ============ tampilan Kontrol (desain 3:392) ============ -->
+        <div class="view view-kontrol" id="viewKontrol">
+          <button class="tile besar" id="tileWifi">
+            <img src="assets/figma/sliders.svg" alt="">
+            <span class="t1">Wi-Fi</span><span class="t2" id="ssidTeks">—</span>
+          </button>
+          <button class="tile" id="tileBt">
+            <img src="assets/figma/timer.svg" alt="">
+            <span class="t1">Bluetooth</span><span class="t2" id="btTeks">—</span>
+          </button>
+          <button class="tile" id="tileGelap">
+            <img src="assets/figma/settings.svg" alt="">
+            <span class="t1">Mode gelap</span><span class="t2">Nyala</span>
+          </button>
+
+          <button class="tombol" id="btnSenyap"><span class="ikon">🔇</span><span>Senyap</span></button>
+          <button class="tombol" id="btnNight"><span class="ikon">☀</span><span>Night light ↗</span></button>
+          <button class="tombol" id="btnHemat"><span class="ikon">🔋</span><span>Hemat ↗</span></button>
+          <button class="tombol" id="btnWarna"><span class="ikon">🎨</span><span>Ambil warna</span></button>
+          <button class="tombol" id="btnKunci"><span class="ikon">🔒</span><span>Kunci</span></button>
+
+          <div class="slider" id="slVolume">
+            <button class="sbtn" data-vol="-1">−</button>
+            <div class="track"><i id="volFill" style="width:24%"></i></div>
+            <button class="sbtn" data-vol="1">+</button>
+          </div>
+          <div class="slider" id="slTerang">
+            <span class="sikon">☀</span>
+            <div class="track"><i id="terangFill" style="width:35%"></i></div>
+            <span class="snilai" id="terangNilai">35%</span>
+          </div>
+        </div>
+
+        <!-- strip musik (tampil hanya saat memutar) -->
+        <div class="musik" id="musik">
+          <button class="mbtn" data-media="prev" title="Sebelumnya">⏮</button>
+          <span class="teks"><span class="lagu" id="musikLagu">—</span></span>
+          <button class="mbtn" data-media="play" title="Putar/Jeda">⏯</button>
+          <button class="mbtn" data-media="next" title="Berikutnya">⏭</button>
+        </div>
+
+        <div class="strip" id="strip"></div>
+
+        <!-- nav bawah: satu tab aktif lebar + tombol ikon -->
+        <nav class="nav">
+          <button class="navi" data-nav="agent" id="navAgent" title="Agent"><img src="assets/figma/timer.svg" alt=""></button>
+          <button class="navi" data-nav="meeting" id="navMeeting" title="Meeting"><img src="assets/figma/mic.svg" alt=""></button>
+          <button class="navi wide on" data-nav="kalender" id="navKalender" title="Kalender">
+            <img src="assets/figma/calendar.svg" alt=""><span>Kalender</span>
+          </button>
+          <button class="navi" data-nav="kontrol" id="navKontrol" title="Kontrol"><img src="assets/figma/sliders.svg" alt=""></button>
+          <button class="navi" data-nav="musik" id="navMusik" title="Musik">♪</button>
+        </nav>
+
+        <button class="side" id="sideSetel" title="Setelan"><img src="assets/figma/settings.svg" alt=""></button>
+        <button class="side kanan" id="sideBuka" title="Buka LockIn"><img src="assets/figma/right.svg" alt=""></button>
+
+        <!-- tombol lama (disembunyikan, tetap hidup untuk JS) -->
+        <div class="aksi" style="display:none">
+          <button class="chip" id="btnTambah">＋ Tugas</button>
+          <button class="chip" id="btnBulan">▦ Bulan</button>
+          <button class="chip rel" id="btnNotif">🔔 Notif<span class="n" id="notifN" style="display:none">0</span></button>
+          <button class="chip" id="btnRapat">🎙 Rekam rapat</button>
+          <button class="chip" id="btnSetel">⚙</button>
+          <button class="chip" id="close">✕</button>
+        </div>
+      </div>
+
+        <!-- overlay: kalender bulan -->
+        <div class="ov" id="ovBulan">
+          <div class="ovhead">
+            <button class="ibtn" id="prevM">‹</button>
+            <b id="calTitle">—</b>
+            <button class="ibtn" id="nextM">›</button>
+            <span class="spacer"></span>
+            <button class="ibtn" id="todayBtn" title="Hari ini">•</button>
+            <button class="ibtn" data-tutup="ov-bulan">✕</button>
+          </div>
+          <div class="ovbody"><div class="cal" id="calGrid"></div></div>
+        </div>
+
+        <!-- overlay: buat -->
+        <div class="ov" id="ovBuat">
+          <div class="ovhead"><b>Tugas / acara</b><span class="spacer"></span><button class="ibtn" data-tutup="ov-buat">✕</button></div>
+          <div class="ovbody">
+            <div style="display:flex;gap:4px">
+              <select class="inp" id="fType" style="border:1px solid var(--line);border-radius:5px;padding:2px 4px"><option value="TASK">Tugas</option><option value="EVENT">Acara</option></select>
+              <select class="inp" id="fQuad" style="border:1px solid var(--line);border-radius:5px;padding:2px 4px">
+                <option value="Q1">Q1</option><option value="Q2">Q2</option><option value="Q3">Q3</option><option value="Q4">Q4</option>
+              </select>
+            </div>
+            <input class="inp" id="fTitle" placeholder="Judul" style="border:1px solid var(--line);border-radius:5px;padding:3px 5px" />
+            <div style="display:flex;gap:4px">
+              <input class="inp" id="fDate" type="date" style="border:1px solid var(--line);border-radius:5px;padding:2px 4px" />
+              <input class="inp" id="fTime" type="time" style="border:1px solid var(--line);border-radius:5px;padding:2px 4px" />
+            </div>
+            <div><button class="btn" id="fSimpan" style="border:1px solid rgba(139,123,255,.45);border-radius:5px;padding:3px 8px;color:#cfc4ff">Simpan</button></div>
+            <div class="empty" id="fMsg"></div>
+          </div>
+        </div>
+
+        <!-- overlay: pilih sumber rekaman rapat -->
+        <div class="ov" id="ovRapat">
+          <div class="ovhead"><b>Rekam rapat</b><span class="spacer"></span><button class="ibtn" data-tutup="ov-rapat">✕</button></div>
+          <div class="ovbody">
+            <button class="pilih" id="rapatMic">
+              <b>🎙 Mikrofon</b>
+              <span>Rapat tatap muka. Merekam suara di ruangan lewat mic laptop.</span>
+            </button>
+            <button class="pilih" id="rapatOnline">
+              <b>🎧 Rapat online (mic + peserta)</b>
+              <span>Zoom / Meet / Discord. Merekam suara peserta dari sistem DAN suara kamu.</span>
+            </button>
+            <div class="snote">Setelah berhenti, transkrip + ringkasan otomatis masuk Notes.</div>
+          </div>
+        </div>
+
+        <!-- overlay: notif -->
+        <div class="ov" id="ovNotif">
+          <div class="ovhead"><b>Notifikasi</b><span class="spacer"></span>
+            <button class="ibtn" id="btnRead" title="Tandai dibaca">✓</button>
+            <button class="ibtn" data-tutup="ov-notif">✕</button></div>
+          <div class="ovbody notif" id="notifList"></div>
+        </div>
+
+        <!-- overlay: setelan -->
+        <div class="ov" id="setelPanel">
+          <div class="ovhead"><b>Setelan</b><span class="spacer"></span><button class="ibtn" data-tutup="setelan">✕</button></div>
+          <div class="ovbody">
+            <div class="srow"><label>Ukuran</label><div class="seg" id="segMode">
+              <button data-mode="kecil">kecil</button><button data-mode="sedang">sedang</button><button data-mode="besar">besar</button></div></div>
+            <div class="srow"><label>Skala</label><input type="range" id="inScale" min="0.75" max="1.5" step="0.05" /></div>
+            <div class="srow"><label>Posisi</label><div class="seg" id="segAlign">
+              <button data-align="kiri">kiri</button><button data-align="tengah">tengah</button><button data-align="kanan">kanan</button></div></div>
+            <div class="srow"><label>Jam kapsul</label><div class="seg" id="segClock">
+              <button data-clock="waktu">waktu</button><button data-clock="tanggal">tanggal</button><button data-clock="mati">mati</button></div></div>
+            <div class="srow"><label>Geser lirik</label><input type="range" id="inLirik" min="-3" max="3" step="0.25" /><span id="lblLirik" style="width:28px;text-align:right"></span></div>
+            <div class="srow"><label>Hotkey</label><input class="inp" id="inHotkey" style="border:1px solid var(--line);border-radius:5px;padding:2px 5px" placeholder="Control+Space" /></div>
+            <div class="srow"><label>Fullscreen</label><div class="seg" id="segYield">
+              <button data-yield="1">sembunyi</button><button data-yield="0">tetap</button></div></div>
+            <div class="srow"><label>Rekaman</label><div class="seg" id="segCapture">
+              <button data-capture="0">ikut terekam</button><button data-capture="1">sembunyi</button></div></div>
+            <div class="srow"><label>Aksi</label><div class="seg">
+              <button id="istirahat2">sembunyi 10m</button><button id="sembunyi">sembunyikan</button><button id="quit">keluar</button></div></div>
+            <div class="snote">Tersimpan otomatis.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  // Semua teks dari server (judul tugas, notifikasi, transkrip) harus di-escape:
+  // data itu bisa berasal dari anggota project lain.
+  const esc = (s) =>
+    String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const island = $("island"), hasil = $("hasil"), talk = $("talk");
+
+  let P = { mode: "sedang", scale: 1, align: "tengah", miniClock: "waktu", lyricsOffset: 0,
+            hotkey: "Control+Space", yieldFullscreen: true, hideInCaptures: false };
+
+  const tellHover = (o) => window.lockin.hover(o);
+  let hoverTimer = null;
+  island.addEventListener("mouseenter", () => {
+    tellHover(true);
+    if (document.body.classList.contains("open")) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => window.lockin.toggle(true), 400);
+  });
+  island.addEventListener("mouseleave", () => { clearTimeout(hoverTimer); tellHover(false); });
+  tellHover(false);
+
+  const jam = (iso) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  const kunciHari = (d) => d.toISOString().slice(0, 10);
+
+  function jamTampil() {
+    const d = new Date();
+    const t = d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    const tg = d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" });
+    $("clock").textContent = t;
+    $("dateNow").textContent = tg;
+    $("capTime").textContent = P.miniClock === "tanggal" ? tg : t;
+    $("capTime").style.display = P.miniClock === "mati" ? "none" : "";
+  }
+  jamTampil(); setInterval(jamTampil, 1000);
+
+  function terapkan(baru) {
+    P = { ...P, ...(baru || {}) };
+    document.body.classList.remove("mode-kecil", "mode-sedang", "mode-besar");
+    document.body.classList.add("mode-" + (P.mode || "sedang"));
+    gambarSetelan(); jamTampil();
+  }
+  window.lockin.onPrefs((p) => terapkan(p));
+  window.lockin.prefs().then(terapkan).catch(() => terapkan({}));
+  async function simpanPrefs(isi) { P = { ...P, ...isi }; terapkan(P); await window.lockin.setPrefs(isi); }
+
+  function tutupOverlay() { document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "ov-rapat", "setelan"); }
+  document.querySelectorAll("[data-tutup]").forEach((b) => b.addEventListener("click", tutupOverlay));
+  const tog = (kelas) => { const on = document.body.classList.contains(kelas); tutupOverlay(); if (!on) document.body.classList.add(kelas); };
+  $("btnTambah").addEventListener("click", () => tog("ov-buat"));
+  if ($("btnTambah2")) $("btnTambah2").addEventListener("click", () => tog("ov-buat"));
+  $("btnBulan").addEventListener("click", () => { tog("ov-bulan"); if (document.body.classList.contains("ov-bulan")) muatKalender(); });
+  $("btnNotif").addEventListener("click", () => { tog("ov-notif"); if (document.body.classList.contains("ov-notif")) muatNotif(false); });
+  $("btnSetel").addEventListener("click", () => { tog("setelan"); gambarSetelan(); });
+
+  // ---------- data ----------
+  let data = null, calYM = null, calData = null, calPilih = null, hariTerpilih = null;
+
+  async function muatHari() {
+    const d = await window.lockin.data();
+    if (!d || d.error) { $("daftar").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "tidak bisa memuat") + "</div>"; return; }
+    data = d;
+    if (!hariTerpilih) hariTerpilih = kunciHari(new Date());
+    if (!calYM) muatKalender(hariTerpilih.slice(0, 7));
+    else gambarCalMain();
+    gambarStrip();
+    gambarDaftar();
+  }
+
+  // strip 7 hari (Senin-Minggu pekan ini)
+  function gambarStrip() {
+    const kini = new Date();
+    const hari = new Date(kini);
+    hari.setDate(kini.getDate() - ((kini.getDay() + 6) % 7)); // Senin
+    const nama = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
+    const peta = (calData && calData) || {};
+    let isi = "";
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(hari); d.setDate(hari.getDate() + i);
+      const k = kunciHari(d);
+      const isiHari = peta[k];
+      const kelas = ["hari"];
+      if (isiHari && (isiHari.tugas.length || isiHari.acara.length)) { kelas.push("ada"); if (isiHari.acara.length) kelas.push("ev"); }
+      if (k === kunciHari(new Date())) kelas.push("ini");
+      if (k === hariTerpilih) kelas.push("sel");
+      isi += '<button class="' + kelas.join(" ") + '" data-hari="' + k + '"><span class="d">' + nama[i] + '</span><span class="n">' + d.getDate() + '</span><span class="titik"></span></button>';
+    }
+    $("strip").innerHTML = isi;
+    $("strip").querySelectorAll("[data-hari]").forEach((b) => b.addEventListener("click", () => {
+      hariTerpilih = b.dataset.hari; gambarStrip(); gambarDaftar();
+    }));
+  }
+
+  function baris(at, judul, opt = {}) {
+    const q = opt.q ? '<span class="q ' + String(opt.q).toLowerCase() + '">' + esc(opt.q) + "</span>" : "";
+    const cek = opt.id && !opt.ev ? '<button class="cek" data-selesai="' + opt.id + '" title="Selesai">✓</button>' : "";
+    const hapus = opt.id ? '<button class="x" data-hapus="' + opt.id + '" title="Hapus">✕</button>' : "";
+    return '<div class="row' + (opt.late ? " late" : "") + '"><span class="t">' +
+      (at ? (opt.late ? new Date(at).toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : jam(at)) : "—") +
+      "</span>" + cek + '<span class="ti">' + esc(judul) + "</span>" + q + hapus + "</div>";
+  }
+
+  // satu daftar: telat dulu, lalu hari terpilih
+  function gambarDaftar() {
+    if (!data) return;
+    const late = data.overdue || [];
+    let isiHari = [];
+    if (hariTerpilih) {
+      const peta = (calData && calData[hariTerpilih]) || null;
+      if (peta) {
+        isiHari = peta.acara.map((x) => ({ ...x, ev: true })).concat(peta.tugas.filter((t) => t.status !== "DONE"));
+      } else if (hariTerpilih === kunciHari(new Date())) {
+        const ev = (data.todayEvents || []).map((x) => ({ ...x, ev: true }));
+        const tugas = (data.todayTasks || []).filter((t) => t.status !== "DONE");
+        isiHari = ev.concat(tugas);
+      }
+    }
+
+    let html = "";
+    if (late.length) {
+      html += '<div class="pisah">Telat</div>';
+      html += late.map((t) => baris(t.at, t.title, { id: t.id, late: true, q: t.quadrant })).join("");
+    }
+    html += '<div class="pisah">' + new Date(hariTerpilih + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" }) + "</div>";
+    html += isiHari.length
+      ? isiHari.map((x) => baris(x.at, x.title, { id: x.id, ev: x.ev, q: x.quadrant })).join("")
+      : '<div class="empty">kosong</div>';
+
+    $("daftar").innerHTML = html;
+    $("capBadge").style.display = late.length ? "" : "none";
+    $("capBadge").textContent = late.length;
+  }
+
+  document.addEventListener("click", async (e) => {
+    const selesai = e.target.closest("[data-selesai]");
+    const hapus = e.target.closest("[data-hapus]");
+    if (!selesai && !hapus) return;
+    e.stopPropagation();
+    const id = (selesai || hapus).dataset.selesai || (selesai || hapus).dataset.hapus;
+    const r = selesai ? await window.lockin.task({ id, selesai: true }) : await window.lockin.task({ id, hapus: true });
+    if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
+    await muatKalender(calYM || undefined); muatHari(); muatNotif(false);
+  });
+
+  // ---------- kalender bulan (overlay) ----------
+  async function muatKalender(ym) {
+    const d = await window.lockin.month(ym || calYM || "");
+    if (!d || d.error) { $("calGrid").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "gagal") + "</div>"; return; }
+    calYM = d.ym; calData = d.hari;
+    gambarKalender(); gambarCalMain(); gambarStrip();
+    if (document.body.classList.contains("ov-bulan")) gambarDaftar();
+  }
+
+  function gambarKalender() {
+    if (!calYM) return;
+    const [th, bl] = calYM.split("-").map(Number);
+    $("calTitle").textContent = new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+    const dow = ["S", "S", "R", "K", "J", "S", "M"].map((x) => '<div class="dow">' + x + "</div>").join("");
+    const mulai = new Date(th, bl - 1, 1).getDay();
+    const jml = new Date(th, bl, 0).getDate();
+    const kini = kunciHari(new Date());
+    let sel = "";
+    for (let i = 0; i < mulai; i++) sel += '<div class="d pad"></div>';
+    for (let t = 1; t <= jml; t++) {
+      const k = calYM + "-" + String(t).padStart(2, "0");
+      const isi = calData[k] || { tugas: [], acara: [] };
+      const dots = (isi.acara.length ? '<i class="ev"></i>' : "") + (isi.tugas.length ? "<i></i>" : "");
+      sel += '<div class="d' + (k === kini ? " today" : "") + (k === hariTerpilih ? " sel" : "") + '" data-k="' + k + '">' + t + '<span class="dot2">' + dots + "</span></div>";
+    }
+    $("calGrid").innerHTML = dow + sel;
+    $("calGrid").querySelectorAll(".d[data-k]").forEach((el) => el.addEventListener("click", () => {
+      hariTerpilih = el.dataset.k;
+      gambarKalender(); gambarStrip(); gambarDaftar();
+      tutupOverlay();
+    }));
+  }
+
+  // Kalender bulan versi panel (kolom kiri, gaya Figma).
+  function gambarCalMain() {
+    if (!calYM) return;
+    const [th, bl] = calYM.split("-").map(Number);
+    const label = new Date(th, bl - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+    if ($("calLabel")) $("calLabel").textContent = label;
+    const dow = ["S", "S", "R", "K", "J", "S", "M"].map((x) => '<div class="dow">' + x + "</div>").join("");
+    const mulai = new Date(th, bl - 1, 1).getDay();
+    const jml = new Date(th, bl, 0).getDate();
+    const kini = kunciHari(new Date());
+    let sel = "";
+    for (let i = 0; i < mulai; i++) sel += '<div class="d pad"></div>';
+    for (let tg = 1; tg <= jml; tg++) {
+      const k = calYM + "-" + String(tg).padStart(2, "0");
+      const isi = (calData && calData[k]) || { tugas: [], acara: [] };
+      const dots = (isi.acara.length ? '<i class="ev"></i>' : "") + (isi.tugas.length ? "<i></i>" : "");
+      sel += '<div class="d' + (k === kini ? " today" : "") + (k === hariTerpilih ? " sel" : "") +
+        '" data-k="' + k + '">' + tg + (dots ? '<span class="dot2">' + dots + "</span>" : "") + "</div>";
+    }
+    const el = $("calMain");
+    if (!el) return;
+    el.innerHTML = dow + sel;
+    el.querySelectorAll(".d[data-k]").forEach((d) =>
+      d.addEventListener("click", () => {
+        hariTerpilih = d.dataset.k;
+        gambarCalMain();
+        gambarDaftar();
+      })
+    );
+    if (hariTerpilih) {
+      const tglPanjang = new Date(hariTerpilih + "T00:00:00").toLocaleDateString("id-ID", {
+        weekday: "long", day: "numeric", month: "long", year: "numeric",
+      });
+      if ($("dateNow")) $("dateNow").textContent = tglPanjang;
+      const isi = (calData && calData[hariTerpilih]) || { tugas: [], acara: [] };
+      const ringkas = isi.acara.length
+        ? isi.acara.slice(0, 2).map((a) => esc(a.title)).join(" · ")
+        : "Tidak ada agenda";
+      if ($("tglHari")) $("tglHari").textContent = ringkas;
+    }
+  }
+
+  function geserBulan(delta) {
+    if (!calYM) return;
+    const [th, bl] = calYM.split("-").map(Number);
+    const d = new Date(th, bl - 1 + delta, 1);
+    muatKalender(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+  }
+  if ($("calPrev")) $("calPrev").addEventListener("click", () => geserBulan(-1));
+  if ($("calNext")) $("calNext").addEventListener("click", () => geserBulan(1));
+  $("prevM").addEventListener("click", () => geserBulan(-1));
+  $("nextM").addEventListener("click", () => geserBulan(1));
+  $("todayBtn").addEventListener("click", () => { hariTerpilih = kunciHari(new Date()); muatKalender(hariTerpilih.slice(0, 7)); tutupOverlay(); });
+
+  // ---------- buat ----------
+  $("fSimpan").addEventListener("click", async () => {
+    const title = $("fTitle").value.trim();
+    if (!title) { $("fMsg").className = "err"; $("fMsg").textContent = "judul kosong"; return; }
+    const when = $("fDate").value ? $("fDate").value + ($("fTime").value ? "T" + $("fTime").value : "T09:00") : "";
+    const r = await window.lockin.create({ title, type: $("fType").value, quadrant: $("fQuad").value, when });
+    if (r.error) { $("fMsg").className = "err"; $("fMsg").textContent = r.error; return; }
+    $("fTitle").value = ""; tutupOverlay();
+    await muatKalender(calYM || undefined); muatHari();
+  });
+
+  // ---------- nav panel (Figma: Agent · Meeting · Kalender · Kontrol, + Musik saat memutar) ----------
+  (function pasangNav() {
+    const aktif = (nama) => {
+      document.querySelectorAll(".nav .navi").forEach((b) => b.classList.toggle("on", b.dataset.nav === nama));
+      document.body.dataset.view = nama;
+      if (window.lockin.view) window.lockin.view(nama);
+      if (nama === "agent" && $("aiText")) setTimeout(() => $("aiText").focus(), 120);
+    };
+
+    if ($("navAgent")) $("navAgent").addEventListener("click", () => aktif("agent"));
+    if ($("navMeeting")) $("navMeeting").addEventListener("click", () => aktif("meeting"));
+    if ($("navKalender")) $("navKalender").addEventListener("click", () => aktif("kalender"));
+    if ($("navKontrol")) $("navKontrol").addEventListener("click", () => aktif("kontrol"));
+    if ($("navMusik")) $("navMusik").addEventListener("click", () => { if ($("musik")) $("musik").classList.toggle("on"); });
+
+    if ($("sideSetel")) $("sideSetel").addEventListener("click", () => { tog("setelan"); gambarSetelan(); });
+    if ($("sideBuka")) $("sideBuka").addEventListener("click", () => window.lockin.open("/dashboard"));
+    document.body.dataset.view = "kalender";
+
+    // ---------- Meeting: dua kartu ----------
+    if ($("kartuOnline")) $("kartuOnline").addEventListener("click", () => mulaiRekam("rapat-online"));
+    if ($("kartuOffline")) $("kartuOffline").addEventListener("click", () => mulaiRekam("rapat"));
+
+    // ---------- Kontrol: aksi nyata, fallback ke Settings Windows ----------
+    const kabar = (pesan) => { if ($("siapTeks")) $("siapTeks").textContent = pesan; };
+    const jalankan = async (aksi, nilai, cadangan) => {
+      let r = { ok: false };
+      try { r = (await window.lockin.aksi(aksi, nilai)) || { ok: false }; } catch {}
+      if (!r.ok && cadangan) await window.lockin.aksi("settings", cadangan);
+      return r;
+    };
+
+    if ($("btnKunci")) $("btnKunci").addEventListener("click", () => jalankan("kunci", null, null));
+    if ($("btnSenyap")) $("btnSenyap").addEventListener("click", (e) => {
+      const on = e.currentTarget.classList.toggle("aktif");
+      document.body.classList.toggle("senyap", on);
+    });
+    if ($("btnNight")) $("btnNight").addEventListener("click", () => jalankan("settings", "ms-settings:nightlight"));
+    if ($("btnHemat")) $("btnHemat").addEventListener("click", () => jalankan("settings", "ms-settings:batterysaver"));
+    if ($("btnWarna")) $("btnWarna").addEventListener("click", () => jalankan("settings", "ms-settings:display"));
+
+    if ($("tileWifi")) $("tileWifi").addEventListener("click", async (e) => {
+      const nyala = !e.currentTarget.classList.contains("aktif");
+      e.currentTarget.classList.toggle("aktif", nyala);
+      const r = await jalankan("wifi", nyala ? "1" : "0", "ms-settings:network-wifi");
+      if (!r.ok) { e.currentTarget.classList.remove("aktif"); if ($("ssidTeks")) $("ssidTeks").textContent = "buka Settings"; }
+    });
+    if ($("tileBt")) $("tileBt").addEventListener("click", async (e) => {
+      const nyala = !e.currentTarget.classList.contains("aktif");
+      e.currentTarget.classList.toggle("aktif", nyala);
+      const r = await jalankan("bt", nyala ? "1" : "0", "ms-settings:bluetooth");
+      if (!r.ok) { e.currentTarget.classList.remove("aktif"); if ($("btTeks")) $("btTeks").textContent = "buka Settings"; }
+    });
+    if ($("tileGelap")) $("tileGelap").addEventListener("click", () => jalankan("settings", "ms-settings:colors"));
+
+    // volume: satu langkah per klik
+    document.querySelectorAll("#slVolume .sbtn").forEach((b) =>
+      b.addEventListener("click", async () => {
+        await jalankan("volume", b.dataset.vol, null);
+        const fill = $("volFill");
+        if (fill) {
+          const kini = parseInt(fill.style.width) || 24;
+          fill.style.width = Math.max(0, Math.min(100, kini + 6 * Number(b.dataset.vol))) + "%";
+        }
+      })
+    );
+
+    // kecerahan: klik pada track menentukan persen
+    const trackTerang = document.querySelector("#slTerang .track");
+    if (trackTerang) trackTerang.addEventListener("click", async (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const persen = Math.round(((e.clientX - r.left) / r.width) * 100);
+      if ($("terangFill")) $("terangFill").style.width = persen + "%";
+      if ($("terangNilai")) $("terangNilai").textContent = persen + "%";
+      await jalankan("terang", String(persen), "ms-settings:display");
+    });
+  })();
+
+  // ---------- baterai island tertutup ----------
+  (function pasangBaterai() {
+    if (!navigator.getBattery) return;
+    const gambar = (b) => {
+      const persen = Math.round(b.level * 100);
+      if ($("capPct")) $("capPct").textContent = persen + "%";
+      if ($("capBatFill")) $("capBatFill").style.width = Math.max(3, persen * 0.19) + "px";
+    };
+    navigator.getBattery().then((b) => {
+      gambar(b);
+      b.addEventListener("levelchange", () => gambar(b));
+      b.addEventListener("chargingchange", () => gambar(b));
+    }).catch(() => {});
+  })();
+
+  // ---------- notif ----------
+  async function muatNotif(tandai) {
+    const d = await window.lockin.notif(tandai);
+    if (!d || d.error) { $("notifList").innerHTML = '<div class="empty">' + esc(d && d.error ? d.error : "gagal") + "</div>"; return; }
+    $("notifN").style.display = (d.belum || 0) > 0 ? "" : "none";
+    $("notifN").textContent = d.belum || 0;
+    $("notifList").innerHTML = (d.rows || []).length
+      ? d.rows.map((x) => {
+          const idTugas = (x.link || "").startsWith("task:") ? x.link.slice(5) : "";
+          const aksi = idTugas ? '<div class="aksi"><button data-selesai="' + idTugas + '">selesai</button><button data-hapus="' + idTugas + '">hapus</button></div>' : "";
+          return '<div class="n"><p>' + esc(x.title) + "</p>" + (x.body ? '<p class="waktu">' + esc(x.body) + "</p>" : "") + aksi + "</div>";
+        }).join("")
+      : '<div class="empty">belum ada</div>';
+  }
+  $("btnRead").addEventListener("click", () => muatNotif(true));
+  document.querySelectorAll("[data-media]").forEach((b) =>
+    b.addEventListener("click", () => window.lockin.media(b.dataset.media))
+  );
+
+  // ---------- setelan ----------
+  function gambarSetelan() {
+    document.querySelectorAll("#segMode button").forEach((b) => b.classList.toggle("on", b.dataset.mode === P.mode));
+    document.querySelectorAll("#segAlign button").forEach((b) => b.classList.toggle("on", b.dataset.align === P.align));
+    document.querySelectorAll("#segClock button").forEach((b) => b.classList.toggle("on", b.dataset.clock === P.miniClock));
+    document.querySelectorAll("#segYield button").forEach((b) => b.classList.toggle("on", (b.dataset.yield === "1") === !!P.yieldFullscreen));
+    document.querySelectorAll("#segCapture button").forEach((b) => b.classList.toggle("on", (b.dataset.capture === "1") === !!P.hideInCaptures));
+    $("inScale").value = P.scale; $("inLirik").value = P.lyricsOffset;
+    $("lblLirik").textContent = (P.lyricsOffset > 0 ? "+" : "") + Number(P.lyricsOffset).toFixed(2) + "s";
+    $("inHotkey").value = P.hotkey || "Control+Space";
+  }
+  document.querySelectorAll("#segMode button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ mode: b.dataset.mode })));
+  document.querySelectorAll("#segAlign button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ align: b.dataset.align })));
+  document.querySelectorAll("#segClock button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ miniClock: b.dataset.clock })));
+  document.querySelectorAll("#segYield button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ yieldFullscreen: b.dataset.yield === "1" })));
+  document.querySelectorAll("#segCapture button").forEach((b) => b.addEventListener("click", () => simpanPrefs({ hideInCaptures: b.dataset.capture === "1" })));
+  $("inScale").addEventListener("change", (e) => simpanPrefs({ scale: Number(e.target.value) }));
+  $("inLirik").addEventListener("change", (e) => simpanPrefs({ lyricsOffset: Number(e.target.value) }));
+  $("inHotkey").addEventListener("change", (e) => simpanPrefs({ hotkey: e.target.value.trim() || "Control+Space" }));
+
+  // ---------- AI ----------
+  let rec = null, chunks = [], stream = null, jenisRekam = "cepat";
+  function tampil(html) { hasil.className = "hasil tampil"; hasil.innerHTML = html; }
+  function tampilHasil(r) {
+    const items = (r.created || []).map((c) => '<div class="item"><span class="tag">' + esc(c.type) + "</span><span>" + esc(c.title) + "</span></div>").join("");
+    tampil((r.transcript ? '<span class="kutip">“' + esc(r.transcript) + "”</span>" : "") + (items || '<span class="err">tak ada yang tercatat</span>'));
+  }
+  function statusBicara(on) {
+    document.body.classList.toggle("rec", on);
+    talk.title = on ? "Merekam… tekan untuk berhenti" : "Bicara ke LockIn";
+    $("talkTeks").textContent = on ? "Stop" : "Bicara";
+  }
+
+  async function mulaiRekam(jenis) {
+    jenisRekam = jenis;
+    try {
+      if (jenis === "rapat-online") {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        stream.getVideoTracks().forEach((v) => v.stop());
+        if (!stream.getAudioTracks().length) { tampil('<span class="err">Suara sistem tak tertangkap.</span>'); return; }
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+    } catch (err) { tampil('<span class="err">Mic gagal: ' + err.name + "</span>"); return; }
+
+    chunks = [];
+    rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const bytes = new Uint8Array(await new Blob(chunks, { type: "audio/webm" }).arrayBuffer());
+      if (jenis === "rapat" || jenis === "rapat-online") {
+        statusBicara(false);
+        
+        tampil('<span class="kutip">menyusun ringkasan…</span>');
+        const r = await window.lockin.meeting(bytes);
+        tampil(r.error ? '<span class="err">' + r.error + "</span>" : "<b>" + r.title + "</b> — tersimpan di Notes");
+        return;
+      }
+      statusBicara(false);
+      tampil('<span class="kutip">memproses…</span>');
+      const r = await window.lockin.speak(bytes);
+      if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
+      tampilHasil(r); muatHari();
+    };
+    rec.start();
+    statusBicara(true);
+    
+    
+  }
+
+  talk.addEventListener("click", () => { if (rec && rec.state === "recording") rec.stop(); else mulaiRekam("cepat"); });
+  $("btnRapat").addEventListener("click", () => {
+    if (rec && rec.state === "recording") { rec.stop(); return; }
+    tog("ov-rapat");
+  });
+  $("rapatMic").addEventListener("click", () => { tutupOverlay(); mulaiRekam("rapat"); });
+  $("rapatOnline").addEventListener("click", () => { tutupOverlay(); mulaiRekam("rapat-online"); });
+
+  $("aiKirim").addEventListener("click", async () => {
+    const teks = $("aiText").value.trim();
+    if (!teks) return;
+    tampil('<span class="kutip">memproses…</span>');
+    const r = await window.lockin.ask(teks);
+    if (r.error) { tampil('<span class="err">' + r.error + "</span>"); return; }
+    $("aiText").value = ""; tampilHasil(r); muatHari();
+  });
+
+  // ---------- musik: satu baris, tanpa lirik di panel ----------
+  async function cekMusik() {
+    let m = null;
+    try { m = await window.lockin.media(); } catch { return; }
+    const putar = m && m.ada && m.status === "Playing" && m.judul;
+    if (!putar) { document.body.classList.remove("music"); $("musik").classList.remove("on"); return; }
+    document.body.classList.add("music");
+    $("musik").classList.add("on");
+    $("musikLagu").textContent = m.judul + (m.artis ? " — " + m.artis : "");
+    $("capLagu").textContent = m.judul;
+    if ($("miniJudul")) $("miniJudul").textContent = m.judul;
+  }
+  cekMusik(); setInterval(cekMusik, 5000);
+
+  island.addEventListener("click", () => { if (!document.body.classList.contains("open")) window.lockin.toggle(); });
+  $("close").addEventListener("click", (e) => { e.stopPropagation(); window.lockin.toggle(false); });
+  $("sembunyi").addEventListener("click", () => window.lockin.sembunyikan());
+  $("istirahat2").addEventListener("click", () => window.lockin.istirahat(10));
+  $("quit").addEventListener("click", () => window.lockin.quit());
+
+  window.lockin.onState((open) => {
+    document.body.classList.toggle("open", open);
+    document.title = "LockIn Island " + (open ? "BUKA" : "TUTUP");
+    if (open) { tellHover(true); muatKalender(); muatHari(); muatNotif(false); }
+    else tutupOverlay();
+  });
+
+  muatKalender(); muatHari(); muatNotif(false);
+  setInterval(muatHari, 60000);
+</script>
+</body>
+</html>
