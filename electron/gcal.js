@@ -1,0 +1,655 @@
+// Modul Google Calendar Hybrid untuk LockIn Dynamic Island (Murni Node.js, 0 dependency eksternal):
+// 1. Feed resmi Google Calendar Hari Libur Nasional Indonesia + Hari Besar Internasional (aktif otomatis tanpa login)
+// 2. Sinkronisasi Agenda Pribadi via Secret iCal (.ics) URL Google Calendar
+// 3. Login OAuth 2.0 Google Calendar API v3 penuh (PKCE Loopback Desktop, baca & tulis 2 arah!)
+
+const http = require("http");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const FEED_NASIONAL_ID =
+  "https://calendar.google.com/calendar/ical/id.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics";
+const FEED_INTL_GOOGLE =
+  "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics";
+
+// Hari Peringatan Internasional Resmi PBB / UNESCO / WHO (melengkapi feed global Google)
+const HARI_INTERNASIONAL_TAHUNAN = [
+  ["01-24", "Hari Pendidikan Internasional"],
+  ["01-27", "Hari Peringatan Holocaust Internasional"],
+  ["02-04", "Hari Kanker Sedunia"],
+  ["02-11", "Hari Perempuan & Anak Perempuan dalam Sains"],
+  ["02-14", "Hari Kasih Sayang Internasional (Valentine)"],
+  ["02-20", "Hari Keadilan Sosial Sedunia"],
+  ["02-21", "Hari Bahasa Ibu Internasional"],
+  ["03-03", "Hari Satwa Liar Sedunia"],
+  ["03-08", "Hari Perempuan Internasional"],
+  ["03-20", "Hari Kebahagiaan Internasional"],
+  ["03-21", "Hari Hutan Internasional"],
+  ["03-22", "Hari Air Sedunia"],
+  ["04-02", "Hari Peduli Autisme Sedunia"],
+  ["04-07", "Hari Kesehatan Dunia (WHO)"],
+  ["04-22", "Hari Bumi Internasional (Earth Day)"],
+  ["04-23", "Hari Buku & Hak Cipta Sedunia"],
+  ["04-29", "Hari Tari Internasional"],
+  ["05-03", "Hari Kebebasan Pers Sedunia"],
+  ["05-08", "Hari Palang Merah Internasional"],
+  ["05-15", "Hari Keluarga Internasional"],
+  ["05-17", "Hari Telekomunikasi & Masyarakat Informasi Dunia"],
+  ["05-22", "Hari Keanekaragaman Hayati Internasional"],
+  ["06-05", "Hari Lingkungan Hidup Sedunia"],
+  ["06-08", "Hari Laut Sedunia"],
+  ["06-14", "Hari Donor Darah Sedunia"],
+  ["06-21", "Hari Musik & Yoga Internasional"],
+  ["07-11", "Hari Populasi Dunia"],
+  ["07-30", "Hari Persahabatan Internasional"],
+  ["08-12", "Hari Remaja Internasional"],
+  ["08-19", "Hari Kemanusiaan Sedunia"],
+  ["09-08", "Hari Aksara Internasional"],
+  ["09-15", "Hari Demokrasi Internasional"],
+  ["09-21", "Hari Perdamaian Internasional"],
+  ["09-27", "Hari Pariwisata Dunia"],
+  ["10-01", "Hari Kopi & Lansia Internasional"],
+  ["10-05", "Hari Guru Sedunia (UNESCO)"],
+  ["10-10", "Hari Kesehatan Mental Sedunia"],
+  ["10-16", "Hari Pangan Sedunia"],
+  ["10-24", "Hari Perserikatan Bangsa-Bangsa (PBB)"],
+  ["11-10", "Hari Sains Sedunia untuk Perdamaian"],
+  ["11-14", "Hari Diabetes Sedunia"],
+  ["11-16", "Hari Toleransi Internasional"],
+  ["11-17", "Hari Pelajar Internasional"],
+  ["11-20", "Hari Anak Sedunia (UNICEF)"],
+  ["11-25", "Hari Guru & Anti-Kekerasan Perempuan"],
+  ["12-01", "Hari AIDS Sedunia"],
+  ["12-03", "Hari Disabilitas Internasional"],
+  ["12-09", "Hari Antikorupsi Hak Internasional"],
+  ["12-10", "Hari Hak Asasi Manusia Sedunia"],
+];
+
+const US_LOKAL_SKIP = /tax day|presidents|memorial day|veterans|columbus|indigenous|thanksgiving|independence day|flag day|inauguration|election|martin luther|juneteenth|groundhog|patriot|labor day|armed forces|pearl harbor|cinco de mayo|kwanzaa|daylight saving/i;
+const DUPLIKAT_ID_SKIP = /^(new year's day|new year's eve|christmas day|christmas eve|good friday|easter sunday)$/i;
+
+function buatGcalManager({ userDataDir, envGetter }) {
+  const cfgPath   = path.join(userDataDir, "gcal-config.json");
+  const cachePath = path.join(userDataDir, "gcal-cache.json");
+
+  let config = {
+    enableNasional: true,
+    enableInternasional: true,
+    icsUrl: "",
+    clientId: "",
+    clientSecret: "",
+    tokens: null, // { access_token, refresh_token, expiry_date, email }
+  };
+
+  let cache = {
+    holidayTs: 0,
+    nasional: [],      // [{ id, date: "YYYY-MM-DD", title, allDay: true, source: "nasional" }]
+    internasional: [], // [{ id, date: "YYYY-MM-DD", title, allDay: true, source: "internasional" }]
+    icsTs: 0,
+    icsEvents: [],     // [{ id, date: "YYYY-MM-DD", at, title, allDay, source: "gcal-ics" }]
+    oauthMonths: {},   // { "2026-11": { ts, events: [...] } }
+  };
+
+  try {
+    if (fs.existsSync(cfgPath)) config = { ...config, ...JSON.parse(fs.readFileSync(cfgPath, "utf8")) };
+  } catch {}
+  try {
+    if (fs.existsSync(cachePath)) cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath, "utf8")) };
+  } catch {}
+
+  function simpanConfig() {
+    try {
+      fs.mkdirSync(userDataDir, { recursive: true });
+      fs.writeFileSync(cfgPath, JSON.stringify(config, null, 2));
+    } catch {}
+  }
+
+  function simpanCache() {
+    try {
+      fs.mkdirSync(userDataDir, { recursive: true });
+      fs.writeFileSync(cachePath, JSON.stringify(cache));
+    } catch {}
+  }
+
+  function ambilKredensial() {
+    const cid = config.clientId || (envGetter && envGetter("GOOGLE_CLIENT_ID")) || "";
+    const sec = config.clientSecret || (envGetter && envGetter("GOOGLE_CLIENT_SECRET")) || "";
+    return { clientId: cid.trim(), clientSecret: sec.trim() };
+  }
+
+  // ==================== PARSER RFC 5545 ICAL (.ICS) ====================
+  function unescapeIcs(s) {
+    return String(s || "")
+      .replace(/\\n/gi, " ")
+      .replace(/\\,/g, ",")
+      .replace(/\\;/g, ";")
+      .replace(/\\\\/g, "\\")
+      .trim();
+  }
+
+  function formatYmd(d) {
+    return (
+      d.getFullYear() + "-" +
+      String(d.getMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getDate()).padStart(2, "0")
+    );
+  }
+
+  function uraiWaktuIcs(nilaiRaw) {
+    const val = String(nilaiRaw || "").trim();
+    if (/^\d{8}$/.test(val)) {
+      const y = val.slice(0, 4), m = val.slice(4, 6), d = val.slice(6, 8);
+      return { date: `${y}-${m}-${d}`, at: "", allDay: true };
+    }
+    const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/.exec(val);
+    if (m) {
+      const [, y, mo, da, hh, mm, ss, isUtc] = m;
+      const dt = isUtc
+        ? new Date(Date.UTC(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss)))
+        : new Date(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss));
+      return { date: formatYmd(dt), at: dt.toISOString(), allDay: false };
+    }
+    return null;
+  }
+
+  function parseIcsText(icsRaw, sourceTag) {
+    // Unfold RFC 5545 continuation lines (\r\n diikuti spasi/tab)
+    const unfolded = String(icsRaw || "").replace(/\r?\n[ \t]/g, "");
+    const lines = unfolded.split(/\r?\n/);
+    const hasil = [];
+    let cur = null;
+
+    for (const line of lines) {
+      if (line === "BEGIN:VEVENT") {
+        cur = {};
+        continue;
+      }
+      if (line === "END:VEVENT") {
+        if (cur && cur.start && cur.summary && cur.status !== "CANCELLED") {
+          const isTanggalMerah =
+            sourceTag === "nasional" &&
+            (/^hari libur/i.test(cur.desc || "") || (!cur.desc && !/malam /i.test(cur.summary || "")) || /cuti bersama/i.test(cur.summary || ""));
+          const item = {
+            id: sourceTag + ":" + (cur.uid || cur.start.date + ":" + cur.summary),
+            date: cur.start.date,
+            at: cur.start.at,
+            allDay: cur.start.allDay,
+            title: cur.summary,
+            tanggalMerah: isTanggalMerah,
+            rrule: cur.rrule || "",
+            source: sourceTag,
+          };
+          hasil.push(item);
+
+          // Ekspansi sederhana untuk RRULE:FREQ=YEARLY ke tahun sekitar (2025..2028)
+          if (/FREQ=YEARLY/i.test(item.rrule)) {
+            const mmdd = item.date.slice(5);
+            for (const yr of [2025, 2026, 2027, 2028]) {
+              const targetDate = `${yr}-${mmdd}`;
+              if (targetDate !== item.date) {
+                hasil.push({
+                  ...item,
+                  id: item.id + ":" + yr,
+                  date: targetDate,
+                  at: item.at ? `${yr}-${mmdd}` + item.at.slice(10) : "",
+                });
+              }
+            }
+          }
+        }
+        cur = null;
+        continue;
+      }
+      if (!cur) continue;
+      const sep = line.indexOf(":");
+      if (sep < 0) continue;
+      const keyPart = line.slice(0, sep).toUpperCase();
+      const valPart = line.slice(sep + 1);
+      const prop = keyPart.split(";")[0];
+
+      if (prop === "SUMMARY") cur.summary = unescapeIcs(valPart);
+      else if (prop === "DESCRIPTION") cur.desc = unescapeIcs(valPart);
+      else if (prop === "UID") cur.uid = valPart.trim();
+      else if (prop === "STATUS") cur.status = valPart.trim().toUpperCase();
+      else if (prop === "RRULE") cur.rrule = valPart.trim();
+      else if (prop === "DTSTART") cur.start = uraiWaktuIcs(valPart);
+    }
+    return hasil;
+  }
+
+  // ==================== 1. SINKRON LIBUR NASIONAL & INTERNASIONAL GOOGLE ====================
+  let sedangMuatLibur = null;
+  async function pastikanLiburSegar(paksa = false) {
+    const umur = Date.now() - (cache.holidayTs || 0);
+    if (!paksa && umur < 6 * 3600_000 && cache.nasional.length > 0) return;
+    if (sedangMuatLibur) return sedangMuatLibur;
+
+    sedangMuatLibur = (async () => {
+      try {
+        const [rId, rIntl] = await Promise.all([
+          fetch(FEED_NASIONAL_ID, { signal: AbortSignal.timeout(9000) }).catch(() => null),
+          fetch(FEED_INTL_GOOGLE, { signal: AbortSignal.timeout(9000) }).catch(() => null),
+        ]);
+
+        if (rId && rId.ok) {
+          const teksId = await rId.text();
+          const parsed = parseIcsText(teksId, "nasional");
+          if (parsed.length > 0) cache.nasional = parsed;
+        }
+
+        const intlGabung = [];
+        const sudahAda = new Set();
+        if (rIntl && rIntl.ok) {
+          const teksIntl = await rIntl.text();
+          for (const ev of parseIcsText(teksIntl, "internasional")) {
+            if (US_LOKAL_SKIP.test(ev.title) || DUPLIKAT_ID_SKIP.test(ev.title)) continue;
+            const k = ev.date + "|" + ev.title.toLowerCase();
+            if (!sudahAda.has(k)) {
+              sudahAda.add(k);
+              intlGabung.push(ev);
+            }
+          }
+        }
+        // Tambahkan hari peringatan internasional PBB (2025..2028)
+        for (const yr of [2025, 2026, 2027, 2028]) {
+          for (const [mmdd, nama] of HARI_INTERNASIONAL_TAHUNAN) {
+            const dt = `${yr}-${mmdd}`;
+            const k = dt + "|" + nama.toLowerCase();
+            if (!sudahAda.has(k)) {
+              sudahAda.add(k);
+              intlGabung.push({
+                id: `intl:${dt}:${nama}`,
+                date: dt,
+                at: "",
+                allDay: true,
+                title: nama,
+                source: "internasional",
+              });
+            }
+          }
+        }
+        if (intlGabung.length > 0) cache.internasional = intlGabung;
+        cache.holidayTs = Date.now();
+        simpanCache();
+      } catch {}
+      sedangMuatLibur = null;
+    })();
+    return sedangMuatLibur;
+  }
+
+  // ==================== 2. SINKRON LINK .ICS PRIBADI GOOGLE CALENDAR ====================
+  async function sinkronIcsPribadi(paksa = false) {
+    let url = String(config.icsUrl || "").trim();
+    if (!url) {
+      cache.icsEvents = [];
+      return { ok: true, count: 0 };
+    }
+    if (url.startsWith("webcal://")) url = "https://" + url.slice(9);
+    const umur = Date.now() - (cache.icsTs || 0);
+    if (!paksa && umur < 3 * 60_000 && cache.icsEvents.length > 0) {
+      return { ok: true, count: cache.icsEvents.length };
+    }
+
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!r.ok) return { ok: false, error: "Gagal mengambil URL .ics (HTTP " + r.status + ")" };
+      const teks = await r.text();
+      if (!teks.includes("BEGIN:VCALENDAR")) {
+        return { ok: false, error: "URL bukan berkas iCal (.ics) Google Calendar yang valid" };
+      }
+      cache.icsEvents = parseIcsText(teks, "gcal-ics");
+      cache.icsTs = Date.now();
+      simpanCache();
+      return { ok: true, count: cache.icsEvents.length };
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
+  }
+
+  // ==================== 3. OAUTH 2.0 GOOGLE CALENDAR API V3 (2 ARAH!) ====================
+  async function pastikanTokenValid() {
+    const tok = config.tokens;
+    if (!tok || !tok.access_token) return null;
+    if (tok.expiry_date && Date.now() < tok.expiry_date - 45_000) return tok.access_token;
+    if (!tok.refresh_token) return tok.access_token;
+
+    const { clientId, clientSecret } = ambilKredensial();
+    if (!clientId) return null;
+
+    try {
+      const body = new URLSearchParams({
+        client_id: clientId,
+        refresh_token: tok.refresh_token,
+        grant_type: "refresh_token",
+      });
+      if (clientSecret) body.set("client_secret", clientSecret);
+
+      const r = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return null;
+      const j = await r.json();
+      config.tokens = {
+        ...tok,
+        access_token: j.access_token,
+        expiry_date: Date.now() + (Number(j.expires_in) || 3500) * 1000,
+      };
+      simpanConfig();
+      return config.tokens.access_token;
+    } catch {
+      return null;
+    }
+  }
+
+  async function loginOAuth(shell) {
+    const { clientId, clientSecret } = ambilKredensial();
+    if (!clientId) {
+      return {
+        ok: false,
+        error: "Masukkan Google Client ID terlebih dahulu (atau gunakan link .ics instan di bawahnya).",
+      };
+    }
+
+    const verifier = crypto.randomBytes(32).toString("base64url");
+    const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+    const state = crypto.randomBytes(16).toString("hex");
+
+    return new Promise((resolve) => {
+      let selesai = false;
+      const akhiri = (hasil, srv) => {
+        if (selesai) return;
+        selesai = true;
+        try { srv.close(); } catch {}
+        resolve(hasil);
+      };
+
+      const server = http.createServer(async (req, res) => {
+        try {
+          const u = new URL(req.url, "http://127.0.0.1");
+          if (u.pathname !== "/oauth2callback") {
+            res.writeHead(404);
+            res.end();
+            return;
+          }
+          const code = u.searchParams.get("code");
+          const st   = u.searchParams.get("state");
+          const err  = u.searchParams.get("error");
+
+          if (err || !code || st !== state) {
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+            res.end("<body style='background:#0b0e11;color:#ff7b88;font-family:sans-serif;display:grid;place-items:center;height:90vh'><div><h2>Login dibatalkan</h2><p>Silakan kembali ke LockIn Dynamic Island.</p></div></body>");
+            return akhiri({ ok: false, error: err || "Otorisasi gagal" }, server);
+          }
+
+          const port = server.address().port;
+          const redirectUri = `http://127.0.0.1:${port}/oauth2callback`;
+          const body = new URLSearchParams({
+            code,
+            client_id: clientId,
+            redirect_uri: redirectUri,
+            grant_type: "authorization_code",
+            code_verifier: verifier,
+          });
+          if (clientSecret) body.set("client_secret", clientSecret);
+
+          const tr = await fetch("https://oauth2.googleapis.com/token", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: body.toString(),
+          });
+          const tj = await tr.json();
+          if (!tr.ok || !tj.access_token) {
+            res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+            res.end("<body style='background:#0b0e11;color:#ff7b88;font-family:sans-serif;display:grid;place-items:center;height:90vh'><div><h2>Gagal menukar token</h2><p>" + String(tj.error_description || tj.error || "Periksa Client Secret") + "</p></div></body>");
+            return akhiri({ ok: false, error: tj.error_description || tj.error || "Gagal token" }, server);
+          }
+
+          // Ambil alamat email akun Google
+          let email = "Akun Google";
+          try {
+            const ur = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+              headers: { Authorization: "Bearer " + tj.access_token },
+            });
+            if (ur.ok) {
+              const uj = await ur.json();
+              if (uj.email) email = uj.email;
+            }
+          } catch {}
+
+          config.tokens = {
+            access_token: tj.access_token,
+            refresh_token: tj.refresh_token || (config.tokens && config.tokens.refresh_token) || "",
+            expiry_date: Date.now() + (Number(tj.expires_in) || 3500) * 1000,
+            email,
+          };
+          cache.oauthMonths = {};
+          simpanConfig();
+          simpanCache();
+
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end("<body style='background:#0b0e11;color:#a5f0f5;font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:90vh;text-align:center'><div><h2>✓ Google Calendar Terhubung!</h2><p style='color:#ccc'>Akun <b>" + email + "</b> siap disinkronkan.<br>Kamu bisa menutup tab browser ini.</p></div></body>");
+          akhiri({ ok: true, email }, server);
+        } catch (e) {
+          akhiri({ ok: false, error: String(e.message || e) }, server);
+        }
+      });
+
+      server.listen(0, "127.0.0.1", () => {
+        const port = server.address().port;
+        const redirectUri = `http://127.0.0.1:${port}/oauth2callback`;
+        const authParams = new URLSearchParams({
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          response_type: "code",
+          scope: "openid email https://www.googleapis.com/auth/calendar.events",
+          access_type: "offline",
+          prompt: "consent",
+          state,
+          code_challenge: challenge,
+          code_challenge_method: "S256",
+        });
+        shell.openExternal("https://accounts.google.com/o/oauth2/v2/auth?" + authParams.toString());
+      });
+
+      setTimeout(() => akhiri({ ok: false, error: "Waktu tunggu login habis (2 menit)" }, server), 120_000);
+    });
+  }
+
+  async function ambilEventOAuthBulan(ym, paksa = false) {
+    const token = await pastikanTokenValid();
+    if (!token) return [];
+    const entry = cache.oauthMonths[ym];
+    if (!paksa && entry && Date.now() - entry.ts < 2 * 60_000) return entry.events;
+
+    try {
+      const [th, bl] = ym.split("-").map(Number);
+      const tMin = new Date(th, bl - 1, -7).toISOString();
+      const tMax = new Date(th, bl, 10).toISOString();
+      const q = new URLSearchParams({
+        timeMin: tMin,
+        timeMax: tMax,
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "250",
+      });
+      const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?" + q.toString(), {
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return (entry && entry.events) || [];
+      const j = await r.json();
+      const events = [];
+      for (const it of j.items || []) {
+        if (it.status === "cancelled" || !it.summary) continue;
+        const st = it.start || {};
+        if (st.date) {
+          events.push({
+            id: "gcal:" + it.id,
+            date: st.date,
+            at: "",
+            allDay: true,
+            title: it.summary,
+            source: "gcal-oauth",
+          });
+        } else if (st.dateTime) {
+          const dt = new Date(st.dateTime);
+          events.push({
+            id: "gcal:" + it.id,
+            date: formatYmd(dt),
+            at: dt.toISOString(),
+            allDay: false,
+            title: it.summary,
+            source: "gcal-oauth",
+          });
+        }
+      }
+      cache.oauthMonths[ym] = { ts: Date.now(), events };
+      simpanCache();
+      return events;
+    } catch {
+      return (entry && entry.events) || [];
+    }
+  }
+
+  // Tulis balik jadwal/tugas baru ke Google Calendar utama pengguna bila OAuth terhubung!
+  async function tambahEventKeOAuth({ title, when }) {
+    const token = await pastikanTokenValid();
+    if (!token || !title || !when) return { synced: false };
+    try {
+      const startDt = new Date(when.length === 16 ? when + ":00" : when);
+      const endDt = new Date(startDt.getTime() + 3600_000);
+      const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          summary: title,
+          start: { dateTime: startDt.toISOString() },
+          end: { dateTime: endDt.toISOString() },
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) return { synced: false };
+      cache.oauthMonths = {};
+      return { synced: true };
+    } catch {
+      return { synced: false };
+    }
+  }
+
+  // ==================== GABUNGKAN SEMUA AGENDA KE BULAN KALENDER ====================
+  async function ambilDataBulanGabungan(ym, paksa = false) {
+    await Promise.all([
+      pastikanLiburSegar(paksa),
+      config.icsUrl ? sinkronIcsPribadi(paksa) : Promise.resolve(),
+    ]);
+    const oauthEvents = config.tokens ? await ambilEventOAuthBulan(ym, paksa) : [];
+
+    // Ambil rentang sekitar bulan ym supaya sel tanggal luar bulan (42 hari) juga terisi penuh!
+    const [th, bl] = ym.split("-").map(Number);
+    const batasAwal  = formatYmd(new Date(th, bl - 1, -10));
+    const batasAkhir = formatYmd(new Date(th, bl, 14));
+
+    const petaHari = {}; // { "YYYY-MM-DD": { acara: [], libur: [] } }
+    const catat = (ev, sebagaiLibur) => {
+      if (!ev.date || ev.date < batasAwal || ev.date > batasAkhir) return;
+      if (!petaHari[ev.date]) petaHari[ev.date] = { acara: [], libur: [] };
+      if (sebagaiLibur) {
+        if (!petaHari[ev.date].libur.some((x) => x.title.toLowerCase() === ev.title.toLowerCase())) {
+          petaHari[ev.date].libur.push(ev);
+        }
+      } else {
+        if (!petaHari[ev.date].acara.some((x) => x.title === ev.title && x.at === ev.at)) {
+          petaHari[ev.date].acara.push(ev);
+        }
+      }
+    };
+
+    if (config.enableNasional) {
+      for (const ev of cache.nasional) catat(ev, true);
+    }
+    if (config.enableInternasional) {
+      for (const ev of cache.internasional) catat(ev, true);
+    }
+    for (const ev of cache.icsEvents) catat(ev, false);
+    for (const ev of oauthEvents) catat(ev, false);
+
+    // Daftar libur mendatang lintas tahun untuk countdown "Libur: ..."
+    const semuaLibur = []
+      .concat(config.enableNasional ? cache.nasional : [])
+      .concat(config.enableInternasional ? cache.internasional : [])
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    return { petaHari, semuaLibur };
+  }
+
+  function statusRingkas() {
+    const { clientId, clientSecret } = ambilKredensial();
+    return {
+      enableNasional: !!config.enableNasional,
+      enableInternasional: !!config.enableInternasional,
+      nasionalCount: cache.nasional.length,
+      internasionalCount: cache.internasional.length,
+      icsUrl: config.icsUrl || "",
+      icsCount: cache.icsEvents.length,
+      hasClientId: !!clientId,
+      clientId: config.clientId || "",
+      hasClientSecret: !!clientSecret,
+      oauthConnected: !!(config.tokens && config.tokens.access_token),
+      oauthEmail: (config.tokens && config.tokens.email) || "",
+    };
+  }
+
+  async function perbaruiSetelan(baru) {
+    if (typeof baru.enableNasional === "boolean") config.enableNasional = baru.enableNasional;
+    if (typeof baru.enableInternasional === "boolean") config.enableInternasional = baru.enableInternasional;
+    if (typeof baru.clientId === "string") config.clientId = baru.clientId.trim();
+    if (typeof baru.clientSecret === "string") config.clientSecret = baru.clientSecret.trim();
+    let hasilIcs = { ok: true };
+    if (typeof baru.icsUrl === "string") {
+      const berubah = baru.icsUrl.trim() !== config.icsUrl;
+      config.icsUrl = baru.icsUrl.trim();
+      if (berubah) {
+        cache.icsTs = 0;
+        hasilIcs = await sinkronIcsPribadi(true);
+      }
+    }
+    simpanConfig();
+    if (!hasilIcs.ok) return { ok: false, error: hasilIcs.error, status: statusRingkas() };
+    return { ok: true, status: statusRingkas() };
+  }
+
+  function putuskanOAuth() {
+    config.tokens = null;
+    cache.oauthMonths = {};
+    simpanConfig();
+    simpanCache();
+    return { ok: true, status: statusRingkas() };
+  }
+
+  // Mulai pemanasan cache libur Google di background saat start
+  pastikanLiburSegar(false);
+
+  return {
+    statusRingkas,
+    perbaruiSetelan,
+    loginOAuth,
+    putuskanOAuth,
+    ambilDataBulanGabungan,
+    tambahEventKeOAuth,
+    sinkronSekarang: async (ym) => {
+      await pastikanLiburSegar(true);
+      if (config.icsUrl) await sinkronIcsPribadi(true);
+      if (config.tokens && ym) await ambilEventOAuthBulan(ym, true);
+      return { ok: true, status: statusRingkas() };
+    },
+  };
+}
+
+module.exports = { buatGcalManager };

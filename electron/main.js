@@ -2,6 +2,7 @@ const { app, BrowserWindow, globalShortcut, screen, ipcMain, session, desktopCap
 const path = require("path");
 const fs = require("fs");
 const { spawn, execFile } = require("child_process");
+const { buatGcalManager } = require("./gcal");
 const os = require("os");
 const LOG = path.join(os.tmpdir(), "lockin-main.log");
 const log = (m) => {
@@ -92,10 +93,30 @@ function simpanPrefs() {
   }
 }
 
-function ukuranJendela() {
-  const [w, h] = UKURAN[prefs.mode] || UKURAN.sedang;
+let viewAktif = "kalender";
+let capsuleMode = "normal"; // normal(207x27) | idle(78x21) | musik(326x42) | rekam(326x42) | toast(295x53)
+
+function ukuranJendela(nama) {
+  const view = nama || viewAktif;
+  const [wBase] = UKURAN[prefs.mode] || UKURAN.sedang;
+  const rasio = { kecil: 0.892, sedang: 1, besar: 1.184 }[prefs.mode] || 1;
   const s = Math.min(1.5, Math.max(0.75, Number(prefs.scale) || 1));
-  return { w: Math.round(w * s) + JENDELA_MARGIN, h: Math.round(h * s) + JENDELA_MARGIN };
+  const hBase = Math.round(((typeof TINGGI !== "undefined" && TINGGI[view]) || 275) * rasio);
+  return { w: Math.round(wBase * s) + JENDELA_MARGIN, h: Math.round(hBase * s) + JENDELA_MARGIN };
+}
+
+// Kotak yang boleh menangkap klik saat panel tertutup (kapsul lebih kecil dari jendela).
+function kotakKapsul() {
+  if (expanded) {
+    const [wBase] = UKURAN[prefs.mode] || UKURAN.sedang;
+    const rasio = { kecil: 0.892, sedang: 1, besar: 1.184 }[prefs.mode] || 1;
+    const s = Math.min(1.5, Math.max(0.75, Number(prefs.scale) || 1));
+    return [Math.round(wBase * s), Math.round(((TINGGI[viewAktif] || 275) * rasio) * s)];
+  }
+  if (capsuleMode === "musik" || capsuleMode === "rekam") return [326, 42];
+  if (capsuleMode === "toast") return [295, 53];
+  if (capsuleMode === "idle") return [78, 21];
+  return [207, 27];
 }
 
 function posisiX(w) {
@@ -186,6 +207,76 @@ function pasangPenjaga(win) {
   } catch {}
 }
 
+// ==================== GOOGLE CALENDAR (libur RI/internasional, .ics, OAuth 2-arah) ====================
+let gcal = null;
+function getGcal() {
+  if (!gcal) {
+    gcal = buatGcalManager({
+      userDataDir: app.getPath("userData"),
+      envGetter: (k) => process.env[k] || env(k) || "",
+    });
+  }
+  return gcal;
+}
+
+// ==================== DAEMON POWERSHELL MENETAP (satu proses, tanpa spawn berulang) ====================
+let daemonProc = null;
+let daemonSeq = 1;
+let daemonBuf = "";
+const daemonPending = new Map();
+
+function startDaemon() {
+  if (daemonProc) return;
+  const skrip = path.join(__dirname, "daemon.ps1");
+  if (!fs.existsSync(skrip)) { console.log("DAEMON tidak ada: " + skrip); return; }
+  daemonProc = spawn("powershell.exe",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", skrip],
+    { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+  daemonProc.stdout.setEncoding("utf8");
+  daemonProc.stdout.on("data", (chunk) => {
+    daemonBuf += chunk;
+    let idx;
+    while ((idx = daemonBuf.indexOf("\n")) >= 0) {
+      const line = daemonBuf.slice(0, idx).trim();
+      daemonBuf = daemonBuf.slice(idx + 1);
+      if (!line) continue;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.id && daemonPending.has(msg.id)) {
+          const { resolve, timer } = daemonPending.get(msg.id);
+          clearTimeout(timer);
+          daemonPending.delete(msg.id);
+          resolve(msg.data);
+        }
+      } catch {}
+    }
+  });
+  daemonProc.on("exit", () => {
+    daemonProc = null;
+    for (const [, v] of daemonPending) { clearTimeout(v.timer); v.resolve(null); }
+    daemonPending.clear();
+    if (!app.isQuitting) setTimeout(startDaemon, 1200);
+  });
+  console.log("DAEMON mulai");
+}
+
+function callDaemon(payload, timeoutMs = 4500) {
+  startDaemon();
+  return new Promise((resolve) => {
+    if (!daemonProc || !daemonProc.stdin.writable) return resolve(null);
+    const id = daemonSeq++;
+    const timer = setTimeout(() => { daemonPending.delete(id); resolve(null); }, timeoutMs);
+    daemonPending.set(id, { resolve, timer });
+    try {
+      daemonProc.stdin.write(JSON.stringify({ id, ...payload }) + "\n");
+    } catch {
+      clearTimeout(timer);
+      daemonPending.delete(id);
+      resolve(null);
+    }
+  });
+}
+
 function createPill() {
   const { w, h } = ukuranJendela();
   pillWindow = new BrowserWindow({
@@ -211,8 +302,9 @@ function createPill() {
 
   pasangPenjaga(pillWindow);
 
-  // Jendela selebar 520px, tapi hanya pulau kecil yang boleh menangkap klik.
-  pillWindow.setIgnoreMouseEvents(true, { forward: true });
+  // Jendela lebih lebar dari pulau. JANGAN pakai { forward: true }: itu memasang
+  // hook mouse global di Windows dan membuat kursor patah-patah. Cukup polling ringan.
+  pillWindow.setIgnoreMouseEvents(true);
 
   // Jangan pernah hilang di belakang jendela lain.
   pillWindow.setAlwaysOnTop(true, "screen-saver");
@@ -227,6 +319,9 @@ function createPill() {
   pillWindow.loadFile(path.join(__dirname, "pill.html"));
 
   pillWindow.on("closed", () => { pillWindow = null; });
+  if (!global.__lockinKursor) {
+    global.__lockinKursor = setInterval(cekKursorRingan, 75);
+  }
   // Kalau renderer mati (crash), jendela dibuat ulang supaya pulau tak hilang diam-diam.
   pillWindow.webContents.on("render-process-gone", (_e, d) => {
     console.log("PILL renderer gone: " + JSON.stringify(d));
@@ -366,6 +461,8 @@ function cekFullscreen() {
 setInterval(cekFullscreen, 5000);
 
 app.whenReady().then(async () => {
+  startDaemon();
+  try { getGcal(); } catch (e) { console.log("GCAL init gagal: " + e.message); }
   await startServer();
   // Server Action punya ID yang berubah tiap build. Cache lama = tombol diam
   // ("Memeriksa...") karena JS lama memanggil aksi yang sudah tidak ada.
@@ -483,7 +580,9 @@ ipcMain.on("pill:open", (_e, route) => {
 });
 // Tutup pill = sembunyikan saja. App tetap hidup (musik/rapat/notif lanjut).
 // Tombol media Windows: 179 play/pause, 176 next, 177 prev.
-ipcMain.handle("pill:media", async (_e, aksi) => {
+ipcMain.handle("pill:media", async (_e, aksi, nilai) => {
+  const d = await callDaemon({ op: "mediaCtl", aksi, nilai }, 2500);
+  if (d && d.ok) return d;
   const kode = { play: 179, pause: 179, next: 176, prev: 177 }[String(aksi)];
   if (!kode) return { ok: false };
   try {
@@ -502,18 +601,66 @@ ipcMain.handle("pill:media", async (_e, aksi) => {
 });
 
 
+// ==================== HOVER TANPA HOOK MOUSE GLOBAL ====================
+let ignoreNow = true;
+let hoverOpenTimer = null;
+
+function setIgnoreSafe(ignore) {
+  if (!pillWindow || pillWindow.isDestroyed() || ignore === ignoreNow) return;
+  ignoreNow = ignore;
+  pillWindow.setIgnoreMouseEvents(ignore);
+}
+
+function cekKursorRingan() {
+  if (!pillWindow || pillWindow.isDestroyed() || !pillWindow.isVisible()) return;
+  const pt = screen.getCursorScreenPoint();
+  const b = pillWindow.getBounds();
+  const [iw, ih] = kotakKapsul();
+  const left = b.x + Math.round((b.width - iw) / 2);
+  const top = b.y + 4;
+  const diDalam = pt.x >= left - 4 && pt.x <= left + iw + 4 && pt.y >= top - 4 && pt.y <= top + ih + 6;
+  setIgnoreSafe(!diDalam);
+
+  if (diDalam && !expanded) {
+    if (capsuleMode === "idle" && pillWindow) pillWindow.webContents.send("pill:wake");
+    if (!hoverOpenTimer) {
+      hoverOpenTimer = setTimeout(() => {
+        hoverOpenTimer = null;
+        setExpanded(true);
+      }, 400);
+    }
+  } else if (!diDalam && hoverOpenTimer) {
+    clearTimeout(hoverOpenTimer);
+    hoverOpenTimer = null;
+  }
+}
+
+ipcMain.on("pill:capsule", (_e, mode) => { capsuleMode = String(mode || "normal"); });
+
+ipcMain.handle("pill:sysinfo", async () => {
+  const d = await callDaemon({ op: "sysinfo" }, 3000);
+  return d || {};
+});
+
+// Padding kapsul mengubah ukuran jendela agar bayangan tak terpotong.
+const KAPSUL_W = { idle: 78, normal: 207, musik: 326, rekam: 326, toast: 295 };
+ipcMain.handle("pill:capsulebobot", (_e, mode) => ({ ok: true, w: KAPSUL_W[mode] || 207 }));
+
 // ---------- ukuran jendela per tampilan (desain Figma) ----------
-const TINGGI = { kalender: 275, agent: 190, meeting: 190, kontrol: 217 };
+const TINGGI = { kalender: 275, agent: 190, meeting: 190, kontrol: 217, musik: 295 };
 ipcMain.handle("pill:view", (_e, nama) => {
-  if (!pillWindow) return { ok: false };
-  const h = TINGGI[nama] || TINGGI.kalender;
-  const { w } = ukuranJendela();
-  pillWindow.setBounds({ x: posisiX(w), y: 0, width: w, height: h });
+  viewAktif = TINGGI[nama] ? nama : "kalender";
+  const { w, h } = ukuranJendela(viewAktif);
+  if (pillWindow) pillWindow.setBounds({ x: posisiX(w), y: 0, width: w, height: h });
   return { ok: true, h };
 });
 
 // ---------- aksi sistem dari panel Kontrol ----------
 ipcMain.handle("pill:aksi", async (_e, aksi, nilai) => {
+  if (aksi !== "settings") {
+    const d = await callDaemon({ op: aksi, nilai }, 4500);
+    if (d && typeof d === "object" && d.ok) return d;
+  }
   const pw = (skrip) =>
     new Promise((res, rej) =>
       execFile("powershell.exe", ["-NoProfile", "-Command", skrip], { windowsHide: true, timeout: 8000 },
@@ -594,7 +741,16 @@ ipcMain.handle("island:data", async () => {
       cache: "no-store",
     });
     if (!r.ok) return { error: "belum login (" + r.status + ")" };
-    return await r.json();
+    const data = await r.json();
+    try {
+      const hariIni = String(data?.now || new Date().toISOString()).slice(0, 10);
+      const g = await getGcal().ambilDataBulanGabungan(hariIni.slice(0, 7), false);
+      const gh = (g.petaHari && g.petaHari[hariIni]) || { acara: [], libur: [] };
+      data.todayEvents = [...(data.todayEvents || []), ...(gh.acara || [])];
+      data.todayHolidays = gh.libur || [];
+      data.gcal = getGcal().statusRingkas();
+    } catch {}
+    return data;
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
@@ -615,6 +771,12 @@ async function apiJalan(pathUrl, opts = {}) {
 ipcMain.handle("pill:create", async (_e, isi) => {
   try {
     const r = await apiJalan("/api/pill/create", { method: "POST", body: JSON.stringify(isi) });
+    if (r.ok) {
+      try {
+        const when = isi?.when || isi?.at;
+        if (when) getGcal().tambahEventKeOAuth({ title: isi?.title, when: String(when) }).catch(() => {});
+      } catch {}
+    }
     return r.ok ? { ok: true, ...r.data } : { error: r.data?.error || "gagal (" + r.status + ")" };
   } catch (e) {
     return { error: String((e && e.message) || e) };
@@ -671,7 +833,24 @@ ipcMain.handle("pill:meeting", async (_e, data) => {
 ipcMain.handle("pill:month", async (_e, ym) => {
   try {
     const r = await apiJalan("/api/pill/month?ym=" + encodeURIComponent(ym || ""));
-    return r.ok ? r.data : { error: r.data?.error || "gagal (" + r.status + ")" };
+    if (!r.ok) return { error: r.data?.error || "gagal (" + r.status + ")" };
+    const data = r.data || {};
+    try {
+      const target = data.ym || ym || new Date().toISOString().slice(0, 7);
+      const g = await getGcal().ambilDataBulanGabungan(target, false);
+      data.hari = data.hari || {};
+      for (const [tgl, obj] of Object.entries(g.petaHari || {})) {
+        const ada = data.hari[tgl] || { tugas: [], acara: [] };
+        data.hari[tgl] = {
+          tugas: ada.tugas || [],
+          acara: [...(ada.acara || []), ...(obj.acara || [])],
+          libur: obj.libur || [],
+        };
+      }
+      data.semuaLibur = g.semuaLibur || [];
+      data.gcal = getGcal().statusRingkas();
+    } catch {}
+    return data;
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
@@ -698,6 +877,21 @@ async function cekPillAktif() {
 }
 setInterval(cekPillAktif, 20000);
 
+// Notifikasi baru → kartu toast di pill (tanpa membuka panel).
+let notifBelumTerakhir = -1;
+setInterval(async () => {
+  try {
+    const r = await apiJalan("/api/pill/notif");
+    if (!r.ok) return;
+    const belum = Number(r.data?.belum || 0);
+    if (notifBelumTerakhir >= 0 && belum > notifBelumTerakhir && pillWindow && !expanded) {
+      const row = (r.data?.rows || [])[0];
+      if (row) pillWindow.webContents.send("pill:toast", row);
+    }
+    notifBelumTerakhir = belum;
+  } catch {}
+}, 45000);
+
 
 // ---- Musik: lagu yang sedang diputar di Windows (YouTube Music, Spotify, dll) ----
 function bacaMediaSekarang() {
@@ -718,57 +912,144 @@ function bacaMediaSekarang() {
   });
 }
 
+let cachedTrackKey = "";
+let cachedSampul = "";
+
 ipcMain.handle("media:now", async () => {
   try {
+    const m = await callDaemon({ op: "media" }, 2500);
+    if (m && m.ada) {
+      if (m.trackKey !== cachedTrackKey) {
+        cachedTrackKey = m.trackKey || "";
+        cachedSampul = m.sampul || "";
+      }
+      return { ...m, sampul: m.sampul || cachedSampul };
+    }
+    if (m && m.ada === false) return { ada: false };
     return await bacaMediaSekarang();
   } catch {
     return { ada: false };
   }
 });
 
-// Lirik sinkron dari lrclib.net (gratis, tanpa kunci). Hasil disimpan sebentar.
+// ==================== PENCARIAN LIRIK PINTAR (LRCLIB get + search) ====================
 const cacheLirik = new Map();
+
+function bersihkanJudul(s) {
+  return String(s || "")
+    .replace(/\[[^\]]*(official|lyric|video|audio|mv|visualizer|hd|4k|hq|live)[^\]]*\]/gi, "")
+    .replace(/\([^)]*(official|lyric|video|audio|mv|visualizer|hd|4k|hq|feat\.?|ft\.?)[^)]*\)/gi, "")
+    .replace(/\s*\|\s*.*$/g, "")
+    .replace(/\s+-\s+(official\s+)?(music\s+|lyric\s+)?video.*$/gi, "")
+    .replace(/\s+(feat\.?|ft\.?)\s+.*$/gi, "")
+    .replace(/\s{2,}/g, " ").trim();
+}
+function bersihkanArtis(s) {
+  return String(s || "").replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "")
+    .replace(/\s*(,|&| x | feat\.?| ft\.?).*$/i, "").replace(/^\./, "").trim();
+}
+function normKata(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
 function uraiLrc(lrc) {
-  return String(lrc || "")
-    .split(/\r?\n/)
-    .map((baris) => {
-      const m = /^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$/.exec(baris.trim());
-      if (!m) return null;
-      const detik = Number(m[1]) * 60 + Number(m[2]) + Number(m[3].padEnd(3, "0")) / 1000;
-      const teks = m[4].trim();
-      return teks ? { t: detik, teks } : null;
-    })
-    .filter(Boolean);
+  const hasil = [];
+  const baris = String(lrc || "").split(/\r?\n/);
+  const tagRe = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+  for (const b of baris) {
+    const line = b.trim();
+    if (!line) continue;
+    tagRe.lastIndex = 0;
+    const waktu = [];
+    let m;
+    while ((m = tagRe.exec(line)) !== null) {
+      waktu.push(Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3].padEnd(3, "0")) / 1000 : 0));
+    }
+    if (!waktu.length) continue;
+    const teks = line.replace(/\[[^\]]*\]/g, "").trim();
+    if (!teks) continue;
+    if (/^(lirik oleh|lyrics by|synced by|www\.|http)/i.test(teks)) continue;
+    for (const w of waktu) hasil.push({ t: w, teks });
+  }
+  hasil.sort((a, b) => a.t - b.t);
+  return hasil;
 }
 
 ipcMain.handle("media:lirik", async (_e, isi) => {
-  const artis = String(isi?.artis || "").trim();
-  const judul = String(isi?.judul || "").trim();
-  if (!judul) return { baris: [] };
-  const kunci = artis + "|" + judul;
+  const rawJudul = String(isi?.judul || "").trim();
+  const rawArtis = String(isi?.artis || "").trim();
+  const durasi = Number(isi?.durasi) || 0;
+  if (!rawJudul) return { baris: [], polos: "" };
+
+  const kunci = `${rawArtis}|${rawJudul}|${Math.round(durasi)}`;
   if (cacheLirik.has(kunci)) return cacheLirik.get(kunci);
 
-  try {
-    const url =
-      "https://lrclib.net/api/get?artist_name=" + encodeURIComponent(artis) +
-      "&track_name=" + encodeURIComponent(judul);
-    const r = await fetch(url, { signal: AbortSignal.timeout(9000) });
-    if (!r.ok) {
-      const kosong = { baris: [] };
-      cacheLirik.set(kunci, kosong);
-      return kosong;
+  let judulBersih = bersihkanJudul(rawJudul);
+  let artisBersih = bersihkanArtis(rawArtis);
+  if (judulBersih.includes(" - ")) {
+    const bagian = judulBersih.split(" - ").map((x) => x.trim()).filter(Boolean);
+    if (bagian.length >= 2) {
+      if (!artisBersih || normKata(rawArtis).includes(normKata(bagian[0])) || rawArtis.endsWith("Official")) {
+        artisBersih = bersihkanArtis(bagian[0]);
+      }
+      judulBersih = bersihkanJudul(bagian.slice(1).join(" - "));
     }
-    const j = await r.json();
-    const hasil = { baris: uraiLrc(j.syncedLyrics), polos: j.plainLyrics || "" };
-    cacheLirik.set(kunci, hasil);
-    return hasil;
-  } catch {
-    return { baris: [] };
   }
+
+  const simpan = (item) => {
+    const out = { baris: item ? uraiLrc(item.syncedLyrics) : [], polos: (item && item.plainLyrics) || "" };
+    cacheLirik.set(kunci, out);
+    return out;
+  };
+
+  try {
+    if (artisBersih && judulBersih) {
+      const p1 = new URLSearchParams({ artist_name: rawArtis, track_name: judulBersih });
+      if (durasi > 15) p1.set("duration", String(Math.round(durasi)));
+      const r1 = await fetch("https://lrclib.net/api/get?" + p1.toString(), { signal: AbortSignal.timeout(5000) }).catch(() => null);
+      if (r1 && r1.ok) {
+        const j1 = await r1.json();
+        if (j1 && j1.syncedLyrics) return simpan(j1);
+      }
+    }
+    const targetJ = normKata(judulBersih);
+    const targetA = normKata(artisBersih || rawArtis);
+    for (const q of [`${judulBersih} ${artisBersih}`.trim(), judulBersih].filter((v, i, a) => v && a.indexOf(v) === i)) {
+      const rs = await fetch("https://lrclib.net/api/search?q=" + encodeURIComponent(q), { signal: AbortSignal.timeout(6000) }).catch(() => null);
+      if (!rs || !rs.ok) continue;
+      const daftar = await rs.json();
+      if (!Array.isArray(daftar) || !daftar.length) continue;
+      let terbaik = null, skorMax = -999;
+      for (const it of daftar) {
+        let skor = 0;
+        const itJ = normKata(it.trackName), itA = normKata(it.artistName);
+        if (it.syncedLyrics) skor += 55; else if (it.plainLyrics) skor += 12;
+        if (itJ === targetJ) skor += 40;
+        else if (itJ.includes(targetJ) || targetJ.includes(itJ)) skor += 22;
+        if (targetA) {
+          if (itA === targetA || itA.includes(targetA) || targetA.includes(itA)) skor += 30;
+          else skor -= 12;
+        }
+        if (durasi > 15 && it.duration > 0) {
+          const sel = Math.abs(it.duration - durasi);
+          if (sel <= 3) skor += 30; else if (sel <= 8) skor += 18; else if (sel <= 18) skor += 5; else if (sel > 35) skor -= 25;
+        }
+        if (skor > skorMax) { skorMax = skor; terbaik = it; }
+      }
+      if (terbaik && skorMax >= 45) return simpan(terbaik);
+    }
+  } catch {}
+
+  return simpan(null);
 });
 
-
 // ---- IPC setelan pill ----
+ipcMain.handle("gcal:status", () => getGcal().statusRingkas());
+ipcMain.handle("gcal:save", (_e, cfg) => getGcal().perbaruiSetelan(cfg || {}));
+ipcMain.handle("gcal:login", () => getGcal().loginOAuth(require("electron").shell));
+ipcMain.handle("gcal:logout", () => getGcal().putuskanOAuth());
+ipcMain.handle("gcal:sync", (_e, ym) => getGcal().sinkronSekarang(ym));
+
 ipcMain.handle("prefs:get", () => prefs);
 ipcMain.handle("prefs:set", (_e, isi) => {
   const baru = { ...prefs, ...(isi || {}) };
@@ -798,7 +1079,10 @@ ipcMain.on("pill:istirahat", (_e, menit) => {
 });
 
 app.on("will-quit", () => {
+  app.isQuitting = true;
   globalShortcut.unregisterAll();
+  if (global.__lockinKursor) { clearInterval(global.__lockinKursor); global.__lockinKursor = null; }
+  if (daemonProc) { try { daemonProc.kill(); } catch {} }
   if (serverProc) {
     try {
       serverProc.kill();
