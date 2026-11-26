@@ -1,0 +1,309 @@
+"use client";
+
+import Link from "next/link";
+import { CheckCircle2, Clock, ArrowUpRight, ArrowDownRight, Sparkles } from "lucide-react";
+import { useAppPrefs } from "@/components/AppPreferencesProvider";
+
+export interface DashboardTaskItem {
+  id: string;
+  title: string;
+  type: string | null;
+  status: string;
+  quadrant: string;
+  dueDate: string | null;
+  endDate: string | null;
+  completedAt: string | null;
+  updatedAt: string;
+}
+
+export interface DashboardFinanceItem {
+  type: string;
+  amount: number;
+}
+
+export interface DashboardAiItem {
+  id: string;
+  prompt: string;
+  createdAt: string;
+}
+
+interface DashboardViewProps {
+  userName: string | null;
+  allData: DashboardTaskItem[];
+  uang: DashboardFinanceItem[];
+  aiHistory: DashboardAiItem[];
+}
+
+function toLocalDateStr(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export default function DashboardView({ userName, allData, uang, aiHistory }: DashboardViewProps) {
+  const { lang, t } = useAppPrefs();
+  const locale = lang === "en" ? "en-US" : "id-ID";
+
+  const tasks = allData.filter((d) => d.type === "TASK" || !d.type);
+  const totalTasks = tasks.length;
+  const doneTasks = tasks.filter((item) => item.status === "DONE").length;
+  const activeTasks = totalTasks - doneTasks;
+  const progressPercentage = totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100);
+
+  const now = new Date();
+  const todayStr = toLocalDateStr(now);
+
+  const todayEvents = allData.filter((item) => {
+    if (item.type !== "EVENT" || !item.dueDate) return false;
+    return toLocalDateStr(new Date(item.dueDate)) === todayStr;
+  });
+
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(now.getTime());
+    date.setDate(date.getDate() - (6 - i));
+    return date;
+  });
+
+  const trendData = last7Days.map((date) => {
+    const targetDateStr = toLocalDateStr(date);
+    const count = tasks.filter((task) => {
+      if (task.status !== "DONE") return false;
+      const doneStamp = task.completedAt || task.updatedAt;
+      return toLocalDateStr(new Date(doneStamp)) === targetDateStr;
+    }).length;
+
+    return {
+      dayName: date.toLocaleDateString(locale, { weekday: "short" }),
+      count,
+    };
+  });
+
+  const maxCount = Math.max(...trendData.map((d) => d.count), 1);
+
+  const masuk = uang.filter((r) => r.type === "IN").reduce((a, r) => a + r.amount, 0);
+  const keluar = uang.filter((r) => r.type === "OUT").reduce((a, r) => a + r.amount, 0);
+  const rp = (n: number) => "Rp " + n.toLocaleString("id-ID");
+
+  return (
+    <div className="p-8 max-w-7xl mx-auto h-full overflow-y-auto custom-scrollbar">
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-galaxy dark:text-slate-100 mb-1">
+            {t("dashboard.title")}
+          </h1>
+          <p className="text-planetary dark:text-blue-400 font-bold text-lg">
+            {t("dashboard.welcome")} {userName || t("dashboard.architectFallback")} 👋
+          </p>
+          <Link
+            href="/dashboard/keuangan"
+            className="mt-3 inline-flex flex-wrap items-center gap-3 rounded-xl bg-white dark:bg-[#111827] border border-venus/30 dark:border-slate-700 px-3.5 py-2 text-[11px] shadow-sm hover:border-planetary/40 dark:hover:border-blue-400/50 transition-colors"
+          >
+            <span className="font-bold uppercase tracking-wider text-galaxy/45 dark:text-slate-400">
+              {t("dashboard.financeBadge")}
+            </span>
+            <span className="font-extrabold text-galaxy dark:text-slate-100">
+              {t("dashboard.balance")} {rp(masuk - keluar)}
+            </span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">↓ {rp(masuk)}</span>
+            <span className="text-rose-600 dark:text-rose-400 font-semibold">↑ {rp(keluar)}</span>
+            <span className="font-bold text-planetary dark:text-blue-400">{t("dashboard.openLink")}</span>
+          </Link>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* KOLOM KIRI */}
+        <div className="lg:col-span-2 space-y-6">
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <p className="text-galaxy/60 dark:text-slate-400 text-sm font-semibold mb-2">
+              {t("dashboard.activeTasksTitle")}
+            </p>
+            <h2 className="text-4xl font-extrabold text-planetary dark:text-blue-400">
+              {activeTasks}{" "}
+              <span className="text-lg font-bold text-galaxy/45 dark:text-slate-400">
+                {t("dashboard.tasksUnit")}
+              </span>
+            </h2>
+          </div>
+
+          {/* Grafik Produktivitas */}
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="font-bold text-galaxy dark:text-slate-100">
+                {t("dashboard.productivityTrend")}
+              </h3>
+            </div>
+
+            <div className="h-48 w-full border-b border-l border-venus/30 dark:border-slate-700 relative flex items-end justify-between px-2 gap-2 pb-2">
+              {trendData.map((data, idx) => {
+                const heightPercentage = (data.count / maxCount) * 100;
+                return (
+                  <div key={idx} className="flex flex-col items-center gap-2 w-full h-full group">
+                    <div className="w-full h-full flex items-end justify-center relative">
+                      <div className="opacity-0 group-hover:opacity-100 absolute -top-8 bg-galaxy dark:bg-slate-700 text-white text-[10px] py-1 px-2 rounded font-bold transition-opacity z-10 whitespace-nowrap">
+                        {data.count} {t("dashboard.doneTooltip")}
+                      </div>
+                      <div
+                        className={`w-full max-w-[40px] rounded-t-lg transition-all duration-500 ${
+                          data.count > 0
+                            ? "bg-planetary dark:bg-blue-500 group-hover:bg-planetary/80 dark:group-hover:bg-blue-400"
+                            : "bg-venus/25 dark:bg-slate-800"
+                        }`}
+                        style={{ height: `${Math.max(heightPercentage, 2)}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-bold text-galaxy/50 dark:text-slate-400 uppercase absolute -bottom-6">
+                      {data.dayName}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-8" />
+          </div>
+
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <h3 className="font-bold text-galaxy dark:text-slate-100 mb-4">{t("dashboard.weeklySummary")}</h3>
+            <div className="flex flex-col md:flex-row justify-between gap-6">
+              <div className="space-y-3 flex-1">
+                <div className="flex items-center gap-2 text-sm text-galaxy/75 dark:text-slate-300">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  <span className="font-medium">
+                    {t("dashboard.completedTasks")}{" "}
+                    <span className="font-bold text-galaxy dark:text-slate-100">
+                      {doneTasks} / {totalTasks}
+                    </span>
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-sm text-galaxy/75 dark:text-slate-300">
+                  <Clock className="w-5 h-5 text-galaxy/40 dark:text-slate-400" />
+                  <span className="font-medium">
+                    {t("dashboard.focusTime")}{" "}
+                    <span className="font-bold text-galaxy dark:text-slate-100">
+                      {t("dashboard.hoursUnit")}
+                    </span>
+                  </span>
+                </div>
+              </div>
+              <div className="flex-1 flex flex-col justify-center">
+                <div className="flex justify-between text-xs text-galaxy/50 dark:text-slate-400 font-bold mb-1">
+                  <span>
+                    {t("dashboard.progress")} ({progressPercentage}%)
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-venus/30 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-planetary dark:bg-blue-500 rounded-full transition-all duration-1000"
+                    style={{ width: `${progressPercentage}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* KOLOM KANAN */}
+        <div className="space-y-6">
+          {/* Jadwal Dinamis */}
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <h3 className="font-bold text-galaxy dark:text-slate-100 mb-4">{t("dashboard.todaySchedule")}</h3>
+            <div className="space-y-3">
+              {todayEvents.length === 0 ? (
+                <div className="bg-sky/20 dark:bg-blue-950/40 rounded-xl p-4 border border-sky/30 dark:border-blue-900/50">
+                  <p className="font-bold text-galaxy dark:text-slate-100 text-sm">
+                    {t("dashboard.noSchedule")}
+                  </p>
+                  <p className="text-xs text-galaxy/65 dark:text-slate-400 mt-1">{t("dashboard.enjoyDay")}</p>
+                </div>
+              ) : (
+                todayEvents.map((event) => (
+                  <div
+                    key={event.id}
+                    className="bg-sky/10 dark:bg-slate-800/70 border border-sky/20 dark:border-slate-700 p-3 rounded-xl flex flex-col"
+                  >
+                    <p className="text-sm font-bold text-planetary dark:text-blue-400 line-clamp-1">
+                      {event.title}
+                    </p>
+                    <p className="text-[11px] font-semibold text-galaxy/55 dark:text-slate-400 flex items-center gap-1 mt-1">
+                      <Clock className="w-3 h-3" />
+                      {event.dueDate
+                        ? new Date(event.dueDate).toLocaleTimeString(locale, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : ""}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* AI History Dinamis */}
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <h3 className="font-bold text-galaxy dark:text-slate-100 mb-4">{t("dashboard.recentAi")}</h3>
+            <div className="space-y-3">
+              {aiHistory.length === 0 ? (
+                <p className="text-sm text-galaxy/50 dark:text-slate-400 italic">
+                  {t("dashboard.noAiActivity")}
+                </p>
+              ) : (
+                aiHistory.map((chat) => (
+                  <div
+                    key={chat.id}
+                    className="bg-[#F8F9FB] dark:bg-slate-800/70 border border-venus/40 dark:border-slate-700 p-3 rounded-xl group relative overflow-hidden"
+                  >
+                    <p className="text-[10px] font-bold text-planetary dark:text-blue-400 flex items-center gap-1 mb-1">
+                      <Sparkles className="w-3 h-3" /> {t("dashboard.yourInput")}
+                    </p>
+                    <p className="text-xs font-semibold text-galaxy dark:text-slate-200 line-clamp-2">
+                      {chat.prompt}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white dark:bg-[#111827] p-6 rounded-3xl shadow-sm border border-venus/30 dark:border-slate-800">
+            <h3 className="font-bold text-galaxy dark:text-slate-100 mb-4">
+              {t("dashboard.executionReport")}
+            </h3>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-500 dark:text-emerald-400 shrink-0">
+                  <ArrowUpRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-galaxy/55 dark:text-slate-400 font-semibold">
+                    {t("dashboard.tasksCompleted")}
+                  </p>
+                  <p className="text-lg font-extrabold text-galaxy dark:text-slate-100">
+                    {doneTasks}{" "}
+                    <span className="text-xs font-normal">{t("dashboard.tasksUnitLower")}</span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="w-10 h-10 rounded-full bg-red-50 dark:bg-rose-950/60 flex items-center justify-center text-red-500 dark:text-rose-400 shrink-0">
+                  <ArrowDownRight className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-galaxy/55 dark:text-slate-400 font-semibold">
+                    {t("dashboard.tasksPending")}
+                  </p>
+                  <p className="text-lg font-extrabold text-galaxy dark:text-slate-100">
+                    {activeTasks}{" "}
+                    <span className="text-xs font-normal">{t("dashboard.tasksUnitLower")}</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

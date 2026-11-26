@@ -6,8 +6,9 @@ import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
 import { assertProjectEditor } from "@/lib/project-access";
+import { getUploadsRoot } from "@/lib/uploads";
 
-// ponytail: file disimpan di disk lokal (public/uploads), bukan object storage.
+// ponytail: file disimpan di disk lokal (getUploadsRoot()), bukan object storage.
 // Cukup untuk dev / demo lokal. Kalau nanti deploy ke Vercel, filesystem read-only
 // → ganti isi simpanFile()/hapusFile() ke Supabase Storage, sisa kode tidak berubah.
 
@@ -21,8 +22,6 @@ const ALLOWED_EXT = new Set([
   ".docx", ".xlsx", ".pptx",
   ".zip",
 ]);
-
-const UPLOAD_ROOT = path.join(process.cwd(), "public", "uploads");
 
 export async function uploadAttachment(formData: FormData) {
   try {
@@ -41,7 +40,7 @@ export async function uploadAttachment(formData: FormData) {
     }
 
     const storedName = `${randomUUID()}${ext}`;
-    const dir = path.join(UPLOAD_ROOT, projectId);
+    const dir = path.join(getUploadsRoot(), projectId);
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, storedName), Buffer.from(await file.arrayBuffer()));
 
@@ -72,7 +71,7 @@ export async function deleteAttachment(id: string) {
 
     await prisma.attachment.delete({ where: { id } });
     // File sudah tidak ada di disk bukan alasan untuk gagal.
-    await unlink(path.join(UPLOAD_ROOT, row.projectId, row.storedName)).catch(() => {});
+    await unlink(path.join(getUploadsRoot(), row.projectId, row.storedName)).catch(() => {});
 
     revalidatePath(`/dashboard/project/${row.projectId}`);
     return { success: true };

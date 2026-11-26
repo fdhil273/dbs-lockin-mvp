@@ -4,7 +4,26 @@ import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { getSessionUserId } from "@/lib/session";
 import { assertProjectEditor, assertProjectAccess, requireProjectEditor, projectMemberIds } from "@/lib/project-access"
-import { hapusCache } from "@/lib/cache";
+import { invalidateTaskCachesForUsers, parseJakartaDate } from "@/lib/date-local";
+
+async function invalidateScope(
+  actingUserId: string,
+  projectIds: Array<string | null | undefined>,
+  userIds: Array<string | null | undefined>,
+  ...dates: Array<Date | null | undefined>
+) {
+  const users = new Set<string>([actingUserId]);
+  for (const uid of userIds) {
+    if (uid) users.add(uid);
+  }
+  for (const pid of projectIds) {
+    if (pid) {
+      const members = await projectMemberIds(pid);
+      for (const mid of members) users.add(mid);
+    }
+  }
+  await invalidateTaskCachesForUsers([...users], ...dates);
+}
 
 async function getCurrentUserId() {
   const userId = await getSessionUserId();
@@ -41,7 +60,7 @@ async function assertTaskWritable(id: string) {
   const userId = await getCurrentUserId()
   const task = await prisma.task.findUnique({
     where: { id },
-    select: { userId: true, projectId: true },
+    select: { userId: true, projectId: true, dueDate: true, assigneeId: true },
   })
   if (!task) throw new Error("Tugas tidak ditemukan.")
 
@@ -70,8 +89,11 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
   const userId = await getCurrentUserId()
 
   // Kalau ditautkan ke project, pastikan boleh mengubah project itu.
-  if (projectId) await assertProjectEditor(projectId)
-  
+  if (pid) await assertProjectEditor(pid)
+
+  const due = dueDateStr ? parseJakartaDate(dueDateStr) : null;
+  const end = endDateStr ? parseJakartaDate(endDateStr) : null;
+
   await prisma.task.create({
     data: {
       title: judul,
@@ -80,14 +102,15 @@ export async function createTask(title: string, quadrant: string, dueDateStr?: s
       type, // <-- INI PENYELAMAT KITA!
       userId,
       assigneeId: aid,
-      dueDate: dueDateStr ? new Date(dueDateStr) : null,
-      endDate: endDateStr ? new Date(endDateStr) : null, // <-- UNTUK JAM SELESAI
+      dueDate: due,
+      endDate: end, // <-- UNTUK JAM SELESAI
       note: note || null, // <-- UNTUK CATATAN
       projectId: pid, 
     }
   })
-  revalidatePath('/dashboard/task'); await hapusCache(userId, 'island')
-  revalidatePath('/dashboard/jadwal')
+  revalidatePath('/dashboard/task');
+  revalidatePath('/dashboard/jadwal');
+  await invalidateScope(userId, [pid], [aid], due);
 }
 
 // 2. READ
@@ -117,7 +140,8 @@ export async function getTasks() {
 
 // 3. UPDATE STATUS (Ditambah pencatat waktu selesai untuk Grafik Dashboard)
 export async function toggleTaskStatus(id: string, currentStatus: string) {
-  await assertTaskWritable(id)
+  const existing = await assertTaskWritable(id)
+  const userId = await getCurrentUserId()
   const newStatus = currentStatus === "TODO" ? "DONE" : "TODO"
   await prisma.task.update({
     where: { id },
@@ -126,8 +150,9 @@ export async function toggleTaskStatus(id: string, currentStatus: string) {
       completedAt: newStatus === "DONE" ? new Date() : null
     }
   })
-  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
-  revalidatePath('/dashboard/jadwal')
+  revalidatePath('/dashboard/task');
+  revalidatePath('/dashboard/jadwal');
+  await invalidateScope(userId, [existing.projectId], [existing.userId, existing.assigneeId], existing.dueDate);
 }
 
 // ==========================================
@@ -137,37 +162,51 @@ export async function editTask(id: string, title: string, quadrant: string, dueD
   const judul = bersihkanJudul(title);
   const kuadran = KUADRAN.includes(quadrant) ? quadrant : "Q2";
   const { pid, aid } = await siapkanTautan(projectId, assigneeId);
-  await assertTaskWritable(id)
-  if (projectId) await assertProjectEditor(projectId)
+  const existing = await assertTaskWritable(id)
+  const userId = await getCurrentUserId()
+  if (pid) await assertProjectEditor(pid)
+
+  const newDue = dueDateStr ? parseJakartaDate(dueDateStr) : null;
+  const newEnd = endDateStr ? parseJakartaDate(endDateStr) : null;
 
   await prisma.task.update({
     where: { id },
     data: { 
-      title, 
-      quadrant, 
+      title: judul, 
+      quadrant: kuadran, 
       type,
-      dueDate: dueDateStr ? new Date(dueDateStr) : null,
-      endDate: endDateStr ? new Date(endDateStr) : null,
+      dueDate: newDue,
+      endDate: newEnd,
       note: note || null,
       projectId: pid,
       assigneeId: aid,
     }
   })
-  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
-  revalidatePath('/dashboard/jadwal')
+  revalidatePath('/dashboard/task');
+  revalidatePath('/dashboard/jadwal');
+  await invalidateScope(
+    userId,
+    [existing.projectId, pid],
+    [existing.userId, existing.assigneeId, aid],
+    existing.dueDate,
+    newDue,
+  );
 }
 
 // 5. DELETE
 export async function deleteTask(id: string) {
-  await assertTaskWritable(id)
+  const existing = await assertTaskWritable(id)
+  const userId = await getCurrentUserId()
   await prisma.task.delete({ where: { id } })
-  revalidatePath('/dashboard/task'); await hapusCache(await getCurrentUserId(), 'island')
-  revalidatePath('/dashboard/jadwal')
+  revalidatePath('/dashboard/task');
+  revalidatePath('/dashboard/jadwal');
+  await invalidateScope(userId, [existing.projectId], [existing.userId, existing.assigneeId], existing.dueDate);
 }
 
 // Pindah kuadran lewat drag & drop (tanpa mengubah field lain).
 export async function moveTask(id: string, quadrant: string) {
-  await assertTaskWritable(id)
+  const existing = await assertTaskWritable(id)
+  const userId = await getCurrentUserId()
   if (!["Q1", "Q2", "Q3", "Q4"].includes(quadrant)) return { success: false }
 
   const tugas = await prisma.task.update({ where: { id }, data: { quadrant } })
@@ -175,9 +214,10 @@ export async function moveTask(id: string, quadrant: string) {
   // JANGAN hapus tugas lain berjudul sama: dulu blok deleteMany di sini
   // menghapus tugas serupa di project lain (kehilangan data). Duplikat hanya
   // muncul karena bug lama, dan sumbernya sudah diperbaiki.
-  void tugas;
 
   revalidatePath("/dashboard/task")
+  revalidatePath("/dashboard/jadwal")
+  await invalidateScope(userId, [existing.projectId], [existing.userId, existing.assigneeId], tugas.dueDate);
   return { success: true }
 }
 

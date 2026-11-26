@@ -1,0 +1,55 @@
+.seekRange {
+  accent-color: #2563eb;
+  color-scheme: light dark;
+  width: 100%;
+  cursor: pointer;
+}
+
+.seekRange:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@supports not (accent-color: #2563eb) {
+  .seekRange {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.35);
+    outline: none;
+  }
+
+  .seekRange::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.35);
+  }
+
+  .seekRange::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: #2563eb;
+    border: 2px solid #ffffff;
+    margin-top: -4px;
+    cursor: pointer;
+  }
+
+  .seekRange::-moz-range-track {
+    height: 6px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.35);
+  }
+
+  .seekRange::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: #2563eb;
+    border: 2px solid #ffffff;
+    cursor: pointer;
+  }
+}

@@ -13,9 +13,12 @@ export async function POST(req: NextRequest) {
   if (buf.length < 3000) return NextResponse.json({ error: "rekaman terlalu pendek" }, { status: 400 });
   if (buf.length > 25 * 1024 * 1024) return NextResponse.json({ error: "rekaman terlalu besar" }, { status: 413 });
 
+  const rawLang = req.nextUrl.searchParams.get("lang") || "";
+  const lang = rawLang === "id" || rawLang === "en" || rawLang === "multi" ? rawLang : "multi";
+
   try {
     const r = await fetch(
-      "https://api.deepgram.com/v1/listen?model=nova-3&language=id&smart_format=true&punctuate=true",
+      `https://api.deepgram.com/v1/listen?model=nova-3&language=${lang}&smart_format=true&punctuate=true`,
       {
         method: "POST",
         headers: { Authorization: "Token " + key, "Content-Type": "audio/webm" },

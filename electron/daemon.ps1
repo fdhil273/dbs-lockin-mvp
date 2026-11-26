@@ -4,41 +4,116 @@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = "SilentlyContinue"
 
-# 1. Compile CoreAudio C# wrapper sekali di memori (Volume 0-100% akurat + Mute asli + WM_SETTINGCHANGE)
+# 1. Compile CoreAudio + OSD + Foreground C# wrapper sekali di memori
 $cs = @"
 using System;
+using System.Text;
+using System.Threading;
+using System.Management;
 using System.Runtime.InteropServices;
+
+[Guid("657804FA-D6AD-4496-8A60-352752AF4F89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolumeCallback {
+  [PreserveSig]
+  int OnNotify(IntPtr pNotifyData);
+}
 
 [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IAudioEndpointVolume {
-  int RegisterControlChangeNotify(IntPtr pNotify);
-  int UnregisterControlChangeNotify(IntPtr pNotify);
-  int GetChannelCount(out uint pnChannelCount);
-  int SetMasterVolumeLevel(float fLevelDB, IntPtr pguidEventContext);
-  int SetMasterVolumeLevelScalar(float fLevel, IntPtr pguidEventContext);
-  int GetMasterVolumeLevel(out float pfLevelDB);
-  int GetMasterVolumeLevelScalar(out float pfLevel);
-  int SetChannelVolumeLevel(uint nChannel, float fLevelDB, IntPtr pguidEventContext);
-  int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, IntPtr pguidEventContext);
-  int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
-  int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
-  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, IntPtr pguidEventContext);
-  int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+  [PreserveSig] int RegisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
+  [PreserveSig] int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
+  [PreserveSig] int GetChannelCount(out uint pnChannelCount);
+  [PreserveSig] int SetMasterVolumeLevel(float fLevelDB, IntPtr pguidEventContext);
+  [PreserveSig] int SetMasterVolumeLevelScalar(float fLevel, IntPtr pguidEventContext);
+  [PreserveSig] int GetMasterVolumeLevel(out float pfLevelDB);
+  [PreserveSig] int GetMasterVolumeLevelScalar(out float pfLevel);
+  [PreserveSig] int SetChannelVolumeLevel(uint nChannel, float fLevelDB, IntPtr pguidEventContext);
+  [PreserveSig] int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, IntPtr pguidEventContext);
+  [PreserveSig] int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+  [PreserveSig] int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+  [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, IntPtr pguidEventContext);
+  [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
 }
+
 [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMMDevice {
-  int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev);
+  [PreserveSig] int Activate(ref Guid id, int clsCtx, IntPtr activationParams, out IAudioEndpointVolume aev);
 }
+
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 interface IMMDeviceEnumerator {
-  int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
-  int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+  [PreserveSig] int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+  [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
 }
-[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorComObject { }
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+class MMDeviceEnumeratorComObject { }
+
+[StructLayout(LayoutKind.Sequential)]
+struct AUDIO_VOLUME_NOTIFICATION_DATA {
+  public Guid guidEventContext;
+  public int bMuted;
+  public float fMasterVolume;
+}
+
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+public class LockInVolumeCallback : IAudioEndpointVolumeCallback {
+  public int OnNotify(IntPtr pNotifyData) {
+    try {
+      if (pNotifyData != IntPtr.Zero) {
+        var data = (AUDIO_VOLUME_NOTIFICATION_DATA)Marshal.PtrToStructure(pNotifyData, typeof(AUDIO_VOLUME_NOTIFICATION_DATA));
+        int pct = Math.Max(0, Math.Min(100, (int)Math.Round(data.fMasterVolume * 100f)));
+        bool muted = data.bMuted != 0;
+        LockInNative.EmitVolumeIfChanged(pct, muted);
+      } else {
+        LockInNative.EmitVolumeIfChanged(LockInNative.GetVolume(), LockInNative.GetMute());
+      }
+    } catch { }
+    return 0;
+  }
+}
 
 public static class LockInNative {
   [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
   static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+
+  [DllImport("user32.dll")]
+  static extern IntPtr GetForegroundWindow();
+
+  [DllImport("user32.dll")]
+  static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+  [DllImport("user32.dll")]
+  static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+  [DllImport("user32.dll")]
+  static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+  [StructLayout(LayoutKind.Sequential)]
+  public struct RECT { public int Left, Top, Right, Bottom; }
+
+  private static readonly object _outLock = new object();
+  private static readonly object _volLock = new object();
+  private static readonly object _briLock = new object();
+  private static IAudioEndpointVolume _epvKeepAlive = null;
+  private static LockInVolumeCallback _volCbKeepAlive = null;
+  private static ManagementEventWatcher _briWatcherKeepAlive = null;
+  private static int _lastVol = -1;
+  private static bool _lastMute = false;
+  private static int _lastBri = -1;
+  private static volatile bool _osdStarted = false;
+  private static volatile bool _briWatcherStopped = false;
+
+  public static void WriteLine(string json) {
+    if (string.IsNullOrEmpty(json)) return;
+    lock (_outLock) {
+      Console.WriteLine(json);
+      Console.Out.Flush();
+    }
+  }
 
   static IAudioEndpointVolume GetVolObj() {
     var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorComObject());
@@ -49,9 +124,11 @@ public static class LockInNative {
     Marshal.ThrowExceptionForHR(dev.Activate(ref epvId, 23, IntPtr.Zero, out epv));
     return epv;
   }
+
   public static int GetVolume() {
     try { float v; Marshal.ThrowExceptionForHR(GetVolObj().GetMasterVolumeLevelScalar(out v)); return (int)Math.Round(v * 100f); } catch { return 24; }
   }
+
   public static bool SetVolume(int pct) {
     try {
       float v = Math.Max(0f, Math.Min(1f, pct / 100f));
@@ -59,18 +136,193 @@ public static class LockInNative {
       return true;
     } catch { return false; }
   }
+
   public static bool GetMute() {
     try { bool m; Marshal.ThrowExceptionForHR(GetVolObj().GetMute(out m)); return m; } catch { return false; }
   }
+
   public static bool SetMute(bool mute) {
     try { Marshal.ThrowExceptionForHR(GetVolObj().SetMute(mute, IntPtr.Zero)); return true; } catch { return false; }
   }
+
+  public static void EmitVolumeIfChanged(int pct, bool muted) {
+    bool changed = false;
+    lock (_volLock) {
+      if (pct != _lastVol || muted != _lastMute) {
+        _lastVol = pct;
+        _lastMute = muted;
+        changed = true;
+      }
+    }
+    if (changed) {
+      WriteLine("{\"event\":\"osd\",\"kind\":\"volume\",\"value\":" + pct + ",\"muted\":" + (muted ? "true" : "false") + "}");
+    }
+  }
+
+  public static void EmitBrightnessIfChanged(int pct) {
+    if (pct < 0 || pct > 100) return;
+    bool changed = false;
+    lock (_briLock) {
+      if (pct != _lastBri) {
+        _lastBri = pct;
+        changed = true;
+      }
+    }
+    if (changed) {
+      WriteLine("{\"event\":\"osd\",\"kind\":\"brightness\",\"value\":" + pct + "}");
+    }
+  }
+
+  static int ReadBrightnessWmi() {
+    try {
+      using (var searcher = new ManagementObjectSearcher("root\\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
+      using (var col = searcher.Get()) {
+        foreach (ManagementObject obj in col) {
+          using (obj) {
+            object val = obj["CurrentBrightness"];
+            if (val != null) return Convert.ToInt32(val);
+          }
+        }
+      }
+    } catch { }
+    return -1;
+  }
+
+  public static void InitOsdWatchers() {
+    if (_osdStarted) return;
+    _osdStarted = true;
+
+    try {
+      var epv = GetVolObj();
+      float v;
+      bool m;
+      Marshal.ThrowExceptionForHR(epv.GetMasterVolumeLevelScalar(out v));
+      Marshal.ThrowExceptionForHR(epv.GetMute(out m));
+      lock (_volLock) {
+        _lastVol = Math.Max(0, Math.Min(100, (int)Math.Round(v * 100f)));
+        _lastMute = m;
+      }
+      var cb = new LockInVolumeCallback();
+      int hr = epv.RegisterControlChangeNotify(cb);
+      if (hr == 0) {
+        _epvKeepAlive = epv;
+        _volCbKeepAlive = cb;
+      }
+    } catch { }
+
+    var t = new Thread(() => {
+      try {
+        int initBri = ReadBrightnessWmi();
+        if (initBri >= 0) {
+          lock (_briLock) { _lastBri = initBri; }
+        }
+        bool watcherActive = false;
+        _briWatcherStopped = false;
+        if (initBri >= 0) {
+          try {
+            var w = new ManagementEventWatcher(
+              new ManagementScope("root\\WMI"),
+              new WqlEventQuery("SELECT * FROM WmiMonitorBrightnessEvent")
+            );
+            w.EventArrived += (sender, args) => {
+              try {
+                object bObj = args.NewEvent != null ? args.NewEvent["Brightness"] : null;
+                if (bObj != null) EmitBrightnessIfChanged(Convert.ToInt32(bObj));
+              } catch { }
+            };
+            w.Stopped += (sender, args) => { _briWatcherStopped = true; };
+            w.Start();
+            _briWatcherKeepAlive = w;
+            watcherActive = true;
+          } catch {
+            watcherActive = false;
+          }
+        }
+        while (_osdStarted) {
+          if (watcherActive && !_briWatcherStopped) {
+            Thread.Sleep(1000);
+            continue;
+          }
+          Thread.Sleep(400);
+          int b = ReadBrightnessWmi();
+          if (b >= 0) {
+            bool emit = false;
+            lock (_briLock) {
+              if (_lastBri < 0) _lastBri = b;
+              else if (b != _lastBri) { _lastBri = b; emit = true; }
+            }
+            if (emit) WriteLine("{\"event\":\"osd\",\"kind\":\"brightness\",\"value\":" + b + "}");
+          } else {
+            // No WMI brightness support on this display; back off lightly
+            Thread.Sleep(1600);
+          }
+        }
+      } catch { }
+    });
+    t.IsBackground = true;
+    t.Start();
+  }
+
+  public static void CleanupOsdWatchers() {
+    _osdStarted = false;
+    try {
+      if (_epvKeepAlive != null && _volCbKeepAlive != null) {
+        _epvKeepAlive.UnregisterControlChangeNotify(_volCbKeepAlive);
+      }
+    } catch { }
+    try {
+      if (_briWatcherKeepAlive != null) {
+        _briWatcherKeepAlive.Stop();
+        _briWatcherKeepAlive.Dispose();
+      }
+    } catch { }
+    _epvKeepAlive = null;
+    _volCbKeepAlive = null;
+    _briWatcherKeepAlive = null;
+  }
+
+  private static string EscapeJson(string s) {
+    if (string.IsNullOrEmpty(s)) return "";
+    var sb = new StringBuilder(s.Length + 8);
+    foreach (char c in s) {
+      if (c == '\\') sb.Append("\\\\");
+      else if (c == '"') sb.Append("\\\"");
+      else if (c == '\b') sb.Append("\\b");
+      else if (c == '\f') sb.Append("\\f");
+      else if (c == '\n') sb.Append("\\n");
+      else if (c == '\r') sb.Append("\\r");
+      else if (c == '\t') sb.Append("\\t");
+      else if (c < 0x20) sb.AppendFormat("\\u{0:x4}", (int)c);
+      else sb.Append(c);
+    }
+    return sb.ToString();
+  }
+
+  public static string GetForegroundInfoJson() {
+    try {
+      IntPtr h = GetForegroundWindow();
+      if (h == IntPtr.Zero) return "{\"w\":0,\"h\":0,\"pid\":0,\"cls\":\"\",\"style\":0}";
+      RECT r;
+      GetWindowRect(h, out r);
+      int w = Math.Max(0, r.Right - r.Left);
+      int hh = Math.Max(0, r.Bottom - r.Top);
+      uint pid = 0;
+      GetWindowThreadProcessId(h, out pid);
+      var clsSb = new StringBuilder(256);
+      GetClassName(h, clsSb, clsSb.Capacity);
+      uint style = unchecked((uint)GetWindowLong(h, -16));
+      return "{\"w\":" + w + ",\"h\":" + hh + ",\"pid\":" + pid + ",\"cls\":\"" + EscapeJson(clsSb.ToString()) + "\",\"style\":" + style + "}";
+    } catch {
+      return "{\"w\":0,\"h\":0,\"pid\":0,\"cls\":\"\",\"style\":0}";
+    }
+  }
+
   public static void BroadcastThemeChange() {
     try { UIntPtr res; SendMessageTimeout((IntPtr)0xffff, 0x001A, UIntPtr.Zero, "ImmersiveColorSet", 2, 1000, out res); } catch { }
   }
 }
 "@
-Add-Type -TypeDefinition $cs -ErrorAction SilentlyContinue
+Add-Type -TypeDefinition $cs -ReferencedAssemblies "System.Management" -ErrorAction SilentlyContinue
 
 # 2. Siapkan jembatan WinRT untuk Media (SMTC) & Radio (Wi-Fi / Bluetooth)
 Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
@@ -300,7 +552,6 @@ function Toggle-NightLight {
 
 function Get-BatterySaverOn {
   try {
-    $st = Get-CimInstance -Namespace root/cimv2/power -ClassName Win32_PowerPlan -ErrorAction SilentlyContinue
     $out = powercfg /query SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD 2>$null
     foreach ($l in $out) {
       if ($l -match 'Current DC Power Setting Index:\s*0x([0-9a-fA-F]+)') {
@@ -377,86 +628,98 @@ function Set-RadioState($kind, $turnOn) {
   }
 }
 
-# Beri tahu Electron bahwa daemon siap
-Write-Output '{"ready":true}'
-[Console]::Out.Flush()
+# Aktifkan pemantau volume & kecerahan OSD (background thread + CoreAudio COM callback)
+[LockInNative]::InitOsdWatchers()
+
+# Beri tahu Electron bahwa daemon siap (via synchronized writer)
+[LockInNative]::WriteLine('{"ready":true}')
 
 # Loop pembaca perintah JSON per baris dari stdin
-while ($null -ne ($line = [Console]::In.ReadLine())) {
-  $line = $line.Trim()
-  if (-not $line) { continue }
-  $reqId = 0
-  try {
-    $cmd = $line | ConvertFrom-Json
-    $reqId = $cmd.id
-    $op = [string]$cmd.op
-    $res = @{ ok = $false }
+try {
+  while ($null -ne ($line = [Console]::In.ReadLine())) {
+    $line = $line.Trim()
+    if (-not $line) { continue }
+    $reqId = 0
+    try {
+      $cmd = $line | ConvertFrom-Json
+      $reqId = $cmd.id
+      $op = [string]$cmd.op
 
-    switch ($op) {
-      "media" {
-        if ($cmd.forceCover) { $script:lastTrackKey = "" }
-        $res = Read-MediaNow
+      if ($op -eq "foreground") {
+        $fgJson = [LockInNative]::GetForegroundInfoJson()
+        $idJson = if ($reqId -is [string]) { $reqId | ConvertTo-Json -Compress } else { "$reqId" }
+        [LockInNative]::WriteLine("{`"id`":$idJson,`"data`":$fgJson}")
+        continue
       }
-      "mediaCtl" {
-        $res = Invoke-MediaControl ([string]$cmd.aksi) $cmd.nilai
+
+      $res = @{ ok = $false }
+
+      switch ($op) {
+        "media" {
+          if ($cmd.forceCover) { $script:lastTrackKey = "" }
+          $res = Read-MediaNow
+        }
+        "mediaCtl" {
+          $res = Invoke-MediaControl ([string]$cmd.aksi) $cmd.nilai
+        }
+        "sysinfo" {
+          $res = Read-SysInfo
+        }
+        "volume" {
+          $okVol = [LockInNative]::SetVolume([int]$cmd.nilai)
+          [void][LockInNative]::SetMute($false)
+          $res = @{ ok = $okVol; volume = [LockInNative]::GetVolume(); senyap = [LockInNative]::GetMute() }
+        }
+        "senyap" {
+          $target = if ($null -ne $cmd.nilai) { [bool]$cmd.nilai } else { -not [LockInNative]::GetMute() }
+          $okMute = [LockInNative]::SetMute($target)
+          $res = @{ ok = $okMute; senyap = [LockInNative]::GetMute() }
+        }
+        "terang" {
+          $pct = [byte][Math]::Max(0, [Math]::Min(100, [int]$cmd.nilai))
+          $inst = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1
+          Invoke-CimMethod -InputObject $inst -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = $pct } -ErrorAction Stop | Out-Null
+          $res = @{ ok = $true; terang = [int]$pct }
+        }
+        "gelap" {
+          $pPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+          $cur = Get-ItemPropertyValue -Path $pPath -Name 'AppsUseLightTheme' -ErrorAction SilentlyContinue
+          $nextDark = ($cur -ne 0)
+          $val = if ($nextDark) { 0 } else { 1 }
+          Set-ItemProperty -Path $pPath -Name 'AppsUseLightTheme' -Value $val -Type DWord
+          Set-ItemProperty -Path $pPath -Name 'SystemUsesLightTheme' -Value $val -Type DWord
+          [LockInNative]::BroadcastThemeChange()
+          $res = @{ ok = $true; gelap = $nextDark }
+        }
+        "night" {
+          $res = Toggle-NightLight
+        }
+        "hemat" {
+          $curOn = Get-BatterySaverOn
+          $nextVal = if ($curOn) { 20 } else { 100 }
+          powercfg /setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD $nextVal 2>$null | Out-Null
+          powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
+          $afterOn = Get-BatterySaverOn
+          $res = @{ ok = ($afterOn -ne $curOn); on = $afterOn }
+        }
+        "wifi" {
+          $res = Set-RadioState 1 ([string]$cmd.nilai -eq "1")
+        }
+        "bt" {
+          $res = Set-RadioState 2 ([string]$cmd.nilai -eq "1")
+        }
+        "kunci" {
+          Start-Process "rundll32.exe" -ArgumentList "user32.dll,LockWorkStation" | Out-Null
+          $res = @{ ok = $true }
+        }
       }
-      "sysinfo" {
-        $res = Read-SysInfo
-      }
-      "volume" {
-        $okVol = [LockInNative]::SetVolume([int]$cmd.nilai)
-        [void][LockInNative]::SetMute($false)
-        $res = @{ ok = $okVol; volume = [LockInNative]::GetVolume(); senyap = [LockInNative]::GetMute() }
-      }
-      "senyap" {
-        $target = if ($null -ne $cmd.nilai) { [bool]$cmd.nilai } else { -not [LockInNative]::GetMute() }
-        $okMute = [LockInNative]::SetMute($target)
-        $res = @{ ok = $okMute; senyap = [LockInNative]::GetMute() }
-      }
-      "terang" {
-        $pct = [byte][Math]::Max(0, [Math]::Min(100, [int]$cmd.nilai))
-        $inst = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1
-        Invoke-CimMethod -InputObject $inst -MethodName WmiSetBrightness -Arguments @{ Timeout = [uint32]1; Brightness = $pct } -ErrorAction Stop | Out-Null
-        $res = @{ ok = $true; terang = [int]$pct }
-      }
-      "gelap" {
-        $pPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-        $cur = Get-ItemPropertyValue -Path $pPath -Name 'AppsUseLightTheme' -ErrorAction SilentlyContinue
-        $nextDark = ($cur -ne 0)
-        $val = if ($nextDark) { 0 } else { 1 }
-        Set-ItemProperty -Path $pPath -Name 'AppsUseLightTheme' -Value $val -Type DWord
-        Set-ItemProperty -Path $pPath -Name 'SystemUsesLightTheme' -Value $val -Type DWord
-        [LockInNative]::BroadcastThemeChange()
-        $res = @{ ok = $true; gelap = $nextDark }
-      }
-      "night" {
-        $res = Toggle-NightLight
-      }
-      "hemat" {
-        $curOn = Get-BatterySaverOn
-        $nextVal = if ($curOn) { 20 } else { 100 }
-        powercfg /setdcvalueindex SCHEME_CURRENT SUB_ENERGYSAVER ESBATTTHRESHOLD $nextVal 2>$null | Out-Null
-        powercfg /setactive SCHEME_CURRENT 2>$null | Out-Null
-        $afterOn = Get-BatterySaverOn
-        $res = @{ ok = ($afterOn -ne $curOn); on = $afterOn }
-      }
-      "wifi" {
-        $res = Set-RadioState 1 ([string]$cmd.nilai -eq "1")
-      }
-      "bt" {
-        $res = Set-RadioState 2 ([string]$cmd.nilai -eq "1")
-      }
-      "kunci" {
-        Start-Process "rundll32.exe" -ArgumentList "user32.dll,LockWorkStation"
-        $res = @{ ok = $true }
-      }
+      $out = @{ id = $reqId; data = $res } | ConvertTo-Json -Compress -Depth 5
+      [LockInNative]::WriteLine($out)
+    } catch {
+      $errOut = @{ id = $reqId; data = @{ ok = $false; err = $_.Exception.Message } } | ConvertTo-Json -Compress
+      [LockInNative]::WriteLine($errOut)
     }
-    $out = @{ id = $reqId; data = $res } | ConvertTo-Json -Compress -Depth 5
-    Write-Output $out
-    [Console]::Out.Flush()
-  } catch {
-    $errOut = @{ id = $reqId; data = @{ ok = $false; err = $_.Exception.Message } } | ConvertTo-Json -Compress
-    Write-Output $errOut
-    [Console]::Out.Flush()
   }
+} finally {
+  [LockInNative]::CleanupOsdWatchers()
 }

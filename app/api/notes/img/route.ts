@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { getSessionUserId } from "@/lib/session";
+import { getUploadsRoot } from "@/lib/uploads";
 
 const MAP: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
@@ -33,7 +34,7 @@ export async function POST(req: NextRequest) {
     const cocok = harus.every((b, i) => buf[i] === b);
     if (!cocok) return NextResponse.json({ error: "isi file bukan gambar" }, { status: 415 });
 
-    const dir = path.join(process.cwd(), "public", "uploads", "notes");
+    const dir = path.join(getUploadsRoot(), "notes");
     await mkdir(dir, { recursive: true });
     const nama = crypto.randomUUID() + "." + ext;
     await writeFile(path.join(dir, nama), buf);

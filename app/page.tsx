@@ -4,9 +4,9 @@ import AnimatedMockup from "@/components/AnimatedMockup";
 import { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { 
-  BrainCircuit, 
-  CheckSquare, 
+import {
+  BrainCircuit,
+  CheckSquare,
   LayoutGrid,
   FileText,
   ChevronDown,
@@ -14,13 +14,17 @@ import {
   Sparkles,
   ArrowRight
 } from "lucide-react";
+import { useAppPrefs } from "@/components/AppPreferencesProvider";
 
 export default function LandingPage() {
+  const { lang, setLang } = useAppPrefs();
+  const tr = (idText: string, enText: string) => (lang === "en" ? enText : idText);
+
   // 1. STATE UNTUK ANIMASI KATA (HERO)
   const actionWords = [
-    { text: "BEKERJA", bg: "bg-sky", textCol: "text-planetary", dot: "bg-planetary" },
-    { text: "BERPIKIR", bg: "bg-amber-100", textCol: "text-amber-900", dot: "bg-amber-500" },
-    { text: "EKSEKUSI", bg: "bg-emerald-100", textCol: "text-emerald-900", dot: "bg-emerald-500" },
+    { text: tr("BEKERJA", "WORKING"), bg: "bg-sky", textCol: "text-planetary", dot: "bg-planetary" },
+    { text: tr("BERPIKIR", "THINKING"), bg: "bg-amber-100", textCol: "text-amber-900", dot: "bg-amber-500" },
+    { text: tr("EKSEKUSI", "EXECUTING"), bg: "bg-emerald-100", textCol: "text-emerald-900", dot: "bg-emerald-500" },
   ];
   const [wordIndex, setWordIndex] = useState(0);
 
@@ -37,17 +41,17 @@ export default function LandingPage() {
   const features = [
     {
       title: "AI Auto-Triage",
-      desc: "Ubah teks rapat berantakan menjadi daftar tugas terstruktur seketika.",
+      desc: tr("Ubah teks rapat berantakan menjadi daftar tugas terstruktur seketika.", "Turn messy meeting notes into a structured task list instantly."),
       icon: BrainCircuit
     },
     {
       title: "Priority Matrix",
-      desc: "Visualisasikan dan eksekusi tugas dengan metode 4 Kuadran Eisenhower.",
+      desc: tr("Visualisasikan dan eksekusi tugas dengan metode 4 Kuadran Eisenhower.", "Visualize and execute tasks using the 4-Quadrant Eisenhower Matrix."),
       icon: CheckSquare
     },
     {
       title: "Team Workspace",
-      desc: "Isolasi proyek, atur hak akses, dan pantau produktivitas tim secara real-time.",
+      desc: tr("Isolasi proyek, atur hak akses, dan pantau produktivitas tim secara real-time.", "Isolate projects, manage permissions, and track team productivity in real time."),
       icon: Users
     }
   ];
@@ -55,10 +59,10 @@ export default function LandingPage() {
   // 3. STATE UNTUK FAQ ACCORDION (ANIMASI JS)
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const faqData = [
-    { q: "Apa itu LockIn?", a: "Aplikasi manajemen tugas berbasis AI. Kami memproses catatan rapat menjadi daftar tugas terstruktur menggunakan metode 4 Kuadran (Eisenhower Matrix) otomatis." },
-    { q: "Bagaimana data saya disimpan?", a: "Kami menerapkan sistem isolasi data per Workspace (Project). Data Anda hanya bisa diakses oleh Anda dan anggota tim yang memiliki hak akses eksplisit." },
-    { q: "Seberapa pintar AI-nya?", a: "AI kami menggunakan model bahasa dari OpenRouter yang dirancang khusus untuk membedah konteks, mendeteksi urgensi, dan menyusun strategi eksekusi." },
-    { q: "Apakah ini berbayar?", a: "Anda bisa menggunakan LockIn secara gratis dengan kuota AI Agent bulanan. Opsi pro tersedia jika Anda membutuhkan fitur kolaborasi tanpa batas." }
+    { q: tr("Apa itu LockIn?", "What is LockIn?"), a: tr("Aplikasi manajemen tugas berbasis AI. Kami memproses catatan rapat menjadi daftar tugas terstruktur menggunakan metode 4 Kuadran (Eisenhower Matrix) otomatis.", "An AI-powered task manager. We automatically turn meeting notes into structured tasks using the 4-Quadrant Eisenhower Matrix.") },
+    { q: tr("Bagaimana data saya disimpan?", "How is my data stored?"), a: tr("Kami menerapkan sistem isolasi data per Workspace (Project). Data Anda hanya bisa diakses oleh Anda dan anggota tim yang memiliki hak akses eksplisit.", "We isolate data per Workspace (Project). Your data is accessible only to you and explicitly authorized team members.") },
+    { q: tr("Seberapa pintar AI-nya?", "How smart is the AI?"), a: tr("AI kami dirancang untuk membedah konteks rapat, mendeteksi urgensi, dan menyusun strategi eksekusi otomatis.", "Our AI analyzes meeting context, detects urgency, and builds actionable schedules and tasks automatically.") },
+    { q: tr("Apakah ini berbayar?", "Is it paid?"), a: tr("Anda bisa menggunakan LockIn secara gratis, termasuk menjalankan AI lokal di perangkat sendiri.", "You can use LockIn for free, including running local AI models on your own device.") }
   ];
 
   const toggleFaq = (index: number) => {
@@ -80,16 +84,20 @@ export default function LandingPage() {
             <span className="text-xl font-bold text-galaxy tracking-wider">LockIn</span>
           </div>
           <div className="hidden md:flex items-center space-x-8">
-            <Link href="#how-it-works" className="text-sm font-medium text-galaxy/70 hover:text-planetary transition-colors">Cara Kerja</Link>
-            <Link href="#features" className="text-sm font-medium text-galaxy/70 hover:text-planetary transition-colors">Fitur</Link>
+            <Link href="#how-it-works" className="text-sm font-medium text-galaxy/70 hover:text-planetary transition-colors">{tr("Cara Kerja", "How It Works")}</Link>
+            <Link href="#features" className="text-sm font-medium text-galaxy/70 hover:text-planetary transition-colors">{tr("Fitur", "Features")}</Link>
             <Link href="#faq" className="text-sm font-medium text-galaxy/70 hover:text-planetary transition-colors">FAQ</Link>
           </div>
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-3">
+            <div className="inline-flex items-center rounded-lg bg-gray-100 dark:bg-slate-800 p-0.5 border border-gray-200/70 dark:border-slate-700">
+              <button type="button" onClick={() => setLang("id")} className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer ${lang === "id" ? "bg-white dark:bg-slate-700 text-planetary dark:text-blue-300 shadow-xs" : "text-galaxy/60 dark:text-slate-400"}`}>ID</button>
+              <button type="button" onClick={() => setLang("en")} className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer ${lang === "en" ? "bg-white dark:bg-slate-700 text-planetary dark:text-blue-300 shadow-xs" : "text-galaxy/60 dark:text-slate-400"}`}>EN</button>
+            </div>
             <Link href="/login" className="text-sm font-semibold text-galaxy hover:text-planetary transition-colors hidden md:block">
-              Masuk
+              {tr("Masuk", "Log in")}
             </Link>
             <Link href="/login" className="bg-planetary text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-galaxy transition-all shadow-sm">
-              Coba Gratis
+              {tr("Coba Gratis", "Try Free")}
             </Link>
           </div>
         </div>
@@ -100,23 +108,23 @@ export default function LandingPage() {
         <div className="max-w-5xl mx-auto px-6 text-center">
           
           <h1 className="text-5xl md:text-7xl font-extrabold text-galaxy tracking-tight uppercase flex flex-col items-center justify-center mb-6">
-            <span className="mb-3 md:mb-5">TIM DAN AI</span>
+            <span className="mb-3 md:mb-5">{tr("TIM DAN AI", "TEAM & AI")}</span>
             <span className="flex flex-col md:flex-row items-center gap-3 md:gap-4">
               <span className={`inline-flex items-center px-5 py-1.5 md:py-2 md:px-6 rounded-full border border-venus/50 shadow-sm transition-all duration-500 ${currentWord.bg} ${currentWord.textCol}`}>
                 <span className={`w-3 h-3 md:w-4 md:h-4 rounded-full mr-2 md:mr-3 transition-colors duration-500 ${currentWord.dot}`}></span>
                 <span className="text-3xl md:text-5xl tracking-tight mt-1">{currentWord.text}</span>
               </span>
-              <span>BERSAMA.</span>
+              <span>{tr("BERSAMA.", "TOGETHER.")}</span>
             </span>
           </h1>
           
           <p className="text-lg md:text-xl text-galaxy/70 font-medium max-w-3xl mx-auto mb-10 leading-relaxed">
-            Rapat berjam-jam seringkali berakhir dengan catatan mentah dan kebingungan. LockIn membedah kekacauan itu—menyulap transkrip menjadi matriks prioritas yang siap dieksekusi.
+            {tr("Rapat berjam-jam seringkali berakhir dengan catatan mentah dan kebingungan. LockIn membedah kekacauan itu—menyulap transkrip menjadi matriks prioritas yang siap dieksekusi.", "Hours of meetings often end with messy notes and confusion. LockIn turns raw transcripts into an actionable priority matrix.")}
           </p>
           
           <div className="flex justify-center mb-12">
             <Link href="/login" className="bg-planetary text-white px-8 py-3.5 rounded-lg font-semibold text-lg hover:bg-galaxy transition-all shadow-md flex items-center group">
-              Mulai Gunakan LockIn
+              {tr("Mulai Gunakan LockIn", "Start Using LockIn")}
               <ArrowRight className="ml-2 w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
           </div>
@@ -132,16 +140,16 @@ export default function LandingPage() {
       <section id="how-it-works" className="py-24 bg-white relative z-10 border-t border-venus/30">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-5xl font-extrabold text-galaxy mb-4 tracking-tight">Dari kekacauan menuju kejelasan.</h2>
-            <p className="text-lg text-galaxy/70 max-w-2xl mx-auto">Tiga langkah sederhana bagaimana LockIn menghemat berjam-jam waktu tim Anda.</p>
+            <h2 className="text-3xl md:text-5xl font-extrabold text-galaxy mb-4 tracking-tight">{tr("Dari kekacauan menuju kejelasan.", "From chaos to clarity.")}</h2>
+            <p className="text-lg text-galaxy/70 max-w-2xl mx-auto">{tr("Tiga langkah sederhana bagaimana LockIn menghemat berjam-jam waktu tim Anda.", "Three simple steps showing how LockIn saves your team hours every week.")}</p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
             <div className="hidden md:block absolute top-12 left-[15%] right-[15%] h-0.5 bg-venus/50 z-0"></div>
             {[
-              { step: "1. Masukkan Catatan", icon: FileText, color: "text-planetary", desc: "Paste transkrip rapat, ide acak, atau hasil brainstorming yang panjang dan tidak teratur." },
-              { step: "2. AI Membedah Data", icon: BrainCircuit, color: "text-planetary", desc: "Mesin AI LockIn otomatis menganalisis urgensi, dan membuat ringkasan tugas." },
-              { step: "3. Matriks Tereksekusi", icon: LayoutGrid, color: "text-universe", desc: "Tugas langsung terpetakan ke dalam 4 kuadran prioritas, lengkap dengan langkah awal." }
+              { step: tr("1. Masukkan Catatan", "1. Capture Notes"), icon: FileText, color: "text-planetary", desc: tr("Paste transkrip rapat, ide acak, atau hasil brainstorming yang panjang dan tidak teratur.", "Record meetings or paste messy transcripts and brainstorming notes.") },
+              { step: tr("2. AI Membedah Data", "2. AI Organizes It"), icon: BrainCircuit, color: "text-planetary", desc: tr("Mesin AI LockIn otomatis menganalisis urgensi, dan membuat ringkasan tugas.", "LockIn AI automatically detects urgency, summaries, schedules, and action items.") },
+              { step: tr("3. Matriks Tereksekusi", "3. Matrix Ready to Execute"), icon: LayoutGrid, color: "text-universe", desc: tr("Tugas langsung terpetakan ke dalam 4 kuadran prioritas, lengkap dengan langkah awal.", "Tasks map straight into the 4-Quadrant Eisenhower Matrix with clear deadlines.") }
             ].map((item, idx) => (
               <div key={idx} className="relative z-10 flex flex-col items-center text-center bg-white">
                 <div className={`w-20 h-20 bg-milkyway rounded-full flex items-center justify-center border-4 border-white shadow-sm mb-6 ${item.color}`}>
@@ -159,8 +167,8 @@ export default function LandingPage() {
       <section id="features" className="py-24 bg-milkyway relative z-10 border-t border-venus/30">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
-            <h2 className="text-4xl md:text-5xl font-extrabold text-galaxy mb-4 tracking-tight">Fitur yang memikirkan fokus Anda.</h2>
-            <p className="text-lg text-galaxy/70">Klik untuk melihat bagaimana AI LockIn bekerja di balik layar.</p>
+            <h2 className="text-4xl md:text-5xl font-extrabold text-galaxy mb-4 tracking-tight">{tr("Fitur yang memikirkan fokus Anda.", "Features built around your focus.")}</h2>
+            <p className="text-lg text-galaxy/70">{tr("Klik untuk melihat bagaimana AI LockIn bekerja di balik layar.", "Click to see how LockIn AI works behind the scenes.")}</p>
           </div>
           
           <div className="flex flex-col lg:flex-row gap-8 items-center">
@@ -237,8 +245,8 @@ export default function LandingPage() {
       <section id="faq" className="bg-white py-24 relative z-10 border-t border-venus/30">
         <div className="max-w-3xl mx-auto px-6">
           <div className="text-center mb-16">
-            <h2 className="text-4xl font-extrabold text-galaxy mb-4">Pertanyaan yang sering diajukan</h2>
-            <p className="text-galaxy/70 text-lg">Semua yang perlu Anda ketahui tentang LockIn.</p>
+            <h2 className="text-4xl font-extrabold text-galaxy mb-4">{tr("Pertanyaan yang sering diajukan", "Frequently asked questions")}</h2>
+            <p className="text-galaxy/70 text-lg">{tr("Semua yang perlu Anda ketahui tentang LockIn.", "Everything you need to know about LockIn.")}</p>
           </div>
           
           <div className="space-y-4">
@@ -272,7 +280,7 @@ export default function LandingPage() {
       </section>
 
       {/* 7. FOOTER */}
-      <footer className="bg-galaxy text-white pt-16 pb-8 border-t-4 border-planetary relative z-10">
+      <footer className="bg-[#081F5C] dark:bg-[#050A14] text-white pt-16 pb-8 border-t-4 border-planetary relative z-10">
         <div className="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
           <div className="col-span-1 md:col-span-2">
             <div className="flex items-center space-x-3 mb-4">
@@ -280,23 +288,26 @@ export default function LandingPage() {
               <span className="text-lg font-bold tracking-wider">LockIn</span>
             </div>
             <p className="text-white/60 text-sm max-w-sm mb-6">
-              Sistem operasi produktivitas masa depan. Berhenti mencatat, mulai mengeksekusi dengan bantuan AI.
+              {tr(
+                "Sistem operasi produktivitas masa depan. Berhenti mencatat, mulai mengeksekusi dengan bantuan AI.",
+                "The productivity operating system of the future. Stop taking notes, start executing with AI."
+              )}
             </p>
           </div>
           <div>
-            <h4 className="font-bold mb-4 text-sky">Produk</h4>
+            <h4 className="font-bold mb-4 text-sky">{tr("Produk", "Product")}</h4>
             <ul className="space-y-3 text-sm text-white/70">
               <li><Link href="#" className="hover:text-white transition-colors">AI Agent</Link></li>
               <li><Link href="#" className="hover:text-white transition-colors">Priority Matrix</Link></li>
-              <li><Link href="#" className="hover:text-white transition-colors">Harga</Link></li>
+              <li><Link href="#" className="hover:text-white transition-colors">{tr("Harga", "Pricing")}</Link></li>
             </ul>
           </div>
           <div>
-            <h4 className="font-bold mb-4 text-sky">Perusahaan</h4>
+            <h4 className="font-bold mb-4 text-sky">{tr("Perusahaan", "Company")}</h4>
             <ul className="space-y-3 text-sm text-white/70">
-              <li><Link href="#" className="hover:text-white transition-colors">Tentang Kami</Link></li>
-              <li><Link href="#" className="hover:text-white transition-colors">Pusat Bantuan</Link></li>
-              <li><Link href="#" className="hover:text-white transition-colors">Kontak</Link></li>
+              <li><Link href="#" className="hover:text-white transition-colors">{tr("Tentang Kami", "About Us")}</Link></li>
+              <li><Link href="#" className="hover:text-white transition-colors">{tr("Pusat Bantuan", "Help Center")}</Link></li>
+              <li><Link href="#" className="hover:text-white transition-colors">{tr("Kontak", "Contact")}</Link></li>
             </ul>
           </div>
         </div>

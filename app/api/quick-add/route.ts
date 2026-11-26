@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { periksaBaseUrl } from "@/lib/ai-url";
 import { bangunPrompt } from "@/lib/ai-prompt";
+import { invalidateTaskCaches, parseJakartaDate } from "@/lib/date-local";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -120,7 +121,8 @@ export async function POST(req: NextRequest) {
     const raw = await jalankanAi(userId, prompt);
     let data: any = {};
     try {
-      data = JSON.parse(raw);
+      const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      data = JSON.parse(cleaned);
     } catch {
       return NextResponse.json({ error: "AI tak bisa diurai" }, { status: 502 });
     }
@@ -170,6 +172,8 @@ export async function POST(req: NextRequest) {
     }
 
     const created: { type: string; title: string }[] = [];
+    const touchedDates: Date[] = [];
+    let touchedTasks = false;
     const tasks = Array.isArray(data.tasks) ? data.tasks.slice(0, 10) : [];
     const events = Array.isArray(data.events) ? data.events.slice(0, 10) : [];
 
@@ -177,34 +181,38 @@ export async function POST(req: NextRequest) {
       const title = String(t?.title || "").slice(0, 200);
       if (!title) continue;
       const quadrant = ["Q1", "Q2", "Q3", "Q4"].includes(t?.quadrant) ? t.quadrant : "Q4";
-      const due = t?.dueDate ? new Date(t.dueDate) : null;
+      const due = t?.dueDate ? parseJakartaDate(t.dueDate) : null;
       await prisma.task.create({
         data: {
           title,
           quadrant,
           status: "TODO",
           type: "TASK",
-          dueDate: due && !isNaN(due.getTime()) ? due : null,
+          dueDate: due,
           userId,
         },
       });
+      if (due) touchedDates.push(due);
+      touchedTasks = true;
       created.push({ type: "tugas", title });
     }
 
     for (const ev of events) {
       const title = String(ev?.title || "").slice(0, 200);
       if (!title) continue;
-      const when = ev?.date ? new Date(ev.date) : null;
+      const when = ev?.date ? parseJakartaDate(ev.date) : null;
       await prisma.task.create({
         data: {
           title,
           quadrant: "Q2",
           status: "TODO",
           type: "EVENT",
-          dueDate: when && !isNaN(when.getTime()) ? when : null,
+          dueDate: when,
           userId,
         },
       });
+      if (when) touchedDates.push(when);
+      touchedTasks = true;
       created.push({ type: "jadwal", title });
     }
 
@@ -251,6 +259,10 @@ export async function POST(req: NextRequest) {
         data: { userId, name, targetAmount: nominal, deadline: dl && !isNaN(dl.getTime()) ? dl : null },
       });
       created.push({ type: "target tabungan", title: `${name} · ${nominal}` });
+    }
+
+    if (touchedTasks) {
+      await invalidateTaskCaches(userId, ...touchedDates);
     }
 
     return NextResponse.json({ message: data.message || "", created });

@@ -20,7 +20,9 @@ export default function Toast({ state, onClose }: { state: ToastState; onClose: 
     <div className="fixed bottom-6 right-6 z-[120] animate-in slide-in-from-bottom-2 fade-in">
       <div
         className={`flex items-start gap-3 max-w-sm px-4 py-3 rounded-2xl shadow-lg border ${
-          hijau ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-red-50 border-red-200 text-red-700"
+          hijau
+            ? "bg-emerald-50 dark:bg-emerald-950/90 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
+            : "bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-700 dark:text-red-200"
         }`}
       >
         {hijau ? <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" /> : <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />}

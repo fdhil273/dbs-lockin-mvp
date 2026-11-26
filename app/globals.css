@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  &:where(html[data-theme="dark"], html[data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(html:not([data-theme="light"]), html:not([data-theme="light"]) *) {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --color-planetary: #334EAC;
   --color-venus: #BAD6EB;
@@ -25,7 +36,492 @@
   --font-paper: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Custom Scrollbar untuk Matriks */
+:root {
+  color-scheme: light dark;
+
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+  &[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  --surface-canvas: #F8F9FB;
+  --surface-card: #FFFFFF;
+  --surface-elevated: #F1F5F9;
+  --surface-note: #FFFDF7;
+  --border-subtle: #E2E8F0;
+  --text-primary: #081F5C;
+  --text-secondary: #475569;
+  --accent-sky: #334EAC;
+  --scrollbar-thumb: #BAD6EB;
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --surface-canvas: light-dark(#F8F9FB, #0B101B);
+    --surface-card: light-dark(#FFFFFF, #111827);
+    --surface-elevated: light-dark(#F1F5F9, #182235);
+    --surface-note: light-dark(#FFFDF7, #1A1814);
+    --border-subtle: light-dark(#E2E8F0, #1F2937);
+    --text-primary: light-dark(#081F5C, #F1F5F9);
+    --text-secondary: light-dark(#475569, #94A3B8);
+    --accent-sky: light-dark(#334EAC, #60A5FA);
+    --scrollbar-thumb: light-dark(#BAD6EB, #334155);
+  }
+}
+
+/* Fallback semantic tokens when dark mode is active (brand tokens like --color-galaxy stay dark so bg-galaxy/50 & bg-galaxy never turn white!) */
+:root[data-theme="dark"] {
+  --surface-canvas: #0B101B;
+  --surface-card: #111827;
+  --surface-elevated: #182235;
+  --surface-note: #1A1814;
+  --border-subtle: #1F2937;
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --accent-sky: #60A5FA;
+  --scrollbar-thumb: #334155;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface-canvas: #0B101B;
+    --surface-card: #111827;
+    --surface-elevated: #182235;
+    --surface-note: #1A1814;
+    --border-subtle: #1F2937;
+    --text-primary: #F1F5F9;
+    --text-secondary: #94A3B8;
+    --accent-sky: #60A5FA;
+    --scrollbar-thumb: #334155;
+  }
+}
+
+/* Base dark-mode utility overrides so unowned pages (project/[id], AiEngineSettings, Toast, etc.) render cleanly */
+@layer utilities {
+  :where(html[data-theme="dark"]) {
+    .bg-\[\#F8F9FB\]:not([class*="dark:bg-"]),
+    .bg-\[\#f8fafc\]:not([class*="dark:bg-"]) {
+      background-color: #0B101B;
+    }
+    .bg-white:not([class*="dark:bg-"]) {
+      background-color: #111827;
+    }
+    .bg-white\/80:not([class*="dark:bg-"]) {
+      background-color: rgba(17, 24, 39, 0.88);
+    }
+    .bg-white\/70:not([class*="dark:bg-"]) {
+      background-color: rgba(17, 24, 39, 0.82);
+    }
+    .bg-white\/60:not([class*="dark:bg-"]) {
+      background-color: rgba(17, 24, 39, 0.72);
+    }
+    .bg-white\/50:not([class*="dark:bg-"]) {
+      background-color: rgba(17, 24, 39, 0.6);
+    }
+    .bg-milkyway:not([class*="dark:bg-"]) {
+      background-color: #0B101B;
+    }
+    .bg-milkyway\/90:not([class*="dark:bg-"]) {
+      background-color: rgba(11, 16, 27, 0.92);
+    }
+    .bg-milkyway\/50:not([class*="dark:bg-"]) {
+      background-color: rgba(24, 34, 53, 0.65);
+    }
+    .bg-\[\#FFFDF7\]:not([class*="dark:bg-"]) {
+      background-color: #1B1914;
+    }
+    .bg-\[\#FFFDF7\]\/80:not([class*="dark:bg-"]) {
+      background-color: rgba(27, 25, 20, 0.88);
+    }
+    .bg-meteor\/30:not([class*="dark:bg-"]),
+    .bg-meteor\/50:not([class*="dark:bg-"]),
+    .bg-venus\/25:not([class*="dark:bg-"]),
+    .bg-venus\/30:not([class*="dark:bg-"]),
+    .bg-venus\/50:not([class*="dark:bg-"]),
+    .bg-galaxy\/5:not([class*="dark:bg-"]),
+    .bg-galaxy\/10:not([class*="dark:bg-"]),
+    .bg-planetary\/5:not([class*="dark:bg-"]) {
+      background-color: #1E293B;
+    }
+    .bg-amber-50\/30:not([class*="dark:bg-"]),
+    .bg-amber-50\/50:not([class*="dark:bg-"]),
+    .bg-amber-50\/60:not([class*="dark:bg-"]),
+    .bg-amber-50:not([class*="dark:bg-"]) {
+      background-color: rgba(120, 53, 15, 0.24);
+    }
+    .bg-amber-100:not([class*="dark:bg-"]),
+    .bg-amber-100\/80:not([class*="dark:bg-"]) {
+      background-color: rgba(146, 64, 14, 0.36);
+    }
+    .bg-sky-50:not([class*="dark:bg-"]),
+    .bg-sky-50\/50:not([class*="dark:bg-"]),
+    .bg-sky-50\/60:not([class*="dark:bg-"]),
+    .bg-sky-100:not([class*="dark:bg-"]),
+    .bg-sky-100\/80:not([class*="dark:bg-"]) {
+      background-color: rgba(12, 74, 110, 0.32);
+    }
+    .bg-red-50:not([class*="dark:bg-"]),
+    .bg-red-50\/60:not([class*="dark:bg-"]),
+    .bg-red-100:not([class*="dark:bg-"]) {
+      background-color: rgba(127, 29, 29, 0.32);
+    }
+    .bg-blue-50:not([class*="dark:bg-"]),
+    .bg-blue-50\/40:not([class*="dark:bg-"]),
+    .bg-blue-100:not([class*="dark:bg-"]),
+    .bg-indigo-50:not([class*="dark:bg-"]) {
+      background-color: rgba(30, 58, 138, 0.3);
+    }
+    .bg-emerald-50:not([class*="dark:bg-"]),
+    .bg-emerald-100:not([class*="dark:bg-"]) {
+      background-color: rgba(6, 78, 59, 0.34);
+    }
+    .bg-rose-100:not([class*="dark:bg-"]) {
+      background-color: rgba(136, 19, 55, 0.34);
+    }
+    .bg-slate-50:not([class*="dark:bg-"]),
+    .bg-slate-100:not([class*="dark:bg-"]),
+    .bg-\[\#f1f5f9\]:not([class*="dark:bg-"]),
+    .bg-gray-50:not([class*="dark:bg-"]),
+    .bg-gray-50\/50:not([class*="dark:bg-"]),
+    .bg-gray-100:not([class*="dark:bg-"]) {
+      background-color: #182235;
+    }
+    .bg-sky\/20:not([class*="dark:bg-"]),
+    .bg-sky\/10:not([class*="dark:bg-"]) {
+      background-color: rgba(59, 130, 246, 0.14);
+    }
+    .text-galaxy:not([class*="dark:text-"]) {
+      color: #F1F5F9;
+    }
+    .text-galaxy\/80:not([class*="dark:text-"]),
+    .text-galaxy\/75:not([class*="dark:text-"]),
+    .text-galaxy\/70:not([class*="dark:text-"]),
+    .text-galaxy\/60:not([class*="dark:text-"]) {
+      color: #CBD5E1;
+    }
+    .text-galaxy\/50:not([class*="dark:text-"]),
+    .text-galaxy\/40:not([class*="dark:text-"]),
+    .text-galaxy\/30:not([class*="dark:text-"]) {
+      color: #94A3B8;
+    }
+    .text-\[\#1e2a5e\]:not([class*="dark:text-"]),
+    .text-\[\#1e3a8a\]:not([class*="dark:text-"]),
+    .text-\[\#2e42a5\]:not([class*="dark:text-"]),
+    .text-planetary:not([class*="dark:text-"]) {
+      color: #60A5FA;
+    }
+    .text-gray-900:not([class*="dark:text-"]),
+    .text-gray-800:not([class*="dark:text-"]),
+    .text-slate-800:not([class*="dark:text-"]) {
+      color: #F1F5F9;
+    }
+    .text-gray-700:not([class*="dark:text-"]),
+    .text-gray-600:not([class*="dark:text-"]),
+    .text-slate-600:not([class*="dark:text-"]) {
+      color: #CBD5E1;
+    }
+    .text-gray-500:not([class*="dark:text-"]),
+    .text-gray-400:not([class*="dark:text-"]),
+    .text-slate-500:not([class*="dark:text-"]),
+    .text-slate-400:not([class*="dark:text-"]) {
+      color: #94A3B8;
+    }
+    .text-amber-950:not([class*="dark:text-"]),
+    .text-amber-900:not([class*="dark:text-"]),
+    .text-amber-900\/75:not([class*="dark:text-"]),
+    .text-amber-900\/70:not([class*="dark:text-"]) {
+      color: #FDE68A;
+    }
+    .text-amber-900\/40:not([class*="dark:text-"]),
+    .text-amber-900\/30:not([class*="dark:text-"]) {
+      color: #FBBF24;
+    }
+    .text-sky-900:not([class*="dark:text-"]),
+    .text-sky-900\/70:not([class*="dark:text-"]),
+    .text-sky-700:not([class*="dark:text-"]),
+    .text-sky-600:not([class*="dark:text-"]) {
+      color: #7DD3FC;
+    }
+    .text-red-900\/70:not([class*="dark:text-"]),
+    .text-red-700:not([class*="dark:text-"]),
+    .text-red-600:not([class*="dark:text-"]) {
+      color: #FCA5A5;
+    }
+    .text-emerald-800:not([class*="dark:text-"]),
+    .text-emerald-700:not([class*="dark:text-"]),
+    .text-emerald-600:not([class*="dark:text-"]) {
+      color: #6EE7B7;
+    }
+    .text-rose-700:not([class*="dark:text-"]),
+    .text-rose-600:not([class*="dark:text-"]) {
+      color: #FDA4AF;
+    }
+    .border-gray-100:not([class*="dark:border-"]),
+    .border-gray-200:not([class*="dark:border-"]),
+    .border-slate-200:not([class*="dark:border-"]) {
+      border-color: #1F2937;
+    }
+    .border-venus\/20:not([class*="dark:border-"]),
+    .border-venus\/30:not([class*="dark:border-"]),
+    .border-venus\/40:not([class*="dark:border-"]),
+    .border-venus\/50:not([class*="dark:border-"]),
+    .border-venus\/60:not([class*="dark:border-"]),
+    .border-planetary\/10:not([class*="dark:border-"]),
+    .border-planetary\/15:not([class*="dark:border-"]),
+    .border-planetary\/20:not([class*="dark:border-"]),
+    .border-planetary\/30:not([class*="dark:border-"]),
+    .border-planetary\/40:not([class*="dark:border-"]),
+    .border-planetary\/50:not([class*="dark:border-"]) {
+      border-color: #334155;
+    }
+    .border-amber-200\/60:not([class*="dark:border-"]),
+    .border-amber-200:not([class*="dark:border-"]),
+    .border-amber-100:not([class*="dark:border-"]),
+    .border-amber-100\/50:not([class*="dark:border-"]) {
+      border-color: rgba(245, 158, 11, 0.28);
+    }
+    .border-sky-100:not([class*="dark:border-"]),
+    .border-sky-200:not([class*="dark:border-"]) {
+      border-color: rgba(56, 189, 248, 0.25);
+    }
+    .border-red-100:not([class*="dark:border-"]),
+    .border-red-200:not([class*="dark:border-"]) {
+      border-color: rgba(248, 113, 113, 0.25);
+    }
+    .border-emerald-200:not([class*="dark:border-"]) {
+      border-color: rgba(52, 211, 153, 0.28);
+    }
+    .hover\:bg-white:not([class*="dark:hover:bg-"]):hover,
+    .hover\:bg-gray-50:not([class*="dark:hover:bg-"]):hover {
+      background-color: #1E293B;
+    }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([class*="bg-"]):not([class*="dark:bg-"]),
+    textarea:not([class*="bg-"]):not([class*="dark:bg-"]),
+    select:not([class*="bg-"]):not([class*="dark:bg-"]) {
+      background-color: #182235;
+      color: #F1F5F9;
+    }
+    input::placeholder,
+    textarea::placeholder {
+      color: #94A3B8;
+    }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :where(html:not([data-theme="light"])) {
+      .bg-\[\#F8F9FB\]:not([class*="dark:bg-"]),
+      .bg-\[\#f8fafc\]:not([class*="dark:bg-"]) {
+        background-color: #0B101B;
+      }
+      .bg-white:not([class*="dark:bg-"]) {
+        background-color: #111827;
+      }
+      .bg-white\/80:not([class*="dark:bg-"]) {
+        background-color: rgba(17, 24, 39, 0.88);
+      }
+      .bg-white\/70:not([class*="dark:bg-"]) {
+        background-color: rgba(17, 24, 39, 0.82);
+      }
+      .bg-white\/60:not([class*="dark:bg-"]) {
+        background-color: rgba(17, 24, 39, 0.72);
+      }
+      .bg-white\/50:not([class*="dark:bg-"]) {
+        background-color: rgba(17, 24, 39, 0.6);
+      }
+      .bg-milkyway:not([class*="dark:bg-"]) {
+        background-color: #0B101B;
+      }
+      .bg-milkyway\/90:not([class*="dark:bg-"]) {
+        background-color: rgba(11, 16, 27, 0.92);
+      }
+      .bg-milkyway\/50:not([class*="dark:bg-"]) {
+        background-color: rgba(24, 34, 53, 0.65);
+      }
+      .bg-\[\#FFFDF7\]:not([class*="dark:bg-"]) {
+        background-color: #1B1914;
+      }
+      .bg-\[\#FFFDF7\]\/80:not([class*="dark:bg-"]) {
+        background-color: rgba(27, 25, 20, 0.88);
+      }
+      .bg-meteor\/30:not([class*="dark:bg-"]),
+      .bg-meteor\/50:not([class*="dark:bg-"]),
+      .bg-venus\/25:not([class*="dark:bg-"]),
+      .bg-venus\/30:not([class*="dark:bg-"]),
+      .bg-venus\/50:not([class*="dark:bg-"]),
+      .bg-galaxy\/5:not([class*="dark:bg-"]),
+      .bg-galaxy\/10:not([class*="dark:bg-"]),
+      .bg-planetary\/5:not([class*="dark:bg-"]) {
+        background-color: #1E293B;
+      }
+      .bg-amber-50\/30:not([class*="dark:bg-"]),
+      .bg-amber-50\/50:not([class*="dark:bg-"]),
+      .bg-amber-50\/60:not([class*="dark:bg-"]),
+      .bg-amber-50:not([class*="dark:bg-"]) {
+        background-color: rgba(120, 53, 15, 0.24);
+      }
+      .bg-amber-100:not([class*="dark:bg-"]),
+      .bg-amber-100\/80:not([class*="dark:bg-"]) {
+        background-color: rgba(146, 64, 14, 0.36);
+      }
+      .bg-sky-50:not([class*="dark:bg-"]),
+      .bg-sky-50\/50:not([class*="dark:bg-"]),
+      .bg-sky-50\/60:not([class*="dark:bg-"]),
+      .bg-sky-100:not([class*="dark:bg-"]),
+      .bg-sky-100\/80:not([class*="dark:bg-"]) {
+        background-color: rgba(12, 74, 110, 0.32);
+      }
+      .bg-red-50:not([class*="dark:bg-"]),
+      .bg-red-50\/60:not([class*="dark:bg-"]),
+      .bg-red-100:not([class*="dark:bg-"]) {
+        background-color: rgba(127, 29, 29, 0.32);
+      }
+      .bg-blue-50:not([class*="dark:bg-"]),
+      .bg-blue-50\/40:not([class*="dark:bg-"]),
+      .bg-blue-100:not([class*="dark:bg-"]),
+      .bg-indigo-50:not([class*="dark:bg-"]) {
+        background-color: rgba(30, 58, 138, 0.3);
+      }
+      .bg-emerald-50:not([class*="dark:bg-"]),
+      .bg-emerald-100:not([class*="dark:bg-"]) {
+        background-color: rgba(6, 78, 59, 0.34);
+      }
+      .bg-rose-100:not([class*="dark:bg-"]) {
+        background-color: rgba(136, 19, 55, 0.34);
+      }
+      .bg-slate-50:not([class*="dark:bg-"]),
+      .bg-slate-100:not([class*="dark:bg-"]),
+      .bg-\[\#f1f5f9\]:not([class*="dark:bg-"]),
+      .bg-gray-50:not([class*="dark:bg-"]),
+      .bg-gray-50\/50:not([class*="dark:bg-"]),
+      .bg-gray-100:not([class*="dark:bg-"]) {
+        background-color: #182235;
+      }
+      .bg-sky\/20:not([class*="dark:bg-"]),
+      .bg-sky\/10:not([class*="dark:bg-"]) {
+        background-color: rgba(59, 130, 246, 0.14);
+      }
+      .text-galaxy:not([class*="dark:text-"]) {
+        color: #F1F5F9;
+      }
+      .text-galaxy\/80:not([class*="dark:text-"]),
+      .text-galaxy\/75:not([class*="dark:text-"]),
+      .text-galaxy\/70:not([class*="dark:text-"]),
+      .text-galaxy\/60:not([class*="dark:text-"]) {
+        color: #CBD5E1;
+      }
+      .text-galaxy\/50:not([class*="dark:text-"]),
+      .text-galaxy\/40:not([class*="dark:text-"]),
+      .text-galaxy\/30:not([class*="dark:text-"]) {
+        color: #94A3B8;
+      }
+      .text-\[\#1e2a5e\]:not([class*="dark:text-"]),
+      .text-\[\#1e3a8a\]:not([class*="dark:text-"]),
+      .text-\[\#2e42a5\]:not([class*="dark:text-"]),
+      .text-planetary:not([class*="dark:text-"]) {
+        color: #60A5FA;
+      }
+      .text-gray-900:not([class*="dark:text-"]),
+      .text-gray-800:not([class*="dark:text-"]),
+      .text-slate-800:not([class*="dark:text-"]) {
+        color: #F1F5F9;
+      }
+      .text-gray-700:not([class*="dark:text-"]),
+      .text-gray-600:not([class*="dark:text-"]),
+      .text-slate-600:not([class*="dark:text-"]) {
+        color: #CBD5E1;
+      }
+      .text-gray-500:not([class*="dark:text-"]),
+      .text-gray-400:not([class*="dark:text-"]),
+      .text-slate-500:not([class*="dark:text-"]),
+      .text-slate-400:not([class*="dark:text-"]) {
+        color: #94A3B8;
+      }
+      .text-amber-950:not([class*="dark:text-"]),
+      .text-amber-900:not([class*="dark:text-"]),
+      .text-amber-900\/75:not([class*="dark:text-"]),
+      .text-amber-900\/70:not([class*="dark:text-"]) {
+        color: #FDE68A;
+      }
+      .text-amber-900\/40:not([class*="dark:text-"]),
+      .text-amber-900\/30:not([class*="dark:text-"]) {
+        color: #FBBF24;
+      }
+      .text-sky-900:not([class*="dark:text-"]),
+      .text-sky-900\/70:not([class*="dark:text-"]),
+      .text-sky-700:not([class*="dark:text-"]),
+      .text-sky-600:not([class*="dark:text-"]) {
+        color: #7DD3FC;
+      }
+      .text-red-900\/70:not([class*="dark:text-"]),
+      .text-red-700:not([class*="dark:text-"]),
+      .text-red-600:not([class*="dark:text-"]) {
+        color: #FCA5A5;
+      }
+      .text-emerald-800:not([class*="dark:text-"]),
+      .text-emerald-700:not([class*="dark:text-"]),
+      .text-emerald-600:not([class*="dark:text-"]) {
+        color: #6EE7B7;
+      }
+      .text-rose-700:not([class*="dark:text-"]),
+      .text-rose-600:not([class*="dark:text-"]) {
+        color: #FDA4AF;
+      }
+      .border-gray-100:not([class*="dark:border-"]),
+      .border-gray-200:not([class*="dark:border-"]),
+      .border-slate-200:not([class*="dark:border-"]) {
+        border-color: #1F2937;
+      }
+      .border-venus\/20:not([class*="dark:border-"]),
+      .border-venus\/30:not([class*="dark:border-"]),
+      .border-venus\/40:not([class*="dark:border-"]),
+      .border-venus\/50:not([class*="dark:border-"]),
+      .border-venus\/60:not([class*="dark:border-"]),
+      .border-planetary\/10:not([class*="dark:border-"]),
+      .border-planetary\/15:not([class*="dark:border-"]),
+      .border-planetary\/20:not([class*="dark:border-"]),
+      .border-planetary\/30:not([class*="dark:border-"]),
+      .border-planetary\/40:not([class*="dark:border-"]),
+      .border-planetary\/50:not([class*="dark:border-"]) {
+        border-color: #334155;
+      }
+      .border-amber-200\/60:not([class*="dark:border-"]),
+      .border-amber-200:not([class*="dark:border-"]),
+      .border-amber-100:not([class*="dark:border-"]),
+      .border-amber-100\/50:not([class*="dark:border-"]) {
+        border-color: rgba(245, 158, 11, 0.28);
+      }
+      .border-sky-100:not([class*="dark:border-"]),
+      .border-sky-200:not([class*="dark:border-"]) {
+        border-color: rgba(56, 189, 248, 0.25);
+      }
+      .border-red-100:not([class*="dark:border-"]),
+      .border-red-200:not([class*="dark:border-"]) {
+        border-color: rgba(248, 113, 113, 0.25);
+      }
+      .border-emerald-200:not([class*="dark:border-"]) {
+        border-color: rgba(52, 211, 153, 0.28);
+      }
+      .hover\:bg-white:not([class*="dark:hover:bg-"]):hover,
+      .hover\:bg-gray-50:not([class*="dark:hover:bg-"]):hover {
+        background-color: #1E293B;
+      }
+      input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([class*="bg-"]):not([class*="dark:bg-"]),
+      textarea:not([class*="bg-"]):not([class*="dark:bg-"]),
+      select:not([class*="bg-"]):not([class*="dark:bg-"]) {
+        background-color: #182235;
+        color: #F1F5F9;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: #94A3B8;
+      }
+    }
+  }
+}
+
+/* Custom Scrollbar untuk Matriks (no scrollbar-color animation!) */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
 }
@@ -33,6 +529,6 @@
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #BAD6EB; /* Warna Venus */
+  background-color: var(--scrollbar-thumb);
   border-radius: 20px;
 }

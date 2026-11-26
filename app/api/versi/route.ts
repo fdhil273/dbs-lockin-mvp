@@ -11,8 +11,12 @@ export async function GET() {
   }
   try {
     const s = await stat(path.join(process.cwd(), ".next", "BUILD_ID"));
-    return NextResponse.json({ build: s.mtime.toISOString(), buildIdMs: s.mtimeMs });
+    return NextResponse.json({
+      version: "0.2.0",
+      build: s.mtime.toISOString(),
+      buildIdMs: s.mtimeMs,
+    });
   } catch {
-    return NextResponse.json({ build: null });
+    return NextResponse.json({ version: "0.2.0", build: null });
   }
 }

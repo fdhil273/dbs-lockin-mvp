@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-// Jembatan aman (kompatibel penuh dengan kontrak window.lockin.* + dukungan seek/shuffle/repeat)
+// Jembatan aman (kompatibel penuh dengan kontrak window.lockin.* + meeting picker, OSD, & seek/shuffle/repeat)
 contextBridge.exposeInMainWorld("lockin", {
   toggle: (next) => ipcRenderer.invoke("pill:toggle", next),
   open: (route) => ipcRenderer.send("pill:open", route),
@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("lockin", {
   onState: (cb) => ipcRenderer.on("pill:state", (_e, v) => cb(v)),
   onWake: (cb) => ipcRenderer.on("pill:wake", () => cb()),
   onNotifToast: (cb) => ipcRenderer.on("pill:toast", (_e, n) => cb(n)),
+  onOsd: (cb) => ipcRenderer.on("pill:osd", (_e, p) => cb(p)),
   capsule: (mode) => ipcRenderer.send("pill:capsule", mode),
   hover: (over) => ipcRenderer.send("pill:hover", over),
   remind: () => ipcRenderer.send("pill:remind"),
@@ -29,7 +30,12 @@ contextBridge.exposeInMainWorld("lockin", {
   ask: (teks) => ipcRenderer.invoke("pill:ask", teks),
   notif: (tandai) => ipcRenderer.invoke("pill:notif", tandai),
   task: (isi) => ipcRenderer.invoke("pill:task", isi),
-  meeting: (data) => ipcRenderer.invoke("pill:meeting", data),
+  meeting: (uint8, meta) => ipcRenderer.invoke("pill:meeting", uint8, meta),
+  getMeetingSources: () => ipcRenderer.invoke("meeting:sources"),
+  selectMeetingSource: (sourceId) => ipcRenderer.invoke("meeting:pick", sourceId),
+  syncLocal: () => ipcRenderer.invoke("local:sync"),
+  getLocalMeetings: () => ipcRenderer.invoke("local:meetings"),
+  onSynced: (cb) => ipcRenderer.on("pill:synced", (_e, p) => cb(p)),
   // Integrasi Google Calendar (Libur Nasional/Internasional, iCal .ics, & OAuth 2.0 2-arah)
   gcalStatus: () => ipcRenderer.invoke("gcal:status"),
   gcalSave: (cfg) => ipcRenderer.invoke("gcal:save", cfg),

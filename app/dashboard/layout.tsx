@@ -17,8 +17,8 @@ export default async function DashboardLayout({
   }
 
   return (
-    // Latar belakang aplikasi menggunakan abu-abu super muda agar kartu putih terlihat menonjol
-    <div className="flex h-screen bg-[#F8F9FB] overflow-hidden font-sans selection:bg-planetary selection:text-white">
+    // Latar belakang aplikasi menggunakan abu-abu super muda (light) / obsidian slate (dark) agar kartu menonjol
+    <div className="flex h-screen bg-[#F8F9FB] dark:bg-[#0B101B] text-galaxy dark:text-slate-100 overflow-hidden font-sans selection:bg-planetary selection:text-white">
       <Sidebar />
       {/* Area utama (panggung) yang bisa di-scroll */}
       <div className="flex-1 flex flex-col min-w-0">
