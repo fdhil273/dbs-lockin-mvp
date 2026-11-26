@@ -54,12 +54,17 @@ export default function LoginPage() {
       } else {
         router.push("/dashboard");
       }
-    } catch (err: any) {
-      const pesan = String(err?.message || err);
+    } catch (err: unknown) {
+      const pesan = err instanceof Error ? err.message : String(err ?? "");
       setError(
         /Server Action|not found/i.test(pesan)
           ? t("auth.loginOldVersion")
-          : t("auth.loginFailPrefix") + pesan.slice(0, 120)
+          : t(
+              "auth.loginGenericError",
+              lang === "en"
+                ? "Unable to sign in right now. Please try again."
+                : "Gagal masuk. Silakan coba lagi.",
+            )
       );
       setIsLoading(false);
     }

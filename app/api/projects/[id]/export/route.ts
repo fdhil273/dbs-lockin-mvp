@@ -1,6 +1,7 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { assertProjectAccess } from "@/lib/project-access";
+import { getSessionUserId } from "@/lib/session";
+import { assertProjectAccess, isUuid } from "@/lib/project-access";
 
 // Sel yang dimulai =, +, -, @ bisa dieksekusi sebagai formula oleh Excel.
 const cegahFormula = (v: unknown) => {
@@ -18,14 +19,26 @@ const iso = (date: Date | null) => (date ? date.toISOString() : "");
 
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
+    const userId = await getSessionUserId();
+    if (!userId) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+
     const { id } = await ctx.params;
-    await assertProjectAccess(id);
+    if (!isUuid(id)) return NextResponse.json({ error: "Project tidak valid." }, { status: 403 });
+
+    try {
+      await assertProjectAccess(id);
+    } catch (e: unknown) {
+      if (e instanceof Error && e.message.toLowerCase().includes("tidak ditemukan")) {
+        return NextResponse.json({ error: "Project tidak ditemukan." }, { status: 404 });
+      }
+      return NextResponse.json({ error: "Akses ditolak." }, { status: 403 });
+    }
 
     const project = await prisma.project.findUnique({
       where: { id },
       select: { name: true, tasks: { orderBy: { createdAt: "asc" } } },
     });
-    if (!project) return new Response("Project tidak ditemukan.", { status: 404 });
+    if (!project) return NextResponse.json({ error: "Project tidak ditemukan." }, { status: 404 });
 
     const header = ["Judul", "Kuadran", "Status", "Tipe", "Mulai", "Selesai", "Catatan", "Dibuat", "Diselesaikan"];
     const rows = project.tasks.map((task) => [
@@ -52,7 +65,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Gagal mengekspor.";
-    return new Response(message, { status: 403 });
+    console.error("EXPORT ROUTE ERROR:", error);
+    return NextResponse.json({ error: "Gagal mengekspor data project." }, { status: 500 });
   }
 }

@@ -37,6 +37,27 @@ function stripMeetingMarkers(content: string): string {
     .trim();
 }
 
+const NOTE_IMAGE_MD_RE = /!\[[^\]]*\]\((\/api\/file\/[^)\s]+|data:image\/[^)\s]+)\)/g;
+
+function splitNoteContentAndImages(rawContent: string): {
+  text: string;
+  images: string[];
+} {
+  const stripped = stripMeetingMarkers(rawContent || "");
+  const images: string[] = [];
+  const withoutImgs = stripped.replace(NOTE_IMAGE_MD_RE, (_m, url: string) => {
+    images.push(url);
+    return "";
+  });
+  const text = withoutImgs
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { text, images };
+}
+
 // Isi catatan bisa memuat gambar ![ket](url) dan markdown ringan:
 // ## judul, - poin, **tebal**, `kode`, --- garis.
 function inline(teks: string, kunci: string) {
@@ -68,7 +89,7 @@ function renderIsi(isi: string) {
     const g = b.trim().match(/^!\[[^\]]*\]\(([^)]+)\)$/);
     if (g) {
       const src = g[1];
-      if (src.startsWith("data:image") || src.startsWith("/api/file/") || src.startsWith("http")) {
+      if (src.startsWith("data:image/") || src.startsWith("/api/file/")) {
         keluar.push(
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -161,6 +182,8 @@ export default function NotesPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingMeetingId, setEditingMeetingId] = useState<string | null>(null);
   const [formData, setFormData] = useState({ title: "", content: "", projectId: "" });
+  const [noteImages, setNoteImages] = useState<string[]>([]);
+  const [isDraggingImage, setIsDraggingImage] = useState(false);
   const [unggahGambar, setUnggahGambar] = useState(false);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const gambarRef = useRef<HTMLInputElement | null>(null);
@@ -223,35 +246,56 @@ export default function NotesPage() {
 
   const sisipGambar = async (file?: File | null) => {
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setToast({
+        ok: false,
+        msg: t(
+          "notes.invalidImage",
+          lang === "en"
+            ? "Please choose an image file (PNG, JPG, WebP)."
+            : "Pilih file gambar yang valid (PNG, JPG, WebP)."
+        ),
+      });
+      return;
+    }
     setUnggahGambar(true);
-    const bmp = await createImageBitmap(file);
-    const maks = 900;
-    const skala = Math.min(1, maks / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * skala);
-    c.height = Math.round(bmp.height * skala);
-    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
-    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.85));
-    if (!blob) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const maks = 900;
+      const skala = Math.min(1, maks / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bmp.width * skala));
+      c.height = Math.max(1, Math.round(bmp.height * skala));
+      c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close?.();
+      const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.85));
+      if (!blob) {
+        setToast({ ok: false, msg: t("notes.uploadFail") });
+        return;
+      }
+      const r = await fetch("/api/notes/img", {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg" },
+        body: blob,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.url) {
+        setToast({ ok: false, msg: j.error || t("notes.uploadFail") });
+        return;
+      }
+      setNoteImages((prev) => [...prev, String(j.url)]);
+    } catch {
+      setToast({ ok: false, msg: t("notes.uploadFail") });
+    } finally {
       setUnggahGambar(false);
-      return;
     }
-    const r = await fetch("/api/notes/img", {
-      method: "POST",
-      headers: { "Content-Type": "image/jpeg" },
-      body: blob,
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.url) {
-      setToast({ ok: false, msg: j.error || t("notes.uploadFail") });
-      setUnggahGambar(false);
-      return;
+  };
+
+  const handleNoteImageFiles = async (fileList: FileList | File[] | null | undefined) => {
+    const files = fileList ? Array.from(fileList) : [];
+    for (const file of files) {
+      await sisipGambar(file);
     }
-    setFormData((f) => ({
-      ...f,
-      content: (f.content ? f.content + "\n" : "") + "![gambar](" + j.url + ")",
-    }));
-    setUnggahGambar(false);
   };
 
   const fetchData = async () => {
@@ -312,16 +356,19 @@ export default function NotesPage() {
   const openModal = (note: NoteItem | null = null) => {
     if (note) {
       const mid = extractMeetingIdFromNoteContent(note.content || "");
+      const { text, images } = splitNoteContentAndImages(note.content || "");
       setEditingId(note.id);
       setEditingMeetingId(mid);
+      setNoteImages(images);
       setFormData({
         title: note.title,
-        content: stripMeetingMarkers(note.content || ""),
+        content: text,
         projectId: note.projectId || "",
       });
     } else {
       setEditingId(null);
       setEditingMeetingId(null);
+      setNoteImages([]);
       setFormData({ title: "", content: "", projectId: "" });
     }
     setIsModalOpen(true);
@@ -330,11 +377,15 @@ export default function NotesPage() {
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim()) return;
+    if (!formData.content.trim() && noteImages.length === 0) return;
 
+    const cleanText = stripMeetingMarkers(formData.content);
+    const imagesMd = noteImages.map((u) => `![image](${u})`).join("\n");
+    const body = [cleanText, imagesMd].filter(Boolean).join("\n\n");
     const finalContent =
       editingId && editingMeetingId
-        ? `${stripMeetingMarkers(formData.content)}\n\n<!-- lockin-meeting:${editingMeetingId} -->`
-        : formData.content;
+        ? `${body}${body ? "\n\n" : ""}<!-- lockin-meeting:${editingMeetingId} -->`
+        : body;
 
     startTransition(async () => {
       if (editingId) {
@@ -499,7 +550,7 @@ export default function NotesPage() {
       {/* MODAL FORM NOTE */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-galaxy/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white dark:bg-[#111827] border border-transparent dark:border-slate-800 w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden relative pt-10 pb-6 px-8">
+          <div className="bg-white dark:bg-[#111827] border border-transparent dark:border-slate-800 w-full max-w-lg max-h-[90vh] overflow-y-auto custom-scrollbar rounded-3xl shadow-2xl relative pt-10 pb-6 px-8">
             <button
               onClick={() => setIsModalOpen(false)}
               className="absolute top-5 right-5 text-galaxy/40 dark:text-slate-400 hover:text-red-500 transition-colors cursor-pointer"
@@ -545,21 +596,45 @@ export default function NotesPage() {
               </div>
 
               <div>
+                <label className="block text-xs font-bold text-galaxy/75 dark:text-slate-300 mb-1.5">
+                  {t("notes.fieldContent")}
+                </label>
+                <textarea
+                  required={noteImages.length === 0}
+                  rows={6}
+                  value={formData.content}
+                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                  placeholder={t("notes.placeholderContent")}
+                  className="w-full bg-amber-50/30 dark:bg-slate-800 border border-amber-200/60 dark:border-slate-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-400/50 focus:outline-none text-amber-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 resize-none custom-scrollbar"
+                />
+              </div>
+
+              {/* Dedicated Image Attachments / Upload Dropzone */}
+              <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-galaxy/75 dark:text-slate-300">
-                    {t("notes.fieldContent")}
+                    {t(
+                      "notes.imageAttachments",
+                      lang === "en" ? "Image Attachments" : "Lampiran Gambar"
+                    )}
+                    {noteImages.length > 0 ? ` (${noteImages.length})` : ""}
                   </label>
                   <input
                     ref={gambarRef}
                     type="file"
+                    multiple
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => sisipGambar(e.target.files?.[0])}
+                    onChange={(e) => {
+                      void handleNoteImageFiles(e.target.files);
+                      e.target.value = "";
+                    }}
                   />
                   <button
                     type="button"
+                    disabled={unggahGambar}
                     onClick={() => gambarRef.current?.click()}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-planetary dark:text-blue-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-planetary dark:text-blue-400 hover:underline cursor-pointer disabled:opacity-50"
                   >
                     {unggahGambar ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -569,36 +644,91 @@ export default function NotesPage() {
                     {t("notes.insertImage")}
                   </button>
                 </div>
-                <textarea
-                  required
-                  rows={6}
-                  value={formData.content}
-                  onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                  placeholder={t("notes.placeholderContent")}
-                  className="w-full bg-amber-50/30 dark:bg-slate-800 border border-amber-200/60 dark:border-slate-700 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-400/50 focus:outline-none text-amber-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 resize-none custom-scrollbar"
-                />
-                {(() => {
-                  const srcs = [
-                    ...formData.content.matchAll(/!\[[^\]]*\]\((\/api\/file\/[^)]+|data:image[^)]*)\)/g),
-                  ].map((m) => m[1]);
-                  if (!srcs.length) return null;
-                  return (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {srcs.map((s, i) => (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={i}
-                          src={s}
-                          alt="pratinjau gambar"
-                          className="h-20 w-auto rounded-lg border border-amber-200 dark:border-amber-700/50 object-cover"
-                        />
+
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingImage(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingImage(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsDraggingImage(false);
+                    if (e.dataTransfer?.files?.length) {
+                      void handleNoteImageFiles(e.dataTransfer.files);
+                    }
+                  }}
+                  className={`rounded-2xl border border-dashed p-3 transition-colors ${
+                    isDraggingImage
+                      ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30"
+                      : "border-amber-200/80 dark:border-slate-700 bg-amber-50/20 dark:bg-slate-800/40"
+                  }`}
+                >
+                  {noteImages.length > 0 ? (
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {noteImages.map((src, idx) => (
+                        <div
+                          key={`${src}-${idx}`}
+                          className="relative group/img aspect-video rounded-xl overflow-hidden border border-amber-200/80 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={src}
+                            alt={lang === "en" ? "Attached image" : "Gambar lampiran"}
+                            className="w-full h-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNoteImages((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label={t("common.delete")}
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       ))}
+                      <button
+                        type="button"
+                        disabled={unggahGambar}
+                        onClick={() => gambarRef.current?.click()}
+                        className="aspect-video rounded-xl border border-dashed border-amber-300 dark:border-slate-600 flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-amber-800/70 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {unggahGambar ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Plus className="w-4 h-4" />
+                        )}
+                        <span>{lang === "en" ? "Add" : "Tambah"}</span>
+                      </button>
                     </div>
-                  );
-                })()}
-                <p className="text-[10px] text-amber-900/50 dark:text-slate-400 mt-1">
-                  {t("notes.imageHint")}
-                </p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={unggahGambar}
+                      onClick={() => gambarRef.current?.click()}
+                      className="w-full py-3 flex flex-col items-center justify-center gap-1 text-center text-xs text-amber-900/65 dark:text-slate-400 hover:text-amber-950 dark:hover:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {unggahGambar ? (
+                        <Loader2 className="w-5 h-5 animate-spin text-amber-500" />
+                      ) : (
+                        <ImagePlus className="w-5 h-5 text-amber-500" />
+                      )}
+                      <span className="font-semibold">
+                        {lang === "en"
+                          ? "Click or drag & drop images here"
+                          : "Klik atau tarik & lepas gambar ke sini"}
+                      </span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>

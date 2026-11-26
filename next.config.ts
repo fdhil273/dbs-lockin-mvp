@@ -21,6 +21,16 @@ const headers = async () => [
       { key: "Permissions-Policy", value: "geolocation=(), payment=()" },
     ],
   },
+  {
+    source: "/api/file/:path*",
+    headers: [
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      {
+        key: "Content-Security-Policy",
+        value: "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+      },
+    ],
+  },
 ];
 
 nextConfig.headers = headers;

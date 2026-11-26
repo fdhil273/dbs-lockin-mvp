@@ -2,10 +2,18 @@
 // Folder biasa (bukan .next) supaya electron-builder tidak membuang node_modules/.next.
 const fs = require("fs");
 const path = require("path");
+const { checkRepoSecrets } = require("./check-repo-secrets");
 
 const root = path.join(__dirname, "..");
 const src = path.join(root, ".next", "standalone");
 const out = path.join(root, "pack-next");
+
+try {
+  checkRepoSecrets({ root });
+} catch (err) {
+  console.error("PEMBUNGKUSAN DIBATALKAN:", err && err.message ? err.message : err);
+  process.exit(1);
+}
 
 if (!fs.existsSync(path.join(src, "server.js"))) {
   console.error("server.js standalone tidak ada. Jalankan: npx next build --webpack");
@@ -29,29 +37,30 @@ fs.rmSync(path.join(out, "public", "uploads"), { recursive: true, force: true })
 copyDir(path.join(root, ".next", "static"), path.join(out, ".next", "static"));
 copyDir(path.join(root, "node_modules", ".prisma"), path.join(out, "node_modules", ".prisma"));
 
-// .env: SESSION_SECRET TIDAK ikut dibungkus (dibuat acak di tiap instalasi oleh
-// electron/main.js). Kunci AI & DB masih dibutuhkan app jalan — lihat catatan rilis.
-const env = path.join(root, ".env");
-if (fs.existsSync(env)) {
-  const isi = fs
-    .readFileSync(env, "utf8")
-    .split(/\r?\n/)
-    .filter((baris) => !/^SESSION_SECRET\s*=/.test(baris))
-    .join("\n");
-  fs.writeFileSync(path.join(out, ".env"), isi + "\nSESSION_SECRET=\"\"\n");
-  console.log("salin: .env (SESSION_SECRET dikosongkan)");
-} else {
-  console.log("PERINGATAN: .env tidak ditemukan");
-}
-
-// Penjaga: tolong-menolong mencegah kebocoran terulang.
-const bocor = [];
+// .env: JANGAN pernah menyalin rahasia (.env dev) ke dalam installer.
+// pack-next/.env hanya memuat placeholder kosong + default model non-sensitif.
 const outEnv = path.join(out, ".env");
+fs.writeFileSync(outEnv, 'SESSION_SECRET=""\nGEMINI_MODEL="gemini-3.5-flash-lite"\n', "utf8");
+console.log("tulis: .env placeholder aman (tanpa rahasia)");
+
+// Penjaga: pastikan tidak ada rahasia atau upload user yang ikut terbawa.
+const bocor = [];
 if (fs.existsSync(outEnv)) {
-  const m = fs.readFileSync(outEnv, "utf8").match(/^SESSION_SECRET="?([^"\n]+)"?/m);
-  if (m && m[1].trim().length > 0) bocor.push(".env masih memuat SESSION_SECRET");
+  const envText = fs.readFileSync(outEnv, "utf8");
+  const secretRe =
+    /^(?:export\s+)?(SESSION_SECRET|DATABASE_URL|DIRECT_URL|GEMINI_API_KEY|DEEPGRAM_API_KEY|NEXT_PUBLIC_DEEPGRAM_API_KEY|OPENROUTER_API_KEY)\s*=\s*["']?([^"'\r\n]*)["']?\s*$/gm;
+  for (const m of envText.matchAll(secretRe)) {
+    if (m[2] && m[2].trim().length > 0) {
+      bocor.push(`pack-next/.env masih memuat nilai untuk ${m[1]}`);
+    }
+  }
 }
 if (fs.existsSync(path.join(out, "public", "uploads"))) bocor.push("public/uploads ikut terbungkus");
+try {
+  checkRepoSecrets({ root });
+} catch (err) {
+  bocor.push(err && err.message ? err.message : String(err));
+}
 if (bocor.length) {
   console.error("PEMBUNGKUSAN DIBATALKAN:\n - " + bocor.join("\n - "));
   process.exit(1);

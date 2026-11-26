@@ -1,9 +1,11 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const { createRuntimeSecrets } = require("./runtime-secrets");
+const { createLocalStore } = require("./local-store");
 
 const SHARED_DIR = process.env.LOCKIN_SHARED_DIR || app.getPath("userData");
 
@@ -67,6 +69,36 @@ function startMainApp() {
   let islandSpawningUntil = 0;
   let lastSharedPrefsStr = "";
 
+  const runtimeSecrets = createRuntimeSecrets({
+    sharedDir: SHARED_DIR,
+    isPackaged: IS_PROD,
+    safeStorage,
+  });
+
+  function protectSecret(plainText) {
+    try {
+      if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
+        return safeStorage.encryptString(String(plainText)).toString("base64");
+      }
+    } catch {}
+    return null;
+  }
+
+  function unprotectSecret(b64) {
+    try {
+      if (safeStorage && typeof safeStorage.decryptString === "function") {
+        return safeStorage.decryptString(Buffer.from(String(b64), "base64"));
+      }
+    } catch {}
+    return null;
+  }
+
+  const localStore = createLocalStore({
+    sharedDir: SHARED_DIR,
+    protect: protectSecret,
+    unprotect: unprotectSecret,
+  });
+
   function writeJsonAtomic(filePath, data, mode) {
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -101,8 +133,9 @@ function startMainApp() {
 
   function normalizeSharedPrefs(raw) {
     return {
-      lang: raw && raw.lang === "en" ? "en" : "id",
+      lang: raw && raw.lang === "id" ? "id" : "en",
       theme: raw && ["system", "light", "dark"].includes(raw.theme) ? raw.theme : "system",
+      pillAktif: raw && typeof raw.pillAktif === "boolean" ? raw.pillAktif : true,
     };
   }
 
@@ -113,7 +146,18 @@ function startMainApp() {
         return normalizeSharedPrefs(parsed);
       }
     } catch {}
-    return { lang: "id", theme: "system" };
+    return { lang: "en", theme: "system", pillAktif: true };
+  }
+
+  function syncPillPrefsEnabled(enabled) {
+    try {
+      let cur = {};
+      if (fs.existsSync(PILL_PREFS_PATH)) {
+        const parsed = JSON.parse(fs.readFileSync(PILL_PREFS_PATH, "utf8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) cur = parsed;
+      }
+      writeJsonAtomic(PILL_PREFS_PATH, { ...cur, pillAktif: !!enabled });
+    } catch {}
   }
 
   function writeSharedPrefs(patch, opts = {}) {
@@ -123,6 +167,9 @@ function startMainApp() {
     const serialized = JSON.stringify(next);
     lastSharedPrefsStr = serialized;
     writeJsonAtomic(SHARED_PREFS_PATH, next);
+    if (patch && typeof patch.pillAktif === "boolean") {
+      syncPillPrefsEnabled(patch.pillAktif);
+    }
     if (
       notifyWindow &&
       mainWindow &&
@@ -160,7 +207,7 @@ function startMainApp() {
       fs.watch(SHARED_DIR, (_eventType, filename) => {
         if (filename && filename !== "shared-prefs.json") return;
         clearTimeout(sharedPrefsDebounce);
-        sharedPrefsDebounce = setTimeout(checkSharedPrefsChange, 120);
+        sharedPrefsDebounce = setTimeout(checkSharedPrefsChange, 30);
       });
     } catch {}
     setInterval(checkSharedPrefsChange, 2000);
@@ -198,10 +245,12 @@ function startMainApp() {
           logFd = fs.openSync(SERVER_LOG, "a");
         } catch {}
 
+        const runtimeEnv = runtimeSecrets.getServerEnvOverrides();
         serverProc = spawn(process.execPath, [path.join(dir, "server.js")], {
           cwd: dir,
           env: {
             ...process.env,
+            ...runtimeEnv,
             PORT: "3001",
             HOSTNAME: "127.0.0.1",
             NODE_OPTIONS: "--dns-result-order=ipv4first",
@@ -226,7 +275,7 @@ function startMainApp() {
           log("SERVER exit code=" + code + " signal=" + signal + " quitting=" + !!app.isQuitting);
           if (serverResetTimer) { clearTimeout(serverResetTimer); serverResetTimer = null; }
           if (serverProc === procRef) serverProc = null;
-          if (app.isQuitting) return;
+          if (app.isQuitting || procRef.__manualRestart) return;
           if (serverRetries < 10) {
             serverRetries++;
             const delay = Math.min(30000, 1000 * Math.pow(2, serverRetries - 1));
@@ -260,6 +309,36 @@ function startMainApp() {
       }
     })();
     return serverStartingPromise;
+  }
+
+  async function restartServer() {
+    if (!IS_PROD) return;
+    if (serverStartingPromise) {
+      try { await serverStartingPromise; } catch {}
+    }
+    if (serverProc) {
+      const oldProc = serverProc;
+      oldProc.__manualRestart = true;
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve();
+        };
+        oldProc.once("exit", finish);
+        try { oldProc.kill(); } catch { finish(); }
+        setTimeout(() => {
+          try { if (serverProc === oldProc) oldProc.kill("SIGKILL"); } catch {}
+          finish();
+        }, 3000);
+      });
+      if (serverProc === oldProc) serverProc = null;
+    }
+    serverRetries = 0;
+    serverReady = false;
+    await startServer();
+    serverReady = true;
   }
 
   function isIslandRunning() {
@@ -307,18 +386,27 @@ function startMainApp() {
     try {
       const list = await session.defaultSession.cookies.get({ url: APP_URL });
       const header = list.map((c) => `${c.name}=${c.value}`).join("; ");
+      if (!header) {
+        lastAuthHeaderWritten = "";
+        try {
+          if (fs.existsSync(ISLAND_AUTH_PATH)) fs.unlinkSync(ISLAND_AUTH_PATH);
+        } catch {}
+        return;
+      }
       if (!force && header === lastAuthHeaderWritten && fs.existsSync(ISLAND_AUTH_PATH)) return;
       lastAuthHeaderWritten = header;
-      writeJsonAtomic(
-        ISLAND_AUTH_PATH,
-        {
-          updatedAt: Date.now(),
-          url: APP_URL,
-          cookies: list.map((c) => ({ name: c.name, value: c.value })),
-          header,
-        },
-        0o600
-      );
+      const payload = {
+        updatedAt: Date.now(),
+        url: APP_URL,
+        cookies: list.map((c) => ({ name: c.name, value: c.value })),
+        header,
+      };
+      const enc = protectSecret(JSON.stringify(payload));
+      if (enc) {
+        writeJsonAtomic(ISLAND_AUTH_PATH, { v: 2, enc }, 0o600);
+      } else {
+        writeJsonAtomic(ISLAND_AUTH_PATH, payload, 0o600);
+      }
     } catch (e) {
       log("syncIslandAuth gagal: " + e.message);
     }
@@ -335,8 +423,7 @@ function startMainApp() {
     try {
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e, url) => {
-        const boleh = url.startsWith(APP_URL) || url.startsWith("file://");
-        if (!boleh) e.preventDefault();
+        if (!url.startsWith(APP_URL)) e.preventDefault();
       });
     } catch {}
   }
@@ -469,6 +556,9 @@ function startMainApp() {
   async function shouldAutoLaunchIsland() {
     if (process.argv.includes("--no-island")) return false;
     try {
+      if (fs.existsSync(SHARED_PREFS_PATH) && readSharedPrefs().pillAktif === false) return false;
+    } catch {}
+    try {
       if (fs.existsSync(PILL_PREFS_PATH)) {
         const p = JSON.parse(fs.readFileSync(PILL_PREFS_PATH, "utf8"));
         if (p && p.pillAktif === false) return false;
@@ -535,6 +625,47 @@ function startMainApp() {
   ipcMain.handle("shared:get", () => readSharedPrefs());
   ipcMain.handle("shared:set", (_e, patch) => writeSharedPrefs(patch, { notifyWindow: false }));
 
+  ipcMain.handle("app:set-island-enabled", async (_e, enabled) => {
+    const mau = !!enabled;
+    writeSharedPrefs({ pillAktif: mau }, { notifyWindow: true });
+    syncPillPrefsEnabled(mau);
+    if (mau && !isIslandRunning()) {
+      const launched = await launchIslandAndWait();
+      return { ok: true, running: !!launched.running };
+    }
+    return { ok: true, running: isIslandRunning() };
+  });
+
+  ipcMain.handle("app:clear-local-data", async () => {
+    try {
+      localStore.clearAllData();
+      const cacheDir = path.join(SHARED_DIR, "data-cache");
+      if (fs.existsSync(cacheDir)) {
+        fs.rmSync(cacheDir, { recursive: true, force: true });
+        fs.mkdirSync(cacheDir, { recursive: true });
+      }
+      return { ok: true };
+    } catch (e) {
+      log("app:clear-local-data gagal: " + e.message);
+      return { ok: false };
+    }
+  });
+
+  ipcMain.handle("app:save-runtime-keys", async (_e, keys) => {
+    try {
+      const status = runtimeSecrets.saveRuntimeKeys(keys || {});
+      if (IS_PROD) {
+        await restartServer();
+      }
+      return status;
+    } catch (e) {
+      log("app:save-runtime-keys gagal: " + e.message);
+      return { ok: false, ...runtimeSecrets.getRuntimeKeysStatus() };
+    }
+  });
+
+  ipcMain.handle("app:runtime-keys-status", () => runtimeSecrets.getRuntimeKeysStatus());
+
   app.whenReady().then(async () => {
     try {
       writeMainPid();
@@ -552,25 +683,41 @@ function startMainApp() {
         log("CACHE gagal dibersihkan: " + e.message);
       }
 
-      const ORIGIN_KITA = Array.from(new Set(["http://localhost:3001", "http://127.0.0.1:3001", "file://", APP_URL]));
+      session.defaultSession.on("will-download", (event, item) => {
+        try {
+          const dlUrl = (item && item.getURL && item.getURL()) || "";
+          if (!dlUrl.startsWith(APP_URL) && !dlUrl.startsWith("blob:")) {
+            event.preventDefault();
+            log("DOWNLOAD ditolak url=" + dlUrl.slice(0, 120));
+            return;
+          }
+          item.once("done", (_e, state) => {
+            log("DOWNLOAD selesai state=" + state);
+          });
+        } catch {}
+      });
+
+      const ALLOWED_ORIGINS = new Set(["http://localhost:3001", "http://127.0.0.1:3001"]);
+      try { ALLOWED_ORIGINS.add(new URL(APP_URL).origin); } catch {}
       session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
         const url = (wc && wc.getURL && wc.getURL()) || "";
-        let origin = "";
-        try { origin = new URL(url).origin; } catch {}
-        const dariKita = ORIGIN_KITA.some((o) => url.startsWith(o)) || origin === "null";
-        if (!dariKita) return cb(false);
+        let reqOrigin = "";
+        try { reqOrigin = new URL(url).origin; } catch {}
+        if (!ALLOWED_ORIGINS.has(reqOrigin)) return cb(false);
         cb(permission === "media" || permission === "audioCapture" || permission === "display-capture");
       });
 
       session.defaultSession.setDisplayMediaRequestHandler(
         async (_req, cb) => {
           try {
+            const fresh = pickedMeetingSourceId && (Date.now() - pickedMeetingSourceAt < 60000);
+            if (!fresh) {
+              pickedMeetingSourceId = null;
+              pickedMeetingSourceAt = 0;
+              return cb({});
+            }
             const sources = await desktopCapturer.getSources({ types: ["window", "screen"] });
-            const fresh = pickedMeetingSourceId && (Date.now() - pickedMeetingSourceAt < 30000);
-            const chosen =
-              (fresh && sources.find((s) => s.id === pickedMeetingSourceId)) ||
-              sources.find((s) => s.id.startsWith("screen:")) ||
-              sources[0];
+            const chosen = sources.find((s) => s.id === pickedMeetingSourceId);
             pickedMeetingSourceId = null;
             pickedMeetingSourceAt = 0;
             if (!chosen) return cb({});

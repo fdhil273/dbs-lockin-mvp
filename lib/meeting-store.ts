@@ -16,6 +16,7 @@ export type NotulenSegment = {
 
 export type NotulenRecord = {
   id: string;
+  ownerId?: string;
   title: string;
   sourceTitle?: string;
   mode: "online" | "offline";
@@ -235,11 +236,18 @@ function parseNotulenRecord(raw: unknown, expectedId?: string): NotulenRecord | 
     createdEvents.push({ id: ev.id, title: ev.title, dueDate: ev.dueDate });
   }
 
+  let ownerId: string | undefined;
+  if (obj.ownerId !== undefined && obj.ownerId !== null) {
+    if (typeof obj.ownerId !== "string" || !obj.ownerId.trim()) return null;
+    ownerId = obj.ownerId.trim();
+  }
+
   const sourceTitle =
     typeof obj.sourceTitle === "string" && obj.sourceTitle.trim() ? obj.sourceTitle.trim() : undefined;
 
   return {
     id,
+    ...(ownerId ? { ownerId } : {}),
     title: obj.title,
     ...(sourceTitle ? { sourceTitle } : {}),
     mode: obj.mode,

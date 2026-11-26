@@ -11,8 +11,12 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  FileCode,
+  FileSpreadsheet,
   FileText,
   Headphones,
+  Image as ImageIcon,
+  ImagePlus,
   Loader2,
   MessageSquare,
   Mic,
@@ -22,6 +26,7 @@ import {
   Paperclip,
   Pencil,
   Plus,
+  Presentation,
   RotateCw,
   Search,
   Send,
@@ -122,6 +127,140 @@ type ChatEntry = {
   meetingData?: MeetingResult | null;
   createdAt?: Date | string;
 };
+
+type AttachmentKind = "image" | "pdf" | "doc" | "text";
+
+type ChatAttachmentItem = {
+  id: string;
+  name: string;
+  kind: AttachmentKind;
+  previewUrl?: string;
+  extractedText: string;
+};
+
+type DisplayAttachmentChip = {
+  name: string;
+  kind: AttachmentKind;
+};
+
+function inferAttachmentKind(fileName: string, mimeType = ""): AttachmentKind {
+  const lowerName = fileName.toLowerCase();
+  const lowerMime = mimeType.toLowerCase();
+  if (
+    lowerMime.startsWith("image/") ||
+    /\.(png|jpe?g|jfif|webp|gif|bmp|svg)$/i.test(lowerName)
+  ) {
+    return "image";
+  }
+  if (lowerMime === "application/pdf" || lowerName.endsWith(".pdf")) {
+    return "pdf";
+  }
+  if (/\.(docx|xlsx|pptx|doc|xls|ppt)$/i.test(lowerName)) {
+    return "doc";
+  }
+  return "text";
+}
+
+function serializeAttachmentsTranscript(
+  userPrompt: string,
+  items: ChatAttachmentItem[]
+): string {
+  if (items.length === 0) return userPrompt;
+  const blocks = items.map((att) => {
+    const safeName = att.name.replace(/[\r\n\]]+/g, " ").trim() || "file";
+    const safeBody = att.extractedText
+      .replace(/\[\[\/?attachment[^\]]*\]\]/gi, "")
+      .slice(0, 9000);
+    return `[[attachment:${att.kind}:${safeName}]]\n${safeBody}\n[[/attachment]]`;
+  });
+  return [userPrompt.trim(), ...blocks].filter(Boolean).join("\n\n");
+}
+
+function parsePromptAttachments(prompt: string | null): {
+  text: string;
+  attachments: DisplayAttachmentChip[];
+} {
+  if (!prompt) return { text: "", attachments: [] };
+  const attachments: DisplayAttachmentChip[] = [];
+  let remaining = prompt;
+
+  remaining = remaining.replace(
+    /\[\[attachment:(image|pdf|doc|text):([^\]]+)\]\][\s\S]*?\[\[\/attachment\]\]/g,
+    (_m, kind: AttachmentKind, name: string) => {
+      attachments.push({ kind, name: name.trim() });
+      return "";
+    }
+  );
+
+  remaining = remaining.replace(
+    /\[\[isi\s+([^\]]+)\]\][\s\S]*?(?=\r?\n*\[\[isi\s+[^\]]+\]\]|$)/g,
+    (_m, name: string) => {
+      const trimmedName = name.trim();
+      attachments.push({
+        kind: inferAttachmentKind(trimmedName),
+        name: trimmedName,
+      });
+      return "";
+    }
+  );
+
+  return {
+    text: remaining.replace(/\n{3,}/g, "\n\n").trim(),
+    attachments,
+  };
+}
+
+function AttachmentBadge({
+  kind,
+  name,
+}: {
+  kind: AttachmentKind;
+  name: string;
+}) {
+  const lower = name.toLowerCase();
+  if (kind === "image") {
+    return (
+      <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-blue-100 dark:bg-blue-950/70 text-blue-600 dark:text-blue-300 shrink-0">
+        <ImageIcon className="w-3.5 h-3.5" />
+      </span>
+    );
+  }
+  if (kind === "pdf") {
+    return (
+      <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-300 shrink-0">
+        <FileText className="w-3.5 h-3.5" />
+      </span>
+    );
+  }
+  if (kind === "doc") {
+    const isSheet = /\.xlsx?$/i.test(lower);
+    const isSlide = /\.pptx?$/i.test(lower);
+    return (
+      <span
+        className={`inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0 ${
+          isSheet
+            ? "bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+            : isSlide
+            ? "bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300"
+            : "bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300"
+        }`}
+      >
+        {isSheet ? (
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+        ) : isSlide ? (
+          <Presentation className="w-3.5 h-3.5" />
+        ) : (
+          <FileText className="w-3.5 h-3.5" />
+        )}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 shrink-0">
+      <FileCode className="w-3.5 h-3.5" />
+    </span>
+  );
+}
 
 function makeClientId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -643,7 +782,12 @@ export default function AIAgentWorkspace() {
   const [hasPendingAudio, setHasPendingAudio] = useState(false);
 
   const [isSourcePickerOpen, setIsSourcePickerOpen] = useState(false);
+  const [pendingPickerMode, setPendingPickerMode] = useState<"online" | "screen">("online");
   const [activeMeetingSourceName, setActiveMeetingSourceName] = useState("");
+
+  const [attachments, setAttachments] = useState<ChatAttachmentItem[]>([]);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -673,6 +817,9 @@ export default function AIAgentWorkspace() {
   const rekamSegmenRef = useRef<(stream: MediaStream) => void>(() => {});
 
   const berkasRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const objectUrlsRef = useRef<Set<string>>(new Set());
+  const dragDepthRef = useRef(0);
   const menuAksesRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const [menuAkses, setMenuAkses] = useState(false);
@@ -714,7 +861,27 @@ export default function AIAgentWorkspace() {
     }
   }, []);
 
+  const revokeAttachmentUrl = useCallback((url?: string) => {
+    if (!url) return;
+    objectUrlsRef.current.delete(url);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {}
+  }, []);
+
+  const removeAttachment = useCallback(
+    (id: string) => {
+      setAttachments((prev) => {
+        const target = prev.find((item) => item.id === id);
+        if (target?.previewUrl) revokeAttachmentUrl(target.previewUrl);
+        return prev.filter((item) => item.id !== id);
+      });
+    },
+    [revokeAttachmentUrl]
+  );
+
   useEffect(() => {
+    const urls = objectUrlsRef.current;
     return () => {
       segStopRef.current = true;
       try {
@@ -728,6 +895,12 @@ export default function AIAgentWorkspace() {
         }
       } catch {}
       cleanupRecordingMedia();
+      for (const url of Array.from(urls)) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }
+      urls.clear();
     };
   }, [cleanupRecordingMedia]);
 
@@ -1477,10 +1650,11 @@ export default function AIAgentWorkspace() {
   };
 
   const handleSourceSelected = (source: MeetingSourceSelection) => {
+    const mode = pendingPickerMode;
     setIsSourcePickerOpen(false);
     setActiveMeetingSourceName(source.name);
     activeMeetingSourceNameRef.current = source.name;
-    void handleStartRecording("online", source.name);
+    void handleStartRecording(mode, source.name);
   };
 
   const simpanTranskrip = async () => {
@@ -1499,19 +1673,33 @@ export default function AIAgentWorkspace() {
     );
   };
 
-  const processMessage = async (textToSend: string) => {
-    if (!textToSend.trim() || isProcessing) return;
+  const processMessage = async (textToSend: string, isRawPrompt = false) => {
+    const currentAttachments = isRawPrompt ? [] : attachments;
+    const trimmedText = textToSend.trim();
+    if ((!trimmedText && currentAttachments.length === 0) || isProcessing) return;
 
     if (isRecording) {
       await handleStopRecording();
     }
 
+    const visiblePromptText = isRawPrompt
+      ? textToSend
+      : trimmedText ||
+        tr("ai.analyzeAttachments", "Analisis berkas yang dilampirkan", "Analyze the attached file(s)");
+
+    const transcriptPayload = isRawPrompt
+      ? textToSend
+      : serializeAttachmentsTranscript(visiblePromptText, currentAttachments);
+
     setIsProcessing(true);
-    setInputText("");
+    if (!isRawPrompt) {
+      setInputText("");
+      setAttachments([]);
+    }
 
     const tempUserChat: ChatEntry = {
       id: makeClientId("user"),
-      prompt: textToSend,
+      prompt: transcriptPayload,
       triageData: null,
     };
     setSessionChats((prev) => [...prev, tempUserChat]);
@@ -1521,7 +1709,7 @@ export default function AIAgentWorkspace() {
       const res = await fetch("/api/triage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transcript: textToSend, sessionId: activeSessionId }),
+        body: JSON.stringify({ transcript: transcriptPayload, sessionId: activeSessionId }),
       });
 
       if (!res.ok) {
@@ -1529,6 +1717,12 @@ export default function AIAgentWorkspace() {
       }
 
       const data = await res.json();
+
+      if (!isRawPrompt) {
+        for (const att of currentAttachments) {
+          if (att.previewUrl) revokeAttachmentUrl(att.previewUrl);
+        }
+      }
 
       if (data.sessionId && data.sessionId !== activeSessionId) {
         setActiveSessionId(data.sessionId);
@@ -1540,21 +1734,26 @@ export default function AIAgentWorkspace() {
         ]);
       }
     } catch {
-      alert(
-        tr(
+      setToast({
+        ok: false,
+        msg: tr(
           "ai.connectionLost",
           "Koneksi terputus. Silakan coba lagi.",
           "Connection lost. Please try again."
-        )
-      );
+        ),
+      });
       setSessionChats((prev) => prev.filter((c) => c.id !== tempUserChat.id));
+      if (!isRawPrompt) {
+        setInputText(textToSend);
+        setAttachments(currentAttachments);
+      }
     } finally {
       setIsProcessing(false);
       setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
     }
   };
 
-  // Berkas dilampirkan sebagai konteks: teks dibaca langsung, gambar lewat model vision.
+  // Berkas dilampirkan sebagai konteks: teks dibaca langsung, gambar/PDF/Office diekstrak server.
   const unggahBerkas = async (file?: File | null) => {
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
@@ -1564,6 +1763,7 @@ export default function AIAgentWorkspace() {
       });
       return;
     }
+    setIsUploadingFile(true);
     setToast({
       ok: true,
       msg: tr("ai.readingFile", "Membaca ", "Reading ") + file.name + "…",
@@ -1577,7 +1777,7 @@ export default function AIAgentWorkspace() {
         },
         body: file,
       });
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         setToast({
           ok: false,
@@ -1585,14 +1785,29 @@ export default function AIAgentWorkspace() {
         });
         return;
       }
-      setInputText(
-        (prev) =>
-          (prev ? prev + "\n\n" : "") + `[[isi ${file.name}]]\n` + String(j.teks).slice(0, 9000)
-      );
+      const kind = inferAttachmentKind(file.name, file.type);
+      const previewUrl =
+        file.type.startsWith("image/") || kind === "image"
+          ? URL.createObjectURL(file)
+          : undefined;
+      if (previewUrl) {
+        objectUrlsRef.current.add(previewUrl);
+      }
+      const extractedText = String(j.teks || "").slice(0, 9000);
+      setAttachments((prev) => [
+        ...prev,
+        {
+          id: makeClientId("att"),
+          name: file.name,
+          kind,
+          previewUrl,
+          extractedText,
+        },
+      ]);
       setToast({
         ok: true,
         msg:
-          tr("ai.fileAttachedPrefix", "Isi ", "Attached ") +
+          tr("ai.fileAttachedPrefix", "Berkas ", "Attached ") +
           file.name +
           tr(
             "ai.fileAttachedSuffix",
@@ -1606,6 +1821,15 @@ export default function AIAgentWorkspace() {
         ok: false,
         msg: tr("ai.fileFailed", "Gagal membaca berkas: ", "Failed to read file: ") + msg,
       });
+    } finally {
+      setIsUploadingFile(false);
+    }
+  };
+
+  const handleAttachFiles = async (fileList: FileList | File[] | null | undefined) => {
+    const list = fileList ? Array.from(fileList) : [];
+    for (const file of list) {
+      await unggahBerkas(file);
     }
   };
 
@@ -1615,6 +1839,14 @@ export default function AIAgentWorkspace() {
     isSavingMeeting ||
     hasPendingAudio ||
     Boolean(liveTranscript);
+
+  const showAttachmentStrip = attachments.length > 0 || isUploadingFile;
+  const workspaceBottomPad =
+    showTranscriptBar && showAttachmentStrip
+      ? "pb-60"
+      : showTranscriptBar || showAttachmentStrip
+      ? "pb-44"
+      : "pb-28";
 
   const recordingModeLabel =
     recordMode === "online" || lastRecordedMode === "online"
@@ -1751,10 +1983,51 @@ export default function AIAgentWorkspace() {
 
       {/* MAIN WORKSPACE */}
       <div
-        className={`flex-1 flex flex-col relative bg-white dark:bg-slate-900 min-w-0 ${
-          showTranscriptBar ? "pb-44" : "pb-28"
-        }`}
+        className={`flex-1 flex flex-col relative bg-white dark:bg-slate-900 min-w-0 ${workspaceBottomPad}`}
+        onDragEnter={(e) => {
+          if (!e.dataTransfer?.types?.includes("Files")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current += 1;
+          setIsDraggingOver(true);
+        }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer?.types?.includes("Files")) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        onDragLeave={(e) => {
+          if (!e.dataTransfer?.types?.includes("Files")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+          if (dragDepthRef.current === 0) setIsDraggingOver(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragDepthRef.current = 0;
+          setIsDraggingOver(false);
+          if (e.dataTransfer?.files?.length) {
+            void handleAttachFiles(e.dataTransfer.files);
+          }
+        }}
       >
+        {isDraggingOver && (
+          <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-50/85 dark:bg-slate-900/90 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-center p-6">
+            <Paperclip className="w-8 h-8 text-blue-600 dark:text-blue-400" />
+            <p className="text-sm font-bold text-blue-800 dark:text-blue-200">
+              {tr(
+                "ai.dropFilesPrompt",
+                "Lepas berkas atau gambar di sini untuk dilampirkan",
+                "Drop files or images here to attach"
+              )}
+            </p>
+            <p className="text-xs text-blue-600/80 dark:text-slate-400">
+              PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, LOG, PNG, JPG, WEBP
+            </p>
+          </div>
+        )}
         <div className="absolute top-4 left-4 z-10">
           <button
             type="button"
@@ -1798,7 +2071,10 @@ export default function AIAgentWorkspace() {
                 <button
                   type="button"
                   disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
-                  onClick={() => setIsSourcePickerOpen(true)}
+                  onClick={() => {
+                    setPendingPickerMode("online");
+                    setIsSourcePickerOpen(true);
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer disabled:opacity-50"
                 >
                   <Headphones className="w-4 h-4" />
@@ -1828,31 +2104,51 @@ export default function AIAgentWorkspace() {
               {sessionChats.map((chat, idx) => (
                 <div key={chat.id || idx} className="space-y-6">
                   {/* BUBBLE USER DENGAN TOMBOL EDIT */}
-                  {chat.prompt && (
-                    <div className="flex gap-4 group">
-                      <div className="shrink-0 w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-950/70 flex items-center justify-center">
-                        <User className="w-4 h-4 text-blue-700 dark:text-blue-300" />
-                      </div>
-                      <div className="flex-1 flex items-end gap-2">
-                        <div>
-                          <p className="text-sm font-bold text-gray-800 dark:text-slate-100 mb-1">
-                            {tr("ai.youLabel", "Anda", "You")}
-                          </p>
-                          <div className="text-gray-700 dark:text-slate-100 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-4 rounded-2xl rounded-tl-none w-fit max-w-[100%] whitespace-pre-wrap">
-                            {chat.prompt}
-                          </div>
+                  {chat.prompt && (() => {
+                    const parsed = parsePromptAttachments(chat.prompt);
+                    return (
+                      <div className="flex gap-4 group">
+                        <div className="shrink-0 w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-950/70 flex items-center justify-center">
+                          <User className="w-4 h-4 text-blue-700 dark:text-blue-300" />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setInputText(chat.prompt || "")}
-                          className="opacity-0 group-hover:opacity-100 p-2 text-gray-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-full shadow-sm transition-all duration-200"
-                          title={tr("ai.editPrompt", "Edit Pesan", "Edit Message")}
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
+                        <div className="flex-1 flex items-end gap-2">
+                          <div className="min-w-0 max-w-full">
+                            <p className="text-sm font-bold text-gray-800 dark:text-slate-100 mb-1">
+                              {tr("ai.youLabel", "Anda", "You")}
+                            </p>
+                            <div className="text-gray-700 dark:text-slate-100 bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-4 rounded-2xl rounded-tl-none w-fit max-w-full space-y-2.5">
+                              {parsed.attachments.length > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                  {parsed.attachments.map((att, attIdx) => (
+                                    <span
+                                      key={`${att.name}-${attIdx}`}
+                                      className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-700 dark:text-slate-200 shadow-2xs max-w-[240px]"
+                                    >
+                                      <AttachmentBadge kind={att.kind} name={att.name} />
+                                      <span className="truncate">{att.name}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {parsed.text && (
+                                <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                                  {parsed.text}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setInputText(parsed.text)}
+                            className="opacity-0 group-hover:opacity-100 p-2 text-gray-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-full shadow-sm transition-all duration-200 shrink-0"
+                            title={tr("ai.editPrompt", "Edit Pesan", "Edit Message")}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* BUBBLE AI DENGAN TOMBOL REGENERATE */}
                   {chat.triageData && (
@@ -1883,7 +2179,7 @@ export default function AIAgentWorkspace() {
                           onClick={() => {
                             const prevPrompt =
                               chat.prompt || (idx > 0 ? sessionChats[idx - 1]?.prompt : "");
-                            if (prevPrompt) void processMessage(prevPrompt);
+                            if (prevPrompt) void processMessage(prevPrompt, true);
                           }}
                           className="opacity-0 group-hover:opacity-100 mt-6 p-2 text-gray-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-full shadow-sm transition-all duration-200 shrink-0"
                           title={tr("ai.regenerate", "Generate Ulang", "Regenerate")}
@@ -2076,14 +2372,70 @@ export default function AIAgentWorkspace() {
               </div>
             )}
 
+            {showAttachmentStrip && (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50/95 dark:bg-slate-800/95 backdrop-blur px-3 py-2 shadow-sm">
+                {attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="relative flex items-center gap-2 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 pr-7 shadow-2xs max-w-[230px]"
+                  >
+                    {att.kind === "image" && att.previewUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={att.previewUrl}
+                        alt={att.name}
+                        className="w-9 h-9 rounded-lg object-cover border border-gray-200 dark:border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <AttachmentBadge kind={att.kind} name={att.name} />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-gray-800 dark:text-slate-100 truncate">
+                        {att.name}
+                      </p>
+                      <p className="text-[10px] uppercase tracking-wider font-bold text-gray-400 dark:text-slate-400">
+                        {att.kind}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(att.id)}
+                      aria-label={tr("ai.removeAttachment", "Hapus lampiran", "Remove attachment")}
+                      className="absolute top-1.5 right-1.5 p-0.5 rounded-full text-gray-400 dark:text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {isUploadingFile && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-xs font-semibold text-blue-700 dark:text-blue-300">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{tr("ai.readingFileLabel", "Membaca berkas…", "Reading file…")}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="bg-gray-50 dark:bg-slate-800 border border-gray-300 dark:border-slate-700 rounded-3xl flex items-center px-4 py-3 shadow-sm focus-within:ring-2 focus-within:ring-blue-500 transition-all gap-2">
               <input
                 ref={berkasRef}
                 type="file"
-                accept=".txt,.md,.csv,.json,.log,image/png,image/jpeg,image/webp"
+                multiple
+                accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.json,.log,image/*"
                 className="hidden"
                 onChange={(e) => {
-                  void unggahBerkas(e.target.files?.[0]);
+                  void handleAttachFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={imageInputRef}
+                type="file"
+                multiple
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  void handleAttachFiles(e.target.files);
                   e.target.value = "";
                 }}
               />
@@ -2117,7 +2469,8 @@ export default function AIAgentWorkspace() {
                       disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
                       onClick={() => {
                         setMenuAkses(false);
-                        void handleStartRecording("screen");
+                        setPendingPickerMode("screen");
+                        setIsSourcePickerOpen(true);
                       }}
                       className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors disabled:opacity-50"
                     >
@@ -2129,6 +2482,7 @@ export default function AIAgentWorkspace() {
                       disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
                       onClick={() => {
                         setMenuAkses(false);
+                        setPendingPickerMode("online");
                         setIsSourcePickerOpen(true);
                       }}
                       className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors disabled:opacity-50"
@@ -2162,6 +2516,17 @@ export default function AIAgentWorkspace() {
 
               <button
                 type="button"
+                onClick={() => imageInputRef.current?.click()}
+                disabled={isProcessing || isUploadingFile}
+                title={tr("ai.uploadImage", "Unggah Gambar", "Upload Image")}
+                aria-label={tr("ai.uploadImage", "Unggah Gambar", "Upload Image")}
+                className="p-2.5 rounded-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors disabled:opacity-50"
+              >
+                <ImagePlus className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
                 onClick={() =>
                   isRecording ? void handleStopRecording() : void handleStartRecording("mic")
                 }
@@ -2185,7 +2550,10 @@ export default function AIAgentWorkspace() {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") void processMessage(inputText);
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void processMessage(inputText);
+                  }
                 }}
                 placeholder={tr(
                   "ai.inputPlaceholder",
@@ -2198,10 +2566,16 @@ export default function AIAgentWorkspace() {
               <button
                 type="button"
                 onClick={() => void processMessage(inputText)}
-                disabled={isProcessing || !inputText.trim()}
+                disabled={
+                  isProcessing ||
+                  isUploadingFile ||
+                  (!inputText.trim() && attachments.length === 0)
+                }
                 aria-label={tr("ai.send", "Kirim", "Send")}
                 className={`p-2.5 rounded-full transition-colors ${
-                  isProcessing || !inputText.trim()
+                  isProcessing ||
+                  isUploadingFile ||
+                  (!inputText.trim() && attachments.length === 0)
                     ? "bg-gray-300 dark:bg-slate-700 text-gray-500 dark:text-slate-400"
                     : "bg-gray-900 dark:bg-blue-600 text-white hover:bg-blue-600 dark:hover:bg-blue-500"
                 }`}

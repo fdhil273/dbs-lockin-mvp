@@ -20,12 +20,24 @@ export async function getProjects() {
   const [owned, memberships] = await Promise.all([
     prisma.project.findMany({
       where: { ownerId: userId },
-      include: { tasks: true, members: true },
+      include: {
+        tasks: true,
+        owner: { select: { id: true, name: true, avatar: true } },
+        members: { include: { user: { select: { id: true, name: true, avatar: true } } } },
+      },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.projectMember.findMany({
       where: { userId },
-      include: { project: { include: { tasks: true, members: true } } },
+      include: {
+        project: {
+          include: {
+            tasks: true,
+            owner: { select: { id: true, name: true, avatar: true } },
+            members: { include: { user: { select: { id: true, name: true, avatar: true } } } },
+          },
+        },
+      },
     }),
   ])
 
@@ -60,20 +72,21 @@ export async function getProjectById(projectId: string) {
   const project = await prisma.project.findFirst({
     where: { id: projectId }, 
     include: {
+      owner: { select: { id: true, name: true, email: true, avatar: true } },
       tasks: {
         orderBy: { createdAt: 'desc' },
         include: {
-          assignee: { select: { id: true, name: true } },
-          user: { select: { id: true, name: true } },
+          assignee: { select: { id: true, name: true, avatar: true } },
+          user: { select: { id: true, name: true, avatar: true } },
         },
       },
       notes: { orderBy: { createdAt: 'desc' } },
       attachments: {
         orderBy: { createdAt: 'desc' },
-        include: { uploader: { select: { name: true } } }
+        include: { uploader: { select: { id: true, name: true, avatar: true } } }
       },
       members: { 
-        include: { user: { select: { id: true, name: true, email: true } } },
+        include: { user: { select: { id: true, name: true, email: true, avatar: true } } },
         orderBy: { id: 'asc' },
       }
     }

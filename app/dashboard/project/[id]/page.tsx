@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useTransition, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Plus, CheckCircle2, Trash2, Edit, Loader2, X, Users, StickyNote, CheckSquare } from "lucide-react";
+import { ArrowLeft, Plus, CheckCircle2, Trash2, Edit, Loader2, X, Users, StickyNote, CheckSquare, ImagePlus } from "lucide-react";
 import { getProjectById, addMemberToProject, updateMemberRole, removeMember, leaveProject } from "@/app/actions/project";
 import { createTask, toggleTaskStatus, deleteTask, editTask } from "@/app/actions/task";
 import { createNote, deleteNote, editNote } from "@/app/actions/note";
@@ -39,6 +39,66 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 const extOf = (name: string) => (name.split(".").pop() || "").toLowerCase();
 const fileUrl = (file: AttachmentRow) => `/api/file/${file.projectId}/${file.storedName}`;
+
+const MEETING_MARKER_GLOBAL_RE = /<!--\s*lockin-meeting:[a-zA-Z0-9_-]+\s*-->/g;
+const MEETING_MARKER_CAPTURE_RE = /<!--\s*lockin-meeting:([a-zA-Z0-9_-]+)\s*-->/;
+const NOTE_IMG_MD_RE = /!\[[^\]]*\]\((\/api\/file\/[^)\s]+|data:image\/[^)\s]+)\)/g;
+
+function extractMeetingMarkerId(content: string): string | null {
+  const m = String(content || "").match(MEETING_MARKER_CAPTURE_RE);
+  return m ? m[1] : null;
+}
+
+function stripMeetingMarker(content: string): string {
+  return String(content || "")
+    .replace(MEETING_MARKER_GLOBAL_RE, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function splitProjectNoteContent(rawContent: string): { text: string; images: string[] } {
+  const stripped = stripMeetingMarker(rawContent || "");
+  const images: string[] = [];
+  const withoutImgs = stripped.replace(NOTE_IMG_MD_RE, (_m, url: string) => {
+    images.push(url);
+    return "";
+  });
+  const text = withoutImgs
+    .split(/\r?\n/)
+    .map((l) => l.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { text, images };
+}
+
+function renderProjectNoteContent(content: string, altText: string) {
+  const lines = stripMeetingMarker(content).split(/\r?\n/);
+  return lines.map((line, idx) => {
+    const trimmed = line.trim();
+    const imgMatch = trimmed.match(/^!\[[^\]]*\]\(([^)]+)\)$/);
+    if (imgMatch) {
+      const src = imgMatch[1];
+      if (src.startsWith("data:image/") || src.startsWith("/api/file/")) {
+        return (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={idx}
+            src={src}
+            alt={altText}
+            className="rounded-xl border border-amber-200 dark:border-amber-800/50 max-h-52 my-2 object-cover"
+          />
+        );
+      }
+    }
+    if (!trimmed) return <div key={idx} className="h-1" />;
+    return (
+      <p key={idx} className="text-xs text-amber-900/75 dark:text-amber-100/80 whitespace-pre-wrap leading-relaxed">
+        {line}
+      </p>
+    );
+  });
+}
 
 function FilePreviewModal({
   file, onClose, onPrev, onNext, posisi, tr,
@@ -111,6 +171,10 @@ export default function ProjectDetail() {
   // STATE FORM
   const [taskForm, setTaskForm] = useState({ title: "", quad: "Q1", dueDate: "", assigneeId: "" });
   const [noteForm, setNoteForm] = useState({ title: "", content: "" });
+  const [noteImages, setNoteImages] = useState<string[]>([]);
+  const [noteMeetingId, setNoteMeetingId] = useState<string | null>(null);
+  const [isUploadingNoteImg, setIsUploadingNoteImg] = useState(false);
+  const noteImgInputRef = useRef<HTMLInputElement | null>(null);
   const [memberEmail, setMemberEmail] = useState("");
   const [memberRole, setMemberRole] = useState("EDITOR");
 
@@ -145,7 +209,7 @@ export default function ProjectDetail() {
 
   const simpanUang = async () => {
     const nominal = Number(String(uangForm.amount).replace(/\D/g, ""));
-    if (!nominal) return alert("Nominal belum diisi.");
+    if (!nominal) return alert(tr("Nominal belum diisi.", "Please enter an amount."));
     const hari = new Date().toISOString().slice(0, 10);
     await addFinance(uangForm.type, nominal, uangForm.description || "-", hari, projectId);
     const rows = await getFinances();
@@ -154,7 +218,7 @@ export default function ProjectDetail() {
   };
 
   const hapusUang = async (id: string) => {
-    if (!confirm("Hapus catatan keuangan ini?")) return;
+    if (!confirm(tr("Hapus catatan keuangan ini?", "Delete this finance entry?"))) return;
     await deleteFinance(id);
     setKeuangan(keuangan.filter((r) => r.id !== id));
   };
@@ -165,7 +229,7 @@ export default function ProjectDetail() {
   };
 
   const handleDeleteTask = (taskId: string) => {
-    if(confirm("Hapus tugas ini?")) {
+    if (confirm(tr("Hapus tugas ini?", "Delete this task?"))) {
       startTransition(async () => { await deleteTask(taskId); await fetchProjectDetail(); });
     }
   };
@@ -199,31 +263,85 @@ export default function ProjectDetail() {
 
   // ================= HANDLER NOTES =================
   const handleDeleteNote = (noteId: string) => {
-    if(confirm("Hapus catatan ini?")) {
+    if (confirm(tr("Hapus catatan ini?", "Delete this note?"))) {
       startTransition(async () => { await deleteNote(noteId); await fetchProjectDetail(); });
     }
   };
 
   const openNoteModal = (note: any = null) => {
     if (note) {
+      const mid = extractMeetingMarkerId(note.content || "");
+      const { text, images } = splitProjectNoteContent(note.content || "");
       setEditingNoteId(note.id);
-      setNoteForm({ title: note.title, content: note.content });
+      setNoteMeetingId(mid);
+      setNoteImages(images);
+      setNoteForm({ title: note.title, content: text });
     } else {
       setEditingNoteId(null);
+      setNoteMeetingId(null);
+      setNoteImages([]);
       setNoteForm({ title: "", content: "" });
     }
     setIsNoteModalOpen(true);
   };
 
+  const handleUploadNoteImage = async (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert(tr("Pilih file gambar yang valid (PNG, JPG, WebP).", "Please select a valid image file (PNG, JPG, WebP)."));
+      return;
+    }
+    setIsUploadingNoteImg(true);
+    try {
+      const bmp = await createImageBitmap(file);
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      bmp.close?.();
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
+      if (!blob) {
+        alert(tr("Gagal memproses gambar.", "Failed to process image."));
+        return;
+      }
+      const res = await fetch("/api/notes/img", {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg" },
+        body: blob,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) {
+        alert(json.error || tr("Gagal mengunggah gambar.", "Failed to upload image."));
+        return;
+      }
+      setNoteImages((prev) => [...prev, String(json.url)]);
+    } catch {
+      alert(tr("Gagal mengunggah gambar.", "Failed to upload image."));
+    } finally {
+      setIsUploadingNoteImg(false);
+    }
+  };
+
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!noteForm.title.trim()) return;
+    if (!noteForm.content.trim() && noteImages.length === 0) return;
+
+    const cleanText = stripMeetingMarker(noteForm.content);
+    const imagesMd = noteImages.map((u) => `![image](${u})`).join("\n");
+    const body = [cleanText, imagesMd].filter(Boolean).join("\n\n");
+    const finalContent =
+      editingNoteId && noteMeetingId
+        ? `${body}${body ? "\n\n" : ""}<!-- lockin-meeting:${noteMeetingId} -->`
+        : body;
 
     startTransition(async () => {
       if (editingNoteId) {
-        await editNote(editingNoteId, noteForm.title, noteForm.content);
+        await editNote(editingNoteId, noteForm.title, finalContent);
       } else {
-        await createNote(noteForm.title, noteForm.content, projectId);
+        await createNote(noteForm.title, finalContent, projectId);
       }
       await fetchProjectDetail();
       setIsNoteModalOpen(false);
@@ -257,7 +375,7 @@ export default function ProjectDetail() {
   };
 
   const handleRemoveMember = (memberId: string, name: string) => {
-    if (!confirm(`Keluarkan ${name} dari project ini?`)) return;
+    if (!confirm(tr(`Keluarkan ${name} dari project ini?`, `Remove ${name} from this project?`))) return;
     startTransition(async () => {
       const result = await removeMember(projectId, memberId);
       if (result?.error) alert(result.error);
@@ -266,7 +384,7 @@ export default function ProjectDetail() {
   };
 
   const handleLeaveProject = () => {
-    if (!confirm("Keluar dari project ini? Kamu tidak akan bisa membukanya lagi kecuali diundang ulang.")) return;
+    if (!confirm(tr("Keluar dari project ini? Kamu tidak akan bisa membukanya lagi kecuali diundang ulang.", "Leave this project? You will not be able to open it again unless re-invited."))) return;
     startTransition(async () => {
       const result = await leaveProject(projectId);
       if (result?.error) { alert(result.error); return; }
@@ -288,10 +406,10 @@ export default function ProjectDetail() {
           const data = JSON.parse(xhr.responseText);
           resolve(data.error || null);
         } catch {
-          resolve("Gagal mengunggah file.");
+          resolve(tr("Gagal mengunggah file.", "Failed to upload file."));
         }
       };
-      xhr.onerror = () => resolve("Koneksi ke server gagal.");
+      xhr.onerror = () => resolve(tr("Koneksi ke server gagal.", "Connection to server failed."));
 
       const formData = new FormData();
       formData.append("projectId", projectId);
@@ -307,8 +425,8 @@ export default function ProjectDetail() {
 
     for (const file of files) {
       const ext = `.${extOf(file.name)}`;
-      if (!ALLOWED_UPLOAD_EXT.includes(ext)) { setUploadError(`Tipe ${ext} tidak diizinkan.`); continue; }
-      if (file.size > MAX_UPLOAD_BYTES) { setUploadError(`${file.name} lebih dari 10 MB.`); continue; }
+      if (!ALLOWED_UPLOAD_EXT.includes(ext)) { setUploadError(tr(`Tipe ${ext} tidak diizinkan.`, `File type ${ext} is not allowed.`)); continue; }
+      if (file.size > MAX_UPLOAD_BYTES) { setUploadError(tr(`${file.name} lebih dari 10 MB.`, `${file.name} exceeds 10 MB.`)); continue; }
 
       setUploadLabel(files.length > 1 ? file.name : "");
       setUploadProgress(0);
@@ -341,7 +459,7 @@ export default function ProjectDetail() {
   };
 
   const handleDeleteFile = (fileId: string) => {
-    if (!confirm("Hapus file ini?")) return;
+    if (!confirm(tr("Hapus file ini?", "Delete this file?"))) return;
     startTransition(async () => {
       const result = await deleteAttachment(fileId);
       if (result?.error) alert(result.error);
@@ -358,12 +476,12 @@ export default function ProjectDetail() {
   const doneTasks = project.tasks?.filter((t: any) => t.status === "DONE").length || 0;
   const progressPercentage = totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100);
   
-  let projectStatus = "DRAFT";
+  let projectStatus = tr("DRAF", "DRAFT");
   let statusColor = "bg-galaxy/10 text-galaxy/60";
   if (totalTasks > 0 && progressPercentage < 100) {
-    projectStatus = "IN PROGRESS"; statusColor = "bg-sky-100 text-sky-600";
+    projectStatus = tr("BERJALAN", "IN PROGRESS"); statusColor = "bg-sky-100 text-sky-600";
   } else if (totalTasks > 0 && progressPercentage === 100) {
-    projectStatus = "COMPLETED"; statusColor = "bg-emerald-100 text-emerald-600";
+    projectStatus = tr("SELESAI", "COMPLETED"); statusColor = "bg-emerald-100 text-emerald-600";
   }
 
   return (
@@ -389,7 +507,7 @@ export default function ProjectDetail() {
         </div>
         <div className="bg-milkyway/50 p-4 rounded-2xl border border-venus/40 mt-4">
           <div className="flex justify-between text-sm font-bold text-galaxy/70 mb-2">
-            <span>Workspace Progress</span>
+            <span>{tr("Progres Workspace", "Workspace Progress")}</span>
             <span className={progressPercentage === 100 ? "text-emerald-500" : "text-planetary"}>{progressPercentage}% {tr("Selesai", "Completed")} ({doneTasks}/{totalTasks} {tr("Tugas", "Tasks")})</span>
           </div>
           <div className="h-3 w-full bg-venus/50 rounded-full overflow-hidden">
@@ -405,10 +523,10 @@ export default function ProjectDetail() {
           {/* TASKS */}
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-venus/30 flex flex-col h-[400px]">
             <div className="flex justify-between items-center mb-6 pb-4 border-b border-venus/30 shrink-0">
-              <h3 className="font-extrabold text-galaxy flex items-center gap-2 text-lg"><CheckSquare className="w-5 h-5 text-planetary" /> Project Tasks</h3>
+              <h3 className="font-extrabold text-galaxy flex items-center gap-2 text-lg"><CheckSquare className="w-5 h-5 text-planetary" /> {tr("Tugas Project", "Project Tasks")}</h3>
               {canEdit && (
                 <button onClick={() => openTaskModal()} className="px-3 py-1.5 rounded-lg bg-sky/20 text-planetary font-bold text-sm flex items-center gap-2 hover:bg-planetary hover:text-white transition-colors">
-                  <Plus className="w-4 h-4" /> Add Task
+                  <Plus className="w-4 h-4" /> {tr("Tambah Tugas", "Add Task")}
                 </button>
               )}
             </div>
@@ -416,29 +534,52 @@ export default function ProjectDetail() {
               {project.tasks?.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center opacity-50"><CheckSquare className="w-12 h-12 mb-3 text-galaxy/30" /><p className="text-sm font-bold text-galaxy/50">{tr("Belum ada tugas.", "No tasks yet.")}</p></div>
               ) : (
-                project.tasks?.map((task: any) => (
-                  <div key={task.id} className={`flex items-center justify-between p-3.5 border border-venus/50 bg-[#F8F9FB] hover:bg-white rounded-xl group transition-all ${isPending ? "opacity-50" : ""}`}>
-                    <div className="flex items-center gap-3">
-                      <button onClick={() => canEdit && handleToggleTask(task.id, task.status)} className={`hover:scale-110 transition-transform ${canEdit ? "" : "cursor-default"}`}>
-                        <CheckCircle2 className={`w-5 h-5 ${task.status === "DONE" ? "text-emerald-500" : "text-galaxy/30 hover:text-emerald-300"}`} />
-                      </button>
-                      <div>
-                        <p className={`text-sm font-bold ${task.status === "DONE" ? "text-galaxy/40 line-through" : "text-galaxy"}`}>{task.title}</p>
-                        <span className={`text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-md mt-1 inline-block ${task.quadrant === 'Q1' ? 'bg-red-100 text-red-600' : task.quadrant === 'Q2' ? 'bg-sky-100 text-sky-600' : task.quadrant === 'Q3' ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-600'}`}>{task.quadrant}</span>
-                        <span className="text-[10px] font-bold text-planetary ml-2">👤 {task.assignee?.name || task.user?.name || tr("belum ditugaskan", "unassigned")}</span>
+                project.tasks?.map((task: any) => {
+                  const taskPerson = task.assignee || task.user;
+                  return (
+                    <div key={task.id} className={`flex items-center justify-between p-3.5 border border-venus/50 bg-[#F8F9FB] hover:bg-white rounded-xl group transition-all ${isPending ? "opacity-50" : ""}`}>
+                      <div className="flex items-center gap-3">
+                        <button onClick={() => canEdit && handleToggleTask(task.id, task.status)} className={`hover:scale-110 transition-transform ${canEdit ? "" : "cursor-default"}`}>
+                          <CheckCircle2 className={`w-5 h-5 ${task.status === "DONE" ? "text-emerald-500" : "text-galaxy/30 hover:text-emerald-300"}`} />
+                        </button>
+                        <div>
+                          <p className={`text-sm font-bold ${task.status === "DONE" ? "text-galaxy/40 line-through" : "text-galaxy"}`}>{task.title}</p>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <span className={`text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-md inline-block ${task.quadrant === 'Q1' ? 'bg-red-100 text-red-600' : task.quadrant === 'Q2' ? 'bg-sky-100 text-sky-600' : task.quadrant === 'Q3' ? 'bg-amber-100 text-amber-600' : 'bg-slate-100 text-slate-600'}`}>{task.quadrant}</span>
+                            {taskPerson ? (
+                              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-planetary">
+                                {taskPerson.avatar ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={taskPerson.avatar}
+                                    alt={taskPerson.name || ""}
+                                    className="w-4 h-4 rounded-full object-cover border border-venus/60"
+                                  />
+                                ) : (
+                                  <span className="w-4 h-4 rounded-full bg-planetary/15 text-planetary text-[9px] font-extrabold inline-flex items-center justify-center">
+                                    {(taskPerson.name || "?").charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                                <span>{taskPerson.name || tr("Anggota", "Member")}</span>
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-bold text-planetary">{tr("belum ditugaskan", "unassigned")}</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {task.dueDate && <span className="text-[11px] text-galaxy/50 font-bold hidden sm:block bg-white px-2 py-1 border border-venus/50 rounded-lg">🗓️ {new Date(task.dueDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>}
+                        {canEdit && (
+                          <>
+                            <button onClick={() => openTaskModal(task)} className="text-galaxy/30 hover:text-planetary opacity-0 group-hover:opacity-100 transition-opacity"><Edit className="w-4 h-4" /></button>
+                            <button onClick={() => handleDeleteTask(task.id)} className="text-galaxy/30 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4" /></button>
+                          </>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      {task.dueDate && <span className="text-[11px] text-galaxy/50 font-bold hidden sm:block bg-white px-2 py-1 border border-venus/50 rounded-lg">🗓️ {new Date(task.dueDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>}
-                      {canEdit && (
-                        <>
-                          <button onClick={() => openTaskModal(task)} className="text-galaxy/30 hover:text-planetary opacity-0 group-hover:opacity-100 transition-opacity"><Edit className="w-4 h-4" /></button>
-                          <button onClick={() => handleDeleteTask(task.id)} className="text-galaxy/30 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 className="w-4 h-4" /></button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -446,51 +587,84 @@ export default function ProjectDetail() {
           {/* MEMBERS */}
           <div className="bg-white rounded-3xl p-6 shadow-sm border border-venus/30">
             <div className="flex justify-between items-center mb-4 pb-4 border-b border-venus/30">
-              <h3 className="font-extrabold text-galaxy flex items-center gap-2"><Users className="w-5 h-5 text-galaxy/50" /> Project Members</h3>
+              <h3 className="font-extrabold text-galaxy flex items-center gap-2"><Users className="w-5 h-5 text-galaxy/50" /> {tr("Anggota Project", "Project Members")}</h3>
               {isOwner && (
                 <button onClick={() => setIsMemberModalOpen(true)} className="px-3 py-1.5 rounded-lg bg-sky/20 text-planetary font-bold text-sm flex items-center gap-2 hover:bg-planetary hover:text-white transition-colors">
-                  <Plus className="w-4 h-4" /> Add Member
+                  <Plus className="w-4 h-4" /> {tr("Tambah Anggota", "Add Member")}
                 </button>
               )}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-              <div className="flex items-center gap-4 p-3 border border-venus/50 bg-milkyway rounded-xl">
-                <div className="w-10 h-10 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center font-bold shadow-inner">M</div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-galaxy text-sm">Me (Owner)</p>
-                  <p className="text-[10px] text-galaxy/50 uppercase tracking-widest font-bold">{tr("Pemilik project", "Project owner")}</p>
-                </div>
-              </div>
-
-              {project.members?.map((mem: any) => (
-                <div key={mem.id} className="flex items-center gap-3 p-3 border border-venus/50 bg-white rounded-xl">
-                  <div className="w-10 h-10 rounded-full bg-planetary text-white flex items-center justify-center font-bold shadow-inner shrink-0">{mem.user.name.charAt(0).toUpperCase()}</div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-galaxy text-sm line-clamp-1">{mem.user.name}</p>
-                    <p className="text-[10px] text-galaxy/50 font-bold truncate">{mem.user.email}</p>
-                  </div>
-                  {isOwner ? (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <select
-                        value={mem.role}
-                        onChange={(e) => handleMemberRole(mem.id, e.target.value)}
-                        disabled={isPending}
-                        className="text-[10px] font-extrabold tracking-wider uppercase bg-milkyway border border-venus/60 rounded-lg px-2 py-1 text-galaxy/70 outline-none"
-                      >
-                        <option value="EDITOR">Editor</option>
-                        <option value="VIEWER">Viewer</option>
-                      </select>
-                      <button onClick={() => handleRemoveMember(mem.id, mem.user.name)} className="text-galaxy/30 hover:text-red-500 transition-colors" title={tr("Keluarkan anggota", "Remove member")}>
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+              <div className="flex items-center gap-3 p-3 border border-venus/50 bg-milkyway rounded-xl">
+                <div className="w-10 h-10 rounded-full bg-[#1e3a8a] text-white flex items-center justify-center font-bold shadow-inner overflow-hidden shrink-0">
+                  {project.owner?.avatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={project.owner.avatar}
+                      alt={project.owner?.name || tr("Pemilik", "Owner")}
+                      className="w-full h-full object-cover rounded-full"
+                    />
                   ) : (
-                    <span className="text-[10px] font-extrabold tracking-wider uppercase px-2 py-1 rounded-lg bg-milkyway border border-venus/60 text-galaxy/60 shrink-0">
-                      {mem.role}
-                    </span>
+                    (project.owner?.name || project.owner?.email || "O").charAt(0).toUpperCase()
                   )}
                 </div>
-              ))}
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-galaxy text-sm truncate">
+                    {`${project.owner?.name || tr("Pemilik", "Owner")}${isOwner ? tr(" (Saya)", " (You)") : ""}`}
+                  </p>
+                  <p className="text-[10px] text-galaxy/50 font-bold truncate">
+                    {project.owner?.email || tr("Pemilik project", "Project owner")}
+                  </p>
+                </div>
+                <span className="text-[10px] font-extrabold tracking-wider uppercase px-2 py-1 rounded-lg bg-planetary/10 border border-planetary/20 text-planetary shrink-0">
+                  OWNER
+                </span>
+              </div>
+
+              {project.members?.map((mem: any) => {
+                const memberName = mem.user?.name || mem.user?.email || tr("Anggota", "Member");
+                const memberInitial = memberName.charAt(0).toUpperCase();
+                return (
+                  <div key={mem.id} className="flex items-center gap-3 p-3 border border-venus/50 bg-white rounded-xl">
+                    <div className="w-10 h-10 rounded-full bg-planetary text-white flex items-center justify-center font-bold shadow-inner overflow-hidden shrink-0">
+                      {mem.user?.avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={mem.user.avatar}
+                          alt={memberName}
+                          className="w-full h-full object-cover rounded-full"
+                        />
+                      ) : (
+                        memberInitial
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-galaxy text-sm line-clamp-1">{memberName}</p>
+                      <p className="text-[10px] text-galaxy/50 font-bold truncate">{mem.user?.email}</p>
+                    </div>
+                    {isOwner ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <select
+                          value={mem.role}
+                          onChange={(e) => handleMemberRole(mem.id, e.target.value)}
+                          disabled={isPending}
+                          className="text-[10px] font-extrabold tracking-wider uppercase bg-milkyway border border-venus/60 rounded-lg px-2 py-1 text-galaxy/70 outline-none"
+                        >
+                          <option value="EDITOR">Editor</option>
+                          <option value="VIEWER">Viewer</option>
+                        </select>
+                        <button onClick={() => handleRemoveMember(mem.id, memberName)} className="text-galaxy/30 hover:text-red-500 transition-colors" title={tr("Keluarkan anggota", "Remove member")}>
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[10px] font-extrabold tracking-wider uppercase px-2 py-1 rounded-lg bg-milkyway border border-venus/60 text-galaxy/60 shrink-0">
+                        {mem.role}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             {!isOwner && (
@@ -564,13 +738,13 @@ export default function ProjectDetail() {
             onDrop={handleDrop}
           >
             <div className="flex justify-between items-center mb-4 pb-4 border-b border-venus/30">
-              <h3 className="font-extrabold text-galaxy flex items-center gap-2">Project Files</h3>
+              <h3 className="font-extrabold text-galaxy flex items-center gap-2">{tr("Berkas Project", "Project Files")}</h3>
               <div className="flex items-center gap-2">
-                <a href={`/api/projects/${projectId}/export`} className="px-3 py-1.5 rounded-lg bg-white border border-venus/50 text-galaxy/70 font-bold text-xs hover:border-planetary hover:text-planetary transition-colors">Export CSV</a>
+                <a href={`/api/projects/${projectId}/export`} className="px-3 py-1.5 rounded-lg bg-white border border-venus/50 text-galaxy/70 font-bold text-xs hover:border-planetary hover:text-planetary transition-colors">{tr("Ekspor CSV", "Export CSV")}</a>
                 {canEdit && (
                   <label className={`px-3 py-1.5 rounded-lg bg-sky/20 text-planetary font-bold text-sm flex items-center gap-2 transition-colors ${isUploading ? "opacity-50 cursor-wait" : "cursor-pointer hover:bg-planetary hover:text-white"}`}>
                     {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                    {isUploading ? tr("Mengunggah...", "Uploading...") : "Upload File"}
+                    {isUploading ? tr("Mengunggah...", "Uploading...") : tr("Unggah Berkas", "Upload File")}
                     <input type="file" multiple className="hidden" onChange={handleUploadFile} disabled={isUploading} accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.md,.docx,.xlsx,.pptx,.zip" />
                   </label>
                 )}
@@ -620,7 +794,7 @@ export default function ProjectDetail() {
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <a href={`/api/file/${file.projectId}/${file.storedName}`} download={file.name} target="_blank" rel="noreferrer" className="text-[11px] font-extrabold text-planetary hover:underline">{tr("Unduh", "Download")}</a>
+                      <a href={`/api/file/${file.projectId}/${file.storedName}`} download={file.name} className="text-[11px] font-extrabold text-planetary hover:underline">{tr("Unduh", "Download")}</a>
                       {canEdit && (
                         <button onClick={() => handleDeleteFile(file.id)} className="text-galaxy/30 hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
                       )}
@@ -635,10 +809,10 @@ export default function ProjectDetail() {
         {/* KOLOM KANAN: NOTES */}
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-venus/30 flex flex-col h-[520px]">
           <div className="flex justify-between items-center mb-6 pb-4 border-b border-venus/30 shrink-0">
-            <h3 className="font-extrabold text-galaxy flex items-center gap-2 text-lg"><StickyNote className="w-5 h-5 text-amber-500" /> Project Notes</h3>
+            <h3 className="font-extrabold text-galaxy flex items-center gap-2 text-lg"><StickyNote className="w-5 h-5 text-amber-500" /> {tr("Catatan Project", "Project Notes")}</h3>
             {canEdit && (
               <button onClick={() => openNoteModal()} className="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-600 font-bold text-sm flex items-center gap-2 hover:bg-amber-100 transition-colors">
-                <Plus className="w-4 h-4" /> Add Note
+                <Plus className="w-4 h-4" /> {tr("Tambah Catatan", "Add Note")}
               </button>
             )}
           </div>
@@ -657,7 +831,7 @@ export default function ProjectDetail() {
                     )}
                   </div>
                   <h4 className="font-bold text-amber-950 text-sm mb-2 pr-10">{note.title}</h4>
-                  <p className="text-xs text-amber-900/70 whitespace-pre-wrap leading-relaxed">{note.content}</p>
+                  <div className="space-y-1">{renderProjectNoteContent(note.content || "", note.title || tr("Gambar catatan", "Note image"))}</div>
                 </div>
               ))
             )}
@@ -696,7 +870,7 @@ export default function ProjectDetail() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">Deadline</label>
+                  <label className="block text-xs font-bold text-galaxy/70 mb-1.5 text-center">{tr("Tenggat", "Deadline")}</label>
                   <input type="date" value={taskForm.dueDate} onChange={(e) => setTaskForm({...taskForm, dueDate: e.target.value})} className="w-full bg-white border border-venus/50 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-planetary/50 focus:outline-none text-galaxy/80 text-center" />
                 </div>
                 <div>
@@ -715,7 +889,7 @@ export default function ProjectDetail() {
       {/* 2. MODAL NOTE (Otomatis Handle Edit/Create) */}
       {isNoteModalOpen && (
         <div className="fixed inset-0 bg-galaxy/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden relative pt-10 pb-6 px-8">
+          <div className="bg-white w-full max-w-md max-h-[90vh] overflow-y-auto custom-scrollbar rounded-3xl shadow-2xl relative pt-10 pb-6 px-8">
             <button onClick={() => setIsNoteModalOpen(false)} className="absolute top-5 right-5 text-galaxy/40 hover:text-red-500"><X className="w-5 h-5" /></button>
             <h3 className="font-extrabold text-galaxy text-lg text-center mb-6">{editingNoteId ? tr("Edit Catatan", "Edit Note") : tr("Tambah Catatan Project", "Add Project Note")}</h3>
             <form onSubmit={handleSaveNote} className="space-y-4">
@@ -725,7 +899,51 @@ export default function ProjectDetail() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-galaxy/70 mb-1.5">{tr("Isi Catatan", "Note Content")}</label>
-                <textarea required rows={4} value={noteForm.content} onChange={(e) => setNoteForm({...noteForm, content: e.target.value})} placeholder={tr("Tulis ide atau detail rapat di sini...", "Write ideas or meeting details here...")} className="w-full bg-amber-50/30 border border-amber-200/60 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-400/50 focus:outline-none text-amber-900 resize-none custom-scrollbar" />
+                <textarea required={noteImages.length === 0} rows={4} value={noteForm.content} onChange={(e) => setNoteForm({...noteForm, content: e.target.value})} placeholder={tr("Tulis ide atau detail rapat di sini...", "Write ideas or meeting details here...")} className="w-full bg-amber-50/30 border border-amber-200/60 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-400/50 focus:outline-none text-amber-900 resize-none custom-scrollbar" />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-galaxy/70">
+                    {tr("Lampiran Gambar", "Image Attachments")}{noteImages.length > 0 ? ` (${noteImages.length})` : ""}
+                  </label>
+                  <input
+                    ref={noteImgInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleUploadNoteImage(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadingNoteImg}
+                    onClick={() => noteImgInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-planetary hover:underline cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingNoteImg ? <Loader2 className="w-3 h-3 animate-spin" /> : <ImagePlus className="w-3 h-3" />}
+                    {tr("Sisipkan gambar", "Insert image")}
+                  </button>
+                </div>
+                {noteImages.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {noteImages.map((src, idx) => (
+                      <div key={`${src}-${idx}`} className="relative aspect-video rounded-xl overflow-hidden border border-amber-200">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={src} alt={tr("Lampiran catatan", "Note attachment")} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setNoteImages((prev) => prev.filter((_, i) => i !== idx))}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/65 hover:bg-red-600 text-white flex items-center justify-center"
+                          aria-label={tr("Hapus gambar", "Remove image")}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="pt-2"><button type="submit" disabled={isPending} className="w-full bg-amber-500 text-white py-3.5 rounded-xl font-bold text-sm hover:bg-amber-600 transition-colors shadow-md flex items-center justify-center">{isPending ? <Loader2 className="w-5 h-5 mr-2 animate-spin" /> : null} {editingNoteId ? tr("Update Catatan", "Update Note") : tr("Simpan Catatan", "Save Note")}</button></div>
             </form>

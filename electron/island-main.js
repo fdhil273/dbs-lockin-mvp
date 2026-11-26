@@ -11,14 +11,17 @@ const {
   nativeImage,
   powerMonitor,
   shell,
+  safeStorage,
 } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const crypto = require("crypto");
+const { pathToFileURL } = require("url");
 const { spawn, execFile } = require("child_process");
 const { buatGcalManager } = require("./gcal");
 const { createLocalStore, transcribeDetailed } = require("./local-store");
+const { createRuntimeSecrets } = require("./runtime-secrets");
 
 // PENTING: baca SHARED_DIR sebelum mengubah userData ke folder profil terpisah untuk Island.
 const SHARED_DIR = process.env.LOCKIN_SHARED_DIR || global.__LOCKIN_SHARED_DIR || app.getPath("userData");
@@ -61,7 +64,44 @@ function runIslandMain() {
   const ISLAND_AUTH_PATH = path.join(SHARED_DIR, "island-auth.json");
   const ISLAND_PID_PATH = path.join(SHARED_DIR, "island-pid.json");
   const MAIN_PID_PATH = path.join(SHARED_DIR, "main-pid.json");
-  const localStore = createLocalStore({ sharedDir: SHARED_DIR });
+  const PILL_FILE_URL = pathToFileURL(path.join(__dirname, "pill.html")).href;
+
+  function isExactPillUrl(url) {
+    return (
+      typeof url === "string" &&
+      (url === PILL_FILE_URL || url.startsWith(PILL_FILE_URL + "#") || url.startsWith(PILL_FILE_URL + "?"))
+    );
+  }
+
+  function protectSecret(plainText) {
+    try {
+      if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
+        return safeStorage.encryptString(String(plainText)).toString("base64");
+      }
+    } catch {}
+    return null;
+  }
+
+  function unprotectSecret(b64) {
+    try {
+      if (safeStorage && typeof safeStorage.decryptString === "function") {
+        return safeStorage.decryptString(Buffer.from(String(b64), "base64"));
+      }
+    } catch {}
+    return null;
+  }
+
+  const runtimeSecrets = createRuntimeSecrets({
+    sharedDir: SHARED_DIR,
+    isPackaged: IS_PROD,
+    safeStorage,
+  });
+
+  const localStore = createLocalStore({
+    sharedDir: SHARED_DIR,
+    protect: protectSecret,
+    unprotect: unprotectSecret,
+  });
   let syncingLocal = false;
 
   let pillWindow = null;
@@ -75,11 +115,13 @@ function runIslandMain() {
   let hoverOpenTimer = null;
   let hiddenByUser = false;
   let hiddenBySetting = false;
+  let pillAktifCache = true;
   let disembunyikanFullscreen = false;
   let timerIstirahat = null;
   let pickedMeetingSourceId = null;
   let pickedMeetingSourceAt = 0;
   let lastSharedPrefsStr = "";
+  let lastLocalPillToggleAt = 0;
 
   const UKURAN = {
     kecil: [424, 248],
@@ -87,7 +129,7 @@ function runIslandMain() {
     besar: [562, 326],
   };
   const JENDELA_MARGIN = 40;
-  const TINGGI = { kalender: 275, agent: 190, meeting: 190, kontrol: 217, musik: 295 };
+  const TINGGI = { kalender: 275, agent: 230, meeting: 190, kontrol: 217, musik: 295 };
   const KAPSUL_W = { idle: 78, normal: 207, musik: 326, rekam: 326, osd: 326, toast: 295 };
   const SHELL_CLASSES = new Set([
     "Progman",
@@ -112,13 +154,15 @@ function runIslandMain() {
     hideInCaptures: false,
     lyricsOffset: 0,
     miniClock: "waktu",
-    lang: "id",
+    lang: "en",
   };
 
   let prefs = { ...PREFS_AWAL };
   try {
     if (fs.existsSync(PREFS_PATH)) {
-      prefs = { ...PREFS_AWAL, ...JSON.parse(fs.readFileSync(PREFS_PATH, "utf8")) };
+      const parsedPrefs = JSON.parse(fs.readFileSync(PREFS_PATH, "utf8"));
+      prefs = { ...PREFS_AWAL, ...parsedPrefs };
+      if (prefs.lang !== "id") prefs.lang = "en";
     }
   } catch {}
 
@@ -168,8 +212,9 @@ function runIslandMain() {
 
   function normalizeSharedPrefs(raw) {
     return {
-      lang: raw && raw.lang === "en" ? "en" : "id",
+      lang: raw && raw.lang === "id" ? "id" : "en",
       theme: raw && ["system", "light", "dark"].includes(raw.theme) ? raw.theme : "system",
+      pillAktif: raw && typeof raw.pillAktif === "boolean" ? raw.pillAktif : true,
     };
   }
 
@@ -179,7 +224,7 @@ function runIslandMain() {
         return normalizeSharedPrefs(JSON.parse(fs.readFileSync(SHARED_PREFS_PATH, "utf8")));
       }
     } catch {}
-    return { lang: prefs.lang === "en" ? "en" : "id", theme: "system" };
+    return { lang: prefs.lang === "id" ? "id" : "en", theme: "system", pillAktif: true };
   }
 
   function updateSharedPrefs(patch) {
@@ -193,11 +238,15 @@ function runIslandMain() {
     writeJsonAtomic(PREFS_PATH, prefs);
   }
 
-  // Sinkronkan bahasa awal dari shared-prefs.json jika tersedia
+  // Sinkronkan bahasa & status aktif awal dari shared-prefs.json / pill-prefs.json
   const initialShared = readSharedPrefs();
   if (fs.existsSync(SHARED_PREFS_PATH)) {
     prefs.lang = initialShared.lang;
+    hiddenBySetting = !initialShared.pillAktif;
+  } else if (prefs && prefs.pillAktif === false) {
+    hiddenBySetting = true;
   }
+  pillAktifCache = !hiddenBySetting;
   lastSharedPrefsStr = JSON.stringify(initialShared);
 
   function shouldStayVisible() {
@@ -214,7 +263,7 @@ function runIslandMain() {
 
   function currentMergedPrefs() {
     const shared = readSharedPrefs();
-    return { ...prefs, lang: shared.lang, theme: shared.theme };
+    return { ...prefs, lang: shared.lang, theme: shared.theme, pillAktif: shared.pillAktif };
   }
 
   function ukuranJendela(nama) {
@@ -264,6 +313,27 @@ function runIslandMain() {
     sendPill("pill:prefs", currentMergedPrefs());
   }
 
+  function applyPillAktif(mau) {
+    const target = !!mau;
+    if (target === pillAktifCache && hiddenBySetting === !target) return;
+    pillAktifCache = target;
+    log("SETELAN pillAktif -> " + target);
+    if (!target) {
+      hiddenBySetting = true;
+      if (pillWindow && !pillWindow.isDestroyed()) pillWindow.hide();
+    } else {
+      hiddenBySetting = false;
+      if (pillWindow && !pillWindow.isDestroyed()) {
+        if (shouldStayVisible()) {
+          pillWindow.showInactive();
+          pillWindow.setAlwaysOnTop(true, "screen-saver");
+        }
+      } else {
+        createPill();
+      }
+    }
+  }
+
   let sharedWatchDebounce = null;
   function checkSharedPrefsWatcher() {
     try {
@@ -276,7 +346,11 @@ function runIslandMain() {
         prefs.lang = next.lang;
         simpanPrefs();
       }
-      sendPill("pill:prefs", { ...prefs, lang: next.lang, theme: next.theme });
+      if (typeof next.pillAktif === "boolean" && next.pillAktif !== pillAktifCache) {
+        lastLocalPillToggleAt = Date.now();
+        applyPillAktif(next.pillAktif);
+      }
+      sendPill("pill:prefs", { ...prefs, lang: next.lang, theme: next.theme, pillAktif: next.pillAktif });
       if (langChanged) refreshIslandTrayMenu();
     } catch {}
   }
@@ -287,40 +361,26 @@ function runIslandMain() {
       fs.watch(SHARED_DIR, (_eventType, filename) => {
         if (filename && filename !== "shared-prefs.json") return;
         clearTimeout(sharedWatchDebounce);
-        sharedWatchDebounce = setTimeout(checkSharedPrefsWatcher, 120);
+        sharedWatchDebounce = setTimeout(checkSharedPrefsWatcher, 30);
       });
     } catch {}
     setInterval(checkSharedPrefsWatcher, 2000);
   }
 
   function env(key) {
-    if (process.env[key]) return String(process.env[key]).trim();
-    try {
-      const kandidat = [
-        path.join(__dirname, "..", ".env"),
-        path.join(process.resourcesPath || "", "app", ".env"),
-      ];
-      const isi = kandidat
-        .map((f) => {
-          try {
-            return fs.readFileSync(f, "utf8");
-          } catch {
-            return null;
-          }
-        })
-        .find(Boolean);
-      if (!isi) return "";
-      const m = isi.match(new RegExp("^" + key + '="?([^"\\n]*)"?', "m"));
-      return m ? m[1].trim() : "";
-    } catch {
-      return "";
-    }
+    return runtimeSecrets.getSecret(key);
   }
 
   async function cookieHeader() {
     try {
       if (!fs.existsSync(ISLAND_AUTH_PATH)) return "";
-      const data = JSON.parse(fs.readFileSync(ISLAND_AUTH_PATH, "utf8"));
+      const raw = JSON.parse(fs.readFileSync(ISLAND_AUTH_PATH, "utf8"));
+      let data = raw;
+      if (raw && raw.v === 2 && typeof raw.enc === "string") {
+        const dec = unprotectSecret(raw.enc);
+        if (!dec) return "";
+        data = JSON.parse(dec);
+      }
       if (data && typeof data.header === "string") return data.header;
       if (data && Array.isArray(data.cookies)) {
         return data.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
@@ -333,8 +393,7 @@ function runIslandMain() {
     try {
       win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
       win.webContents.on("will-navigate", (e, url) => {
-        const boleh = url.startsWith(APP_URL) || url.startsWith("file://");
-        if (!boleh) e.preventDefault();
+        if (!isExactPillUrl(url)) e.preventDefault();
       });
     } catch {}
   }
@@ -371,7 +430,9 @@ function runIslandMain() {
     if (!gcal) {
       gcal = buatGcalManager({
         userDataDir: SHARED_DIR,
-        envGetter: (k) => process.env[k] || env(k) || "",
+        envGetter: (k) => env(k) || "",
+        protect: protectSecret,
+        unprotect: unprotectSecret,
       });
     }
     return gcal;
@@ -507,6 +568,7 @@ function runIslandMain() {
       alwaysOnTop: true,
       hasShadow: false,
       focusable: true,
+      show: shouldStayVisible(),
       ...(fs.existsSync(winIcon) ? { icon: winIcon } : {}),
       webPreferences: {
         preload: path.join(__dirname, "preload.js"),
@@ -764,26 +826,19 @@ function runIslandMain() {
     return { ok: r.ok, status: r.status, data };
   }
 
-  let pillAktifCache = true;
   async function cekPillAktif() {
     try {
+      if (Date.now() - lastLocalPillToggleAt < 6000) return;
       const r = await apiJalan("/api/prefs", {}, 4000);
       if (!r.ok || typeof r.data?.pillAktif !== "boolean") return;
       const mau = r.data.pillAktif;
       if (mau === pillAktifCache) return;
-      pillAktifCache = mau;
-      log("SETELAN pillAktif -> " + mau);
-      if (!mau) {
-        hiddenBySetting = true;
-        if (pillWindow && !pillWindow.isDestroyed()) pillWindow.hide();
-      } else {
-        hiddenBySetting = false;
-        if (pillWindow && !pillWindow.isDestroyed()) {
-          if (shouldStayVisible()) pillWindow.showInactive();
-        } else {
-          createPill();
-        }
-      }
+      applyPillAktif(mau);
+      updateSharedPrefs({ pillAktif: mau });
+      try {
+        prefs.pillAktif = mau;
+        simpanPrefs();
+      } catch {}
     } catch {}
   }
 
@@ -877,7 +932,14 @@ function runIslandMain() {
     }
   });
 
-  ipcMain.handle("pill:aksi", async (_e, aksi, nilai) => {
+  ipcMain.handle("pill:aksi", async (e, aksi, nilai, opts) => {
+    const senderUrl = (e && e.senderFrame && e.senderFrame.url) || (e && e.sender && e.sender.getURL && e.sender.getURL()) || "";
+    if (!isExactPillUrl(senderUrl)) {
+      return { ok: false, alasan: "unauthorized" };
+    }
+    if ((aksi === "kunci" || aksi === "wifi" || aksi === "bt") && !(opts && opts.confirm === true)) {
+      return { ok: false, reason: "confirm_required", alasan: "confirm_required" };
+    }
     if (aksi !== "settings") {
       const d = await callDaemon({ op: aksi, nilai }, 4500);
       if (d && typeof d === "object" && d.ok) return d;
@@ -1176,9 +1238,10 @@ Write-Output 'OK'`;
       const buf = Buffer.from(bytes);
       if (buf.length < 1000) return { error: "rekaman terlalu pendek (" + buf.length + " byte)" };
 
-      const dgLang = prefs.lang === "en" ? "en" : "multi";
+      const dgLang = prefs.lang === "id" ? "multi" : "en";
       const dgKey = env("DEEPGRAM_API_KEY") || env("NEXT_PUBLIC_DEEPGRAM_API_KEY");
-      const stt = await transcribeDetailed(buf, dgLang, dgKey);
+      const geminiKey = env("GEMINI_API_KEY");
+      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey);
       const transcript = (stt.transcript || "").trim();
       if (!transcript) {
         try { fs.writeFileSync(path.join(app.getPath("temp"), "lockin-last.webm"), buf); } catch {}
@@ -1202,8 +1265,8 @@ Write-Output 'OK'`;
       }
 
       return await localStore.processVoiceOffline(transcript, {
-        geminiKey: env("GEMINI_API_KEY"),
-        lang: prefs.lang,
+        geminiKey,
+        lang: prefs.lang === "id" ? "id" : "en",
       });
     } catch (e) {
       log("VOICE ERROR " + String((e && e.stack) || e).slice(0, 300));
@@ -1215,13 +1278,14 @@ Write-Output 'OK'`;
     try {
       const buf = Buffer.from(data);
       if (buf.length < 4000) return { error: "rekaman terlalu pendek" };
-      const reqLang = meta?.lang === "en" ? "en" : meta?.lang === "id" ? "id" : (prefs.lang === "en" ? "en" : "id");
+      const reqLang = meta?.lang === "en" ? "en" : meta?.lang === "id" ? "id" : (prefs.lang === "id" ? "id" : "en");
       const dgLang = meta?.lang && ["id", "en", "multi"].includes(meta.lang) ? meta.lang : "multi";
       const mode = meta?.mode === "online" ? "online" : "offline";
       const sourceTitle = typeof meta?.sourceTitle === "string" ? meta.sourceTitle : "";
       const dgKey = env("DEEPGRAM_API_KEY") || env("NEXT_PUBLIC_DEEPGRAM_API_KEY");
+      const geminiKey = env("GEMINI_API_KEY");
 
-      const stt = await transcribeDetailed(buf, dgLang, dgKey);
+      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey);
       const transcript = (stt.transcript || "").trim();
       if (!transcript || transcript.length < 15) return { error: "suara tidak terbaca, coba lagi" };
 
@@ -1681,7 +1745,7 @@ Write-Output 'OK'`;
     baru.align = ["kiri", "tengah", "kanan"].includes(baru.align) ? baru.align : "tengah";
     baru.scale = Math.min(1.5, Math.max(0.75, Number(baru.scale) || 1));
     baru.lyricsOffset = Math.min(3, Math.max(-3, Number(baru.lyricsOffset) || 0));
-    baru.lang = ["id", "en"].includes(baru.lang) ? baru.lang : "id";
+    baru.lang = ["id", "en"].includes(baru.lang) ? baru.lang : "en";
     prefs = baru;
     simpanPrefs();
     if (isi && (isi.lang === "id" || isi.lang === "en")) {
@@ -1722,12 +1786,13 @@ Write-Output 'OK'`;
       startWatchingSharedPrefs();
       createIslandTray();
 
-      const ORIGIN_KITA = Array.from(new Set(["http://localhost:3001", "http://127.0.0.1:3001", "file://", APP_URL]));
+      let appOrigin = "";
+      try { appOrigin = new URL(APP_URL).origin; } catch {}
       session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
         const url = (wc && wc.getURL && wc.getURL()) || "";
-        let origin = "";
-        try { origin = new URL(url).origin; } catch {}
-        const dariKita = ORIGIN_KITA.some((o) => url.startsWith(o)) || origin === "null";
+        let reqOrigin = "";
+        try { reqOrigin = new URL(url).origin; } catch {}
+        const dariKita = isExactPillUrl(url) || (!!appOrigin && reqOrigin === appOrigin);
         if (!dariKita) return cb(false);
         cb(permission === "media" || permission === "audioCapture" || permission === "display-capture");
       });
@@ -1735,12 +1800,14 @@ Write-Output 'OK'`;
       session.defaultSession.setDisplayMediaRequestHandler(
         async (_req, cb) => {
           try {
+            const fresh = pickedMeetingSourceId && (Date.now() - pickedMeetingSourceAt < 60000);
+            if (!fresh) {
+              pickedMeetingSourceId = null;
+              pickedMeetingSourceAt = 0;
+              return cb({});
+            }
             const sources = await desktopCapturer.getSources({ types: ["window", "screen"] });
-            const fresh = pickedMeetingSourceId && (Date.now() - pickedMeetingSourceAt < 30000);
-            const chosen =
-              (fresh && sources.find((s) => s.id === pickedMeetingSourceId)) ||
-              sources.find((s) => s.id.startsWith("screen:")) ||
-              sources[0];
+            const chosen = sources.find((s) => s.id === pickedMeetingSourceId);
             pickedMeetingSourceId = null;
             pickedMeetingSourceAt = 0;
             if (!chosen) return cb({});

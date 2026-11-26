@@ -1,129 +1,191 @@
+import crypto from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import {
+  bangunPrompt,
+  enforceConversationalSafety,
+  invokeAiJson,
+  loadAiUserContext,
+  mapAiRouteError,
+  parseAiJsonObject,
+} from "@/lib/ai-prompt";
+import { formatJakartaDateTime, parseJakartaDate } from "@/lib/date-local";
 import { prisma } from "@/lib/prisma";
-import { bangunPrompt } from "@/lib/ai-prompt";
-import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { cookies } from 'next/headers';
-import { saveAiChat } from '@/app/actions/ai';
+import { checkAiQuota } from "@/lib/rate-limit";
+import { readBodyWithLimit } from "@/lib/read-body";
 import { getSessionUserId } from "@/lib/session";
 
+function sanitizeIsoDateField(raw: unknown): string | null {
+  if (!raw) return null;
+  const parsed = parseJakartaDate(raw);
+  return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null;
+}
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-
-// Dulu fungsi ini memakai prisma.user.findFirst() → konteks & simpanan chat
-// bisa nyasar ke akun orang lain. Sekarang ikut cookie session.
-async function getActiveUserId() {
-  try {
-    return getSessionUserId();
-  } catch (e) { return null; }
+function sanitizeTriageDates(data: Record<string, unknown>): Record<string, unknown> {
+  if (Array.isArray(data.tasks)) {
+    data.tasks = data.tasks.slice(0, 15).map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const t = item as Record<string, unknown>;
+      return {
+        ...t,
+        dueDate: sanitizeIsoDateField(t.dueDate),
+      };
+    });
+  }
+  if (Array.isArray(data.events)) {
+    data.events = data.events.slice(0, 15).map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const ev = item as Record<string, unknown>;
+      return {
+        ...ev,
+        date: sanitizeIsoDateField(ev.date ?? ev.dueDate),
+      };
+    });
+  }
+  if (Array.isArray(data.savingTargets)) {
+    data.savingTargets = data.savingTargets.slice(0, 5).map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const st = item as Record<string, unknown>;
+      return {
+        ...st,
+        deadline: sanitizeIsoDateField(st.deadline),
+      };
+    });
+  }
+  return data;
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { transcript, sessionId } = body;
-
-    if (!transcript) return NextResponse.json({ error: "Transkrip kosong" }, { status: 400 });
-
-    const userId = await getActiveUserId();
-    // Dulu anonim bisa membakar kuota Gemini lewat endpoint ini.
+    const userId = await getSessionUserId();
     if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
-    
-    // 1. Konteks lengkap dari DB (tugas, project, keuangan, anggota, catatan)
-    let prompt = "";
-    if (userId) {
-      try {
-        const [tugas, projectRows, masuk, keluar, masukB, keluarB, tugasTerbukaN, acaraN, perKategori, anggota, catatan] = await Promise.all([
-          prisma.task.findMany({
-            where: { userId },
-            orderBy: { createdAt: "desc" },
-            take: 40,
-            select: { title: true, type: true, quadrant: true, status: true, dueDate: true },
-          }),
-          prisma.project.findMany({ where: { ownerId: userId }, select: { name: true }, take: 10 }),
-          prisma.finance.aggregate({ where: { userId, type: "IN" }, _sum: { amount: true } }),
-          prisma.finance.aggregate({ where: { userId, type: "OUT" }, _sum: { amount: true } }),
-          prisma.finance.aggregate({ where: { userId, type: "IN", date: { gte: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })() } }, _sum: { amount: true } }),
-          prisma.finance.aggregate({ where: { userId, type: "OUT", date: { gte: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })() } }, _sum: { amount: true } }),
-          prisma.task.count({ where: { userId, type: "TASK", status: { not: "DONE" } } }),
-          prisma.task.count({ where: { userId, type: "EVENT", dueDate: { gte: new Date() } } }),
-          prisma.finance.groupBy({ by: ["kategori"], where: { userId, type: "OUT" }, _sum: { amount: true }, orderBy: { _sum: { amount: "desc" } }, take: 5 }),
-          prisma.user.findMany({ where: { id: { not: userId } }, select: { name: true }, take: 10 }),
-          prisma.note.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3, select: { title: true } }),
-        ]);
 
-        // 2. Riwayat percakapan sesi ini (biar nyambung)
-        let riwayat = "";
-        if (sessionId) {
-          const pastChats = await prisma.aiChat.findMany({
-            where: { userId, OR: [{ sessionId }, { id: sessionId }] },
-            orderBy: { createdAt: "desc" },
-            take: 8,
-          });
-          if (pastChats.length) {
-            riwayat = pastChats.slice().reverse().map((c) => `User: ${c.prompt}\nAI: ${c.response}`).join("\n\n");
-          }
-        }
-
-        prompt = bangunPrompt(transcript, {
-          waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }),
-          tugasTerbuka: tugas
-            .filter((x) => x.type !== "EVENT" && x.status !== "DONE")
-            .map((x) => ({ title: x.title, quadrant: x.quadrant, dueDate: x.dueDate ? x.dueDate.toISOString().slice(0, 10) : null })),
-          acaraMendatang: tugas
-            .filter((x) => x.type === "EVENT" && x.dueDate)
-            .map((x) => ({ title: x.title, at: x.dueDate!.toISOString().slice(0, 16).replace("T", " ") })),
-          namaProject: projectRows.map((x) => x.name),
-          saldo: (masuk._sum.amount || 0) - (keluar._sum.amount || 0),
-          keuangan: {
-            masuk: masuk._sum.amount || 0,
-            keluar: keluar._sum.amount || 0,
-            perKategori: perKategori.filter((r: any) => r.kategori).map((r: any) => ({ nama: r.kategori, total: r._sum.amount || 0 })),
-          },
-          hitung: {
-            tugasTerbuka: tugasTerbukaN,
-            acaraMendatang: acaraN,
-            masukBulanIni: masukB._sum.amount || 0,
-            keluarBulanIni: keluarB._sum.amount || 0,
-          },
-          anggotaProject: anggota.map((u) => u.name || "Anggota"),
-          catatanTerakhir: catatan.map((n) => n.title),
-          riwayat,
-        });
-      } catch (e) {
-        console.warn("Konteks DB gagal, pakai prompt minimal");
-      }
-    }
-    if (!prompt) {
-      prompt = bangunPrompt(transcript, { waktu: new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) });
-    }
-    const model = genAI.getGenerativeModel({ model: "gemini-3.5-flash-lite", generationConfig: { responseMimeType: "application/json" } });
-    const result = await model.generateContent(prompt);
-    const triageData = JSON.parse(result.response.text());
-
-    // 3b. Kalau AI mengusulkan project baru, buat sekarang.
-    let projectId: string | null = null;
-    const namaProject = (triageData as any)?.project?.name;
-    if (userId && typeof namaProject === "string" && namaProject.trim()) {
-      const proj = await prisma.project.create({
-        data: { name: namaProject.trim().slice(0, 80), ownerId: userId },
-      });
-      projectId = proj.id;
-      (triageData as any).project = { id: proj.id, name: proj.name };
+    const quota = checkAiQuota(userId);
+    if (!quota.allowed) {
+      return NextResponse.json(
+        { error: quota.reason || "Terlalu banyak permintaan AI. Coba lagi sebentar." },
+        { status: 429, headers: { "Retry-After": String(quota.retryAfterSec) } },
+      );
     }
 
-    // 4. Simpan ke Database
-    let returnedSessionId = sessionId;
+    const rawBody = await readBodyWithLimit(req, 1024 * 1024);
+    let body: Record<string, unknown> = {};
     try {
-      if (userId) {
-        const saved = await saveAiChat(transcript, triageData, sessionId);
-        if (saved.success && saved.sessionId) returnedSessionId = saved.sessionId;
+      const parsedBody = JSON.parse(rawBody.toString("utf8"));
+      if (parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)) {
+        body = parsedBody as Record<string, unknown>;
       }
-    } catch (saveError) { console.error("Gagal simpan DB"); }
+    } catch {
+      return NextResponse.json({ error: "JSON tidak sah" }, { status: 400 });
+    }
+
+    const text = typeof body.transcript === "string" ? body.transcript.trim().slice(0, 30000) : "";
+    if (!text) return NextResponse.json({ error: "Transkrip kosong" }, { status: 400 });
+
+    const rawSessionId =
+      typeof body.sessionId === "string" && body.sessionId.trim()
+        ? body.sessionId.trim().slice(0, 100)
+        : undefined;
+    const reqLang: "id" | "en" | undefined =
+      body.lang === "en" ? "en" : body.lang === "id" ? "id" : undefined;
+
+    let prompt = "";
+    try {
+      let riwayat = "";
+      if (rawSessionId) {
+        const pastChats = await prisma.aiChat.findMany({
+          where: { userId, OR: [{ sessionId: rawSessionId }, { id: rawSessionId }] },
+          orderBy: { createdAt: "desc" },
+          take: 8,
+          select: { prompt: true, response: true },
+        });
+        if (pastChats.length > 0) {
+          riwayat = pastChats
+            .slice()
+            .reverse()
+            .map((c) => {
+              const parsedPrev = parseAiJsonObject(c.response);
+              const aiSummary =
+                parsedPrev && typeof parsedPrev.message === "string"
+                  ? parsedPrev.message.slice(0, 400)
+                  : c.response.slice(0, 400);
+              return `User: ${c.prompt.slice(0, 500)}\nAI: ${aiSummary}`;
+            })
+            .join("\n\n");
+        }
+      }
+
+      const ctx = await loadAiUserContext(userId, { lang: reqLang, riwayat });
+      prompt = bangunPrompt(text, ctx);
+    } catch {
+      console.warn("Konteks DB gagal, pakai prompt minimal");
+    }
+
+    if (!prompt) {
+      prompt = bangunPrompt(text, {
+        waktu: formatJakartaDateTime(new Date()),
+        lang: reqLang,
+      });
+    }
+
+    const systemInstruction =
+      reqLang === "en"
+        ? "Reply ONLY with a single valid JSON object, without markdown code fences or extra prose."
+        : "Balas HANYA satu objek JSON valid, tanpa code fence atau penjelasan tambahan.";
+
+    const rawAi = await invokeAiJson(userId, prompt, systemInstruction);
+    const parsedAi = parseAiJsonObject(rawAi);
+    if (!parsedAi) {
+      return NextResponse.json({ error: "AI tak bisa diurai" }, { status: 502 });
+    }
+
+    const triageData = sanitizeTriageDates(enforceConversationalSafety(parsedAi, text, reqLang));
+
+    const returnedSessionId = await prisma.$transaction(async (tx) => {
+      const projObj =
+        triageData.project &&
+        typeof triageData.project === "object" &&
+        !Array.isArray(triageData.project)
+          ? (triageData.project as Record<string, unknown>)
+          : null;
+      const namaProject = typeof projObj?.name === "string" ? projObj.name.trim() : "";
+
+      if (namaProject) {
+        const proj = await tx.project.create({
+          data: { name: namaProject.slice(0, 80), ownerId: userId },
+        });
+        triageData.project = { id: proj.id, name: proj.name };
+      }
+
+      let activeSessionId = rawSessionId || "";
+      let sessionTitle = text.substring(0, 25) + "...";
+
+      if (activeSessionId) {
+        const existing = await tx.aiChat.findFirst({
+          where: { userId, OR: [{ sessionId: activeSessionId }, { id: activeSessionId }] },
+          select: { title: true },
+        });
+        if (existing?.title) sessionTitle = existing.title;
+      } else {
+        activeSessionId = crypto.randomUUID();
+      }
+
+      await tx.aiChat.create({
+        data: {
+          userId,
+          prompt: text,
+          response: JSON.stringify(triageData),
+          sessionId: activeSessionId,
+          title: sessionTitle,
+        },
+      });
+
+      return activeSessionId;
+    });
 
     return NextResponse.json({ ...triageData, sessionId: returnedSessionId }, { status: 200 });
-
-  } catch (error) {
-    console.error("API Error:", error);
-    return NextResponse.json({ error: "Gagal memproses AI" }, { status: 500 });
+  } catch (error: unknown) {
+    console.error("TRIAGE API ERROR:", error);
+    const { status, error: msg } = mapAiRouteError(error);
+    return NextResponse.json({ error: msg }, { status });
   }
 }

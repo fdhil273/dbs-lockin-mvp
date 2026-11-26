@@ -5,17 +5,11 @@ import { revalidatePath } from "next/cache";
 import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
-import { assertProjectEditor } from "@/lib/project-access";
+import { assertProjectEditor, isUuid, requireProjectEditor } from "@/lib/project-access";
 import { getUploadsRoot } from "@/lib/uploads";
-
-// ponytail: file disimpan di disk lokal (getUploadsRoot()), bukan object storage.
-// Cukup untuk dev / demo lokal. Kalau nanti deploy ke Vercel, filesystem read-only
-// → ganti isi simpanFile()/hapusFile() ke Supabase Storage, sisa kode tidak berubah.
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
-// List putih ekstensi. File yang bisa dirender browser (.html, .svg, .js)
-// sengaja TIDAK masuk, karena /uploads disajikan sebagai halaman publik.
 const ALLOWED_EXT = new Set([
   ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif",
   ".txt", ".csv", ".md",
@@ -23,12 +17,27 @@ const ALLOWED_EXT = new Set([
   ".zip",
 ]);
 
+const SAFE_ACCESS_ERRORS = new Set([
+  "Anda belum login!",
+  "Project tidak ditemukan.",
+  "Kamu bukan anggota project ini.",
+  "Kamu hanya punya akses lihat di project ini.",
+  "Project tidak valid.",
+]);
+
+function safeErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && SAFE_ACCESS_ERRORS.has(error.message)) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export async function uploadAttachment(formData: FormData) {
   try {
     const projectId = String(formData.get("projectId") || "");
-    if (!projectId) return { error: "Project tidak valid." };
+    if (!isUuid(projectId)) return { error: "Project tidak valid." };
 
-    const { userId } = await assertProjectEditor(projectId);
+    const { userId } = await requireProjectEditor(projectId);
 
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) return { error: "Pilih file dulu." };
@@ -58,24 +67,28 @@ export async function uploadAttachment(formData: FormData) {
     revalidatePath(`/dashboard/project/${projectId}`);
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Gagal mengunggah file." };
+    console.error("UPLOAD ATTACHMENT ERROR:", error);
+    return { error: safeErrorMessage(error, "Gagal mengunggah file.") };
   }
 }
 
 export async function deleteAttachment(id: string) {
   try {
+    if (!isUuid(id)) return { error: "File tidak ditemukan." };
+
     const row = await prisma.attachment.findUnique({ where: { id } });
     if (!row) return { error: "File tidak ditemukan." };
 
     await assertProjectEditor(row.projectId);
 
     await prisma.attachment.delete({ where: { id } });
-    // File sudah tidak ada di disk bukan alasan untuk gagal.
-    await unlink(path.join(getUploadsRoot(), row.projectId, row.storedName)).catch(() => {});
+    const safeStored = path.basename(row.storedName);
+    await unlink(path.join(getUploadsRoot(), row.projectId, safeStored)).catch(() => {});
 
     revalidatePath(`/dashboard/project/${row.projectId}`);
     return { success: true };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Gagal menghapus file." };
+    console.error("DELETE ATTACHMENT ERROR:", error);
+    return { error: safeErrorMessage(error, "Gagal menghapus file.") };
   }
 }

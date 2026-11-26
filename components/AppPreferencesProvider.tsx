@@ -28,6 +28,7 @@ export interface MeetingSourceInfo {
 export interface SharedPrefsData {
   lang?: Lang;
   theme?: ThemePref;
+  pillAktif?: boolean;
 }
 
 declare global {
@@ -38,7 +39,16 @@ declare global {
       selectMeetingSource?: (sourceId: string) => Promise<{ ok: boolean }>;
       launchIsland?: () => Promise<{ ok?: boolean; running?: boolean } | void>;
       getIslandStatus?: () => Promise<{ running: boolean }>;
-      getSharedPrefs?: () => Promise<{ lang: Lang; theme: ThemePref }>;
+      setIslandEnabled?: (enabled: boolean) => Promise<{ ok: boolean; running: boolean }>;
+      clearLocalData?: () => Promise<{ ok: boolean }>;
+      saveRuntimeKeys?: (keys: {
+        geminiApiKey?: string | null;
+        deepgramApiKey?: string | null;
+        clearGemini?: boolean;
+        clearDeepgram?: boolean;
+      }) => Promise<{ ok: boolean; hasGemini: boolean; hasDeepgram: boolean }>;
+      getRuntimeKeysStatus?: () => Promise<{ hasGemini: boolean; hasDeepgram: boolean }>;
+      getSharedPrefs?: () => Promise<{ lang: Lang; theme: ThemePref; pillAktif?: boolean }>;
       setSharedPrefs?: (patch: SharedPrefsData) => Promise<unknown>;
       onSharedPrefs?: (cb: (prefs: SharedPrefsData) => void) => (() => void) | void;
     };
@@ -125,11 +135,11 @@ function parseTheme(v: unknown): ThemePref | null {
 }
 
 export function AppPreferencesProvider({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const [lang, setLangState] = useState<Lang>("id");
+  const [lang, setLangState] = useState<Lang>("en");
   const [theme, setThemeState] = useState<ThemePref>("system");
   const [systemTheme, setSystemTheme] = useState<"light" | "dark">("light");
   const themeRef = useRef<ThemePref>("system");
-  const langRef = useRef<Lang>("id");
+  const langRef = useRef<Lang>("en");
 
   const applyThemeLocal = useCallback((nextTheme: ThemePref, writeStorage: boolean) => {
     themeRef.current = nextTheme;
@@ -160,7 +170,7 @@ export function AppPreferencesProvider({ children }: { children: React.ReactNode
 
       const storedLang = parseLang(window.localStorage.getItem(LANG_STORAGE_KEY));
       const docLang = parseLang(document.documentElement.lang);
-      const initialLang = storedLang ?? docLang ?? "id";
+      const initialLang = storedLang ?? docLang ?? "en";
       applyLangLocal(initialLang, false);
     } catch {
       // Ignore storage access errors
@@ -182,7 +192,7 @@ export function AppPreferencesProvider({ children }: { children: React.ReactNode
         }
       }
       if (ev.key === LANG_STORAGE_KEY || ev.key === null) {
-        const nextLang = parseLang(window.localStorage.getItem(LANG_STORAGE_KEY)) ?? "id";
+        const nextLang = parseLang(window.localStorage.getItem(LANG_STORAGE_KEY)) ?? "en";
         if (nextLang !== langRef.current) {
           applyLangLocal(nextLang, false);
         }
@@ -290,13 +300,13 @@ export function useAppPrefs(): AppPrefsContextValue {
   const ctx = useContext(AppPrefsContext);
   if (!ctx) {
     return {
-      lang: "id",
+      lang: "en",
       setLang: () => {},
       theme: "system",
       resolvedTheme: "light",
       systemTheme: "light",
       setTheme: () => {},
-      t: (key: string, fallback?: string) => translate("id", key, fallback),
+      t: (key: string, fallback?: string) => translate("en", key, fallback),
     };
   }
   return ctx;

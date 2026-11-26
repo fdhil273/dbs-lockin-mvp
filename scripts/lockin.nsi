@@ -18,12 +18,13 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "Indonesian"
+!insertmacro MUI_LANGUAGE "English"
 
 VIProductVersion "0.2.0.0"
 VIAddVersionKey "ProductName" "LockIn"
 VIAddVersionKey "CompanyName" "LockIn"
 VIAddVersionKey "FileDescription" "LockIn Installer"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 LockIn"
 VIAddVersionKey "FileVersion" "0.2.0.0"
 VIAddVersionKey "ProductVersion" "0.2.0"
 

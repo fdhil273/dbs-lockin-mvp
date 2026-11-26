@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:" />
@@ -32,7 +32,7 @@
   }
 
   body.mode-sedang { --pw: 475px; --ph: 275px; --ps: 1; }
-  body.mode-sedang[data-view="agent"],
+  body.mode-sedang[data-view="agent"]   { --ph: 230px; }
   body.mode-sedang[data-view="meeting"] { --ph: 190px; }
   body.mode-sedang[data-view="kontrol"] { --ph: 217px; }
   body.mode-sedang[data-view="musik"]   { --ph: 295px; }
@@ -45,7 +45,7 @@
   body.mode-sedang.ov-picker { --ph: 275px; }
 
   body.mode-kecil { --pw: 424px; --ph: 246px; --ps: 0.892; }
-  body.mode-kecil[data-view="agent"],
+  body.mode-kecil[data-view="agent"]   { --ph: 205px; }
   body.mode-kecil[data-view="meeting"] { --ph: 170px; }
   body.mode-kecil[data-view="kontrol"] { --ph: 194px; }
   body.mode-kecil[data-view="musik"]   { --ph: 264px; }
@@ -58,7 +58,7 @@
   body.mode-kecil.ov-picker { --ph: 246px; }
 
   body.mode-besar { --pw: 562px; --ph: 326px; --ps: 1.184; }
-  body.mode-besar[data-view="agent"],
+  body.mode-besar[data-view="agent"]   { --ph: 272px; }
   body.mode-besar[data-view="meeting"] { --ph: 225px; }
   body.mode-besar[data-view="kontrol"] { --ph: 257px; }
   body.mode-besar[data-view="musik"]   { --ph: 349px; }
@@ -540,7 +540,7 @@
     transform-origin: top left;
     transform: scale(var(--ps));
   }
-  body[data-view="agent"] .panel,
+  body[data-view="agent"] .panel   { height: 226px; }
   body[data-view="meeting"] .panel { height: 186px; }
   body[data-view="kontrol"] .panel { height: 213px; }
   body[data-view="musik"] .panel   { height: 291px; }
@@ -987,13 +987,13 @@
   .quadMenu button[data-q="JADWAL"]{ background: #1a282b; color: #8de4ea; }
   .quadMenu button:hover { border-color: rgba(255, 255, 255, .35); }
 
-  /* ======================== 6. TAMPILAN AGENT (475x190, VOICE UX + STATUS + HASIL) ======================== */
+  /* ======================== 6. TAMPILAN AGENT (475x230, VOICE UX + STATUS + HASIL) ======================== */
   .agentLeft {
     position: absolute;
     left: 16px;
     top: 8px;
+    bottom: 8px;
     width: 112px;
-    height: 132px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1324,10 +1324,23 @@
   .hasil .kutip {
     font-style: italic;
     color: #b8bec1;
-    line-height: 1.25;
-    white-space: nowrap;
+    line-height: 1.32;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
+    flex: none;
+  }
+  .hasil .aiReply {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    line-height: 1.42;
+    color: #eef5f6;
+    font-size: 10.5px;
+    font-style: normal;
     flex: none;
   }
   .hasil .resOfflineNote {
@@ -1836,6 +1849,52 @@
     pointer-events: none;
   }
   .slider.high .snilai { color: #1b1b1b; }
+
+  .kontrolConfirm {
+    position: absolute;
+    inset: 8px 12px;
+    border-radius: 16px;
+    background: #0a0c0e;
+    border: 1px solid #3c5d61;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 16px;
+    z-index: 12;
+    text-align: center;
+  }
+  .kontrolConfirm.on { display: flex; }
+  .kontrolConfirmMsg {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #eef5f6;
+    line-height: 1.35;
+  }
+  .kontrolConfirmBtns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .kcBtn {
+    border: 1px solid #303030;
+    background: #161616;
+    color: #d6d6d6;
+    border-radius: 99px;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 4px 13px;
+    cursor: pointer;
+  }
+  .kcBtn:hover { border-color: #4d797c; color: #ffffff; }
+  .kcBtn.ok {
+    background: #193134;
+    border-color: #4d797c;
+    color: #a5f0f5;
+  }
+  .kcBtn.ok:hover { background: #224448; color: #ffffff; }
 
   /* ======================== 9. TAMPILAN MUSIK BARU (475x295) ======================== */
   .view-musik {
@@ -2834,6 +2893,14 @@
             </span>
             <span class="snilai" id="terangNilai">35%</span>
           </div>
+
+          <div class="kontrolConfirm" id="kontrolConfirm" aria-live="polite">
+            <div class="kontrolConfirmMsg" id="kontrolConfirmMsg"></div>
+            <div class="kontrolConfirmBtns">
+              <button class="kcBtn" id="kontrolConfirmNo" type="button">Cancel</button>
+              <button class="kcBtn ok" id="kontrolConfirmYes" type="button">Confirm</button>
+            </div>
+          </div>
         </div>
 
         <!-- ============ 9. Tampilan Musik Baru (475x295, Tata Letak Referensi Baru) ============ -->
@@ -3131,7 +3198,7 @@
   let P = {
     mode: "sedang", scale: 1, align: "tengah", miniClock: "waktu",
     lyricsOffset: 0, hotkey: "Control+Space", yieldFullscreen: true, hideInCaptures: false,
-    lang: "id"
+    lang: "en"
   };
 
   // Shared state declared upfront so early terapkan()/terapkanBahasa() never hits TDZ
@@ -3239,11 +3306,14 @@
       pickerTitle: "Pilih Tab / Jendela Rapat", pickerRefreshTitle: "Segarkan sumber",
       pickerHint: "Pilih jendela atau layar yang ingin direkam (suara peserta + mikrofon):",
       pickerLoading: "Memuat jendela & layar…", pickerEmpty: "Tidak ada jendela atau layar yang ditemukan.",
-      pickerUnavailable: "Pemilih sumber internal tidak tersedia; mulai tangkapan layar sistem secara langsung.",
-      pickerDirectStart: "Mulai Rekam Langsung", kindWindow: "Window / Tab", kindScreen: "Layar",
+      pickerUnavailable: "Pemilih sumber internal tidak tersedia — segarkan atau pakai Rapat Offline (Mic).",
+      pickerDirectStart: "Segarkan Sumber", kindWindow: "Window / Tab", kindScreen: "Layar",
       untitledSource: "Tanpa judul",
       connected: "Terhubung", on: "Nyala", off: "Mati", turningOn: "Menyalakan…", turningOff: "Mematikan…",
       darkMode: "Mode gelap", mute: "Senyap", nightLight: "Night light", batterySaver: "Hemat", lock: "Kunci",
+      confirmWifiOn: "Nyalakan Wi-Fi sekarang?", confirmWifiOff: "Matikan Wi-Fi sekarang?",
+      confirmBtOn: "Nyalakan Bluetooth sekarang?", confirmBtOff: "Matikan Bluetooth sekarang?",
+      confirmLock: "Kunci layar Windows sekarang?", confirmYes: "Ya, Lanjutkan", confirmNo: "Batal",
       noMusic: "Belum ada musik", playMusicHint: "Putar lagu di Spotify atau browser",
       waitingLyrics: "Menunggu lirik lagu…", searchingLyrics: "Mencari lirik lagu…",
       nowPlaying: "Sedang diputar", lyricsUnavailable: "Lirik tersinkron belum tersedia",
@@ -3337,11 +3407,14 @@
       pickerTitle: "Pick Meeting Tab / Window", pickerRefreshTitle: "Refresh sources",
       pickerHint: "Select a window or screen to record (system audio + microphone):",
       pickerLoading: "Loading windows & screens…", pickerEmpty: "No windows or screens found.",
-      pickerUnavailable: "Built-in source picker unavailable; using direct system capture.",
-      pickerDirectStart: "Start Capture", kindWindow: "Window / Tab", kindScreen: "Screen",
+      pickerUnavailable: "Source picker unavailable — refresh sources or use Offline Meeting (Mic).",
+      pickerDirectStart: "Refresh Sources", kindWindow: "Window / Tab", kindScreen: "Screen",
       untitledSource: "Untitled",
       connected: "Connected", on: "On", off: "Off", turningOn: "Turning on…", turningOff: "Turning off…",
       darkMode: "Dark mode", mute: "Mute", nightLight: "Night light", batterySaver: "Battery saver", lock: "Lock",
+      confirmWifiOn: "Turn Wi-Fi on?", confirmWifiOff: "Turn Wi-Fi off?",
+      confirmBtOn: "Turn Bluetooth on?", confirmBtOff: "Turn Bluetooth off?",
+      confirmLock: "Lock Windows workstation now?", confirmYes: "Confirm", confirmNo: "Cancel",
       noMusic: "No music playing", playMusicHint: "Play music in Spotify or browser",
       waitingLyrics: "Waiting for lyrics…", searchingLyrics: "Searching lyrics…",
       nowPlaying: "Now playing", lyricsUnavailable: "Synced lyrics unavailable",
@@ -3362,8 +3435,8 @@
   };
 
   function tPill(k, vars) {
-    const lang = P.lang === "en" ? "en" : "id";
-    let val = (I18N[lang] && I18N[lang][k]) ?? I18N.id[k] ?? k;
+    const lang = P.lang === "id" ? "id" : "en";
+    let val = (I18N[lang] && I18N[lang][k]) ?? I18N.en[k] ?? k;
     if (vars && typeof val === "string") {
       for (const [vk, vv] of Object.entries(vars)) val = val.replaceAll("{" + vk + "}", String(vv));
     }
@@ -3570,7 +3643,7 @@
   }
 
   function terapkanBahasa() {
-    document.documentElement.lang = P.lang === "en" ? "en" : "id";
+    document.documentElement.lang = P.lang === "id" ? "id" : "en";
 
     // Nav & side buttons
     if ($("navAgentTxt")) $("navAgentTxt").textContent = tPill("navAgent");
@@ -3732,7 +3805,7 @@
 
   function terapkan(baru) {
     P = { ...P, ...(baru || {}) };
-    if (P.lang !== "en") P.lang = "id";
+    if (P.lang !== "id") P.lang = "en";
     document.body.classList.remove("mode-kecil", "mode-sedang", "mode-besar");
     document.body.classList.add("mode-" + (P.mode || "sedang"));
     terapkanBahasa();
@@ -3745,6 +3818,7 @@
   function tutupOverlay() {
     document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "ov-rapat", "ov-gcal", "ov-picker", "setelan");
     $("tambahWrap").classList.remove("openQ");
+    if (typeof tutupKonfirmasiKontrol === "function") tutupKonfirmasiKontrol();
     if (window.lockin.view) window.lockin.view(document.body.dataset.view || "agent");
   }
   document.querySelectorAll("[data-tutup]").forEach((b) => b.addEventListener("click", tutupOverlay));
@@ -4188,6 +4262,10 @@
   document.addEventListener("keydown", (e) => {
     const sedangKetik = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA");
     if (e.key === "Escape") {
+      if ($("kontrolConfirm") && $("kontrolConfirm").classList.contains("on")) {
+        tutupKonfirmasiKontrol();
+        return;
+      }
       if (document.body.className.match(/ov-|setelan/)) tutupOverlay();
       else window.lockin.toggle(false);
       return;
@@ -4206,6 +4284,7 @@
 
   // ==================== PEMILIH TAB / JENDELA RAPAT ONLINE (#ovPicker) ====================
   const MEETING_APP_HINTS = /\b(zoom|meet|teams|discord|webex|slack|skype|chrome|edge|firefox|brave|opera|arc)\b/i;
+  let pickedMeetingSourceConfirmed = false;
 
   function safeDataImg(u) {
     if (typeof u !== "string") return "";
@@ -4228,9 +4307,7 @@
       btn.className = "btn pickerFallbackBtn";
       btn.textContent = tPill("pickerDirectStart");
       btn.addEventListener("click", () => {
-        selectedMeetingTitle = "";
-        tutupOverlay();
-        mulaiRekam("rapat-online");
+        muatSumberRapat();
       });
       grid.appendChild(btn);
       return;
@@ -4253,9 +4330,7 @@
       btn.className = "btn pickerFallbackBtn";
       btn.textContent = tPill("pickerDirectStart");
       btn.addEventListener("click", () => {
-        selectedMeetingTitle = "";
-        tutupOverlay();
-        mulaiRekam("rapat-online");
+        muatSumberRapat();
       });
       grid.appendChild(btn);
       return;
@@ -4316,11 +4391,15 @@
       card.appendChild(meta);
 
       card.addEventListener("click", async () => {
+        let pickedOk = false;
         try {
           if (window.lockin.selectMeetingSource) {
-            await window.lockin.selectMeetingSource(src.id);
+            const pickRes = await window.lockin.selectMeetingSource(src.id);
+            pickedOk = !!(pickRes && pickRes.ok !== false);
           }
         } catch {}
+        if (!pickedOk) return;
+        pickedMeetingSourceConfirmed = true;
         selectedMeetingTitle = String(src.name || "");
         tutupOverlay();
         mulaiRekam("rapat-online");
@@ -4394,12 +4473,35 @@
     window.lockin.onOsd((p) => tampilkanOsd(p));
   }
 
-  const jalankan = async (aksi, nilai, cadangan) => {
+  const jalankan = async (aksi, nilai, cadangan, opts) => {
     let r = { ok: false };
-    try { r = (await window.lockin.aksi(aksi, nilai)) || { ok: false }; } catch {}
-    if (!r.ok && cadangan) await window.lockin.aksi("settings", cadangan);
+    try { r = (await window.lockin.aksi(aksi, nilai, opts)) || { ok: false }; } catch {}
+    if (!r.ok && cadangan && r.reason !== "confirm_required") await window.lockin.aksi("settings", cadangan);
     return r;
   };
+
+  let pendingKontrolAction = null;
+  function tutupKonfirmasiKontrol() {
+    pendingKontrolAction = null;
+    if ($("kontrolConfirm")) $("kontrolConfirm").classList.remove("on");
+  }
+  function mintaKonfirmasiKontrol(pesan, onConfirm) {
+    const box = $("kontrolConfirm");
+    if (!box) return;
+    pendingKontrolAction = onConfirm;
+    if ($("kontrolConfirmMsg")) $("kontrolConfirmMsg").textContent = pesan;
+    if ($("kontrolConfirmNo")) $("kontrolConfirmNo").textContent = tPill("confirmNo");
+    if ($("kontrolConfirmYes")) $("kontrolConfirmYes").textContent = tPill("confirmYes");
+    box.classList.add("on");
+  }
+  if ($("kontrolConfirmNo")) $("kontrolConfirmNo").addEventListener("click", tutupKonfirmasiKontrol);
+  if ($("kontrolConfirmYes")) {
+    $("kontrolConfirmYes").addEventListener("click", async () => {
+      const fn = pendingKontrolAction;
+      tutupKonfirmasiKontrol();
+      if (typeof fn === "function") await fn();
+    });
+  }
 
   async function muatSysInfo() {
     if (!window.lockin.sysInfo) return;
@@ -4419,20 +4521,26 @@
     } catch {}
   }
 
-  $("tileWifi").addEventListener("click", async (e) => {
-    const nyala = !e.currentTarget.classList.contains("aktif");
-    e.currentTarget.classList.toggle("aktif", nyala);
-    $("ssidTeks").textContent = nyala ? tPill("turningOn") : tPill("turningOff");
-    const r = await jalankan("wifi", nyala ? "1" : "0", "ms-settings:network-wifi");
-    setTimeout(muatSysInfo, r.ok ? 900 : 200);
+  $("tileWifi").addEventListener("click", (e) => {
+    const tile = e.currentTarget;
+    const nyala = !tile.classList.contains("aktif");
+    mintaKonfirmasiKontrol(tPill(nyala ? "confirmWifiOn" : "confirmWifiOff"), async () => {
+      tile.classList.toggle("aktif", nyala);
+      $("ssidTeks").textContent = nyala ? tPill("turningOn") : tPill("turningOff");
+      const r = await jalankan("wifi", nyala ? "1" : "0", "ms-settings:network-wifi", { confirm: true });
+      setTimeout(muatSysInfo, r.ok ? 900 : 200);
+    });
   });
 
-  $("tileBt").addEventListener("click", async (e) => {
-    const nyala = !e.currentTarget.classList.contains("aktif");
-    e.currentTarget.classList.toggle("aktif", nyala);
-    $("btTeks").textContent = nyala ? tPill("on") : tPill("off");
-    const r = await jalankan("bt", nyala ? "1" : "0", "ms-settings:bluetooth");
-    setTimeout(muatSysInfo, r.ok ? 600 : 200);
+  $("tileBt").addEventListener("click", (e) => {
+    const tile = e.currentTarget;
+    const nyala = !tile.classList.contains("aktif");
+    mintaKonfirmasiKontrol(tPill(nyala ? "confirmBtOn" : "confirmBtOff"), async () => {
+      tile.classList.toggle("aktif", nyala);
+      $("btTeks").textContent = nyala ? tPill("on") : tPill("off");
+      const r = await jalankan("bt", nyala ? "1" : "0", "ms-settings:bluetooth", { confirm: true });
+      setTimeout(muatSysInfo, r.ok ? 600 : 200);
+    });
   });
 
   $("tileGelap").addEventListener("click", async (e) => {
@@ -4460,7 +4568,9 @@
     if (r && r.ok) e.currentTarget.classList.toggle("aktif", !!r.on);
   });
 
-  $("btnKunci").addEventListener("click", () => jalankan("kunci", null, null));
+  $("btnKunci").addEventListener("click", () => {
+    mintaKonfirmasiKontrol(tPill("confirmLock"), () => jalankan("kunci", null, null, { confirm: true }));
+  });
 
   function pasangDragSlider(box, onMove, onCommit, onDragToggle) {
     let dragging = false;
@@ -5037,7 +5147,9 @@
       const parts = [];
       if (r.transcript) parts.push('<div class="kutip">“' + esc(r.transcript) + "”</div>");
       if (off) parts.push('<div class="resOfflineNote">' + esc(tPill("offlineSyncNote")) + "</div>");
+      const msgText = String(r.message || "").trim();
       if (created.length) {
+        if (msgText) parts.push('<div class="aiReply">' + esc(msgText) + "</div>");
         const itemsHtml = created.map((c) => {
           const isEv = String(c.type || "").toUpperCase() === "EVENT" || c.type === "Jadwal";
           const tagTxt = isEv ? tPill("scheduleBadge") : (c.quadrant || c.type || tPill("taskSingular"));
@@ -5049,7 +5161,7 @@
         }).join("");
         parts.push('<div class="resItems">' + itemsHtml + "</div>");
       } else {
-        parts.push('<div class="kutip">' + esc(r.message || tPill("nothingRecorded")) + "</div>");
+        parts.push('<div class="aiReply">' + esc(msgText || tPill("nothingRecorded")) + "</div>");
       }
       hasil.className = "hasil";
       hasil.innerHTML = parts.join("");
@@ -5249,6 +5361,12 @@
     }
 
     if (jenis === "rapat-online") {
+      if (!pickedMeetingSourceConfirmed) {
+        tog("ov-picker");
+        if (document.body.classList.contains("ov-picker")) muatSumberRapat();
+        return;
+      }
+      pickedMeetingSourceConfirmed = false;
       try {
         displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       } catch {
@@ -5360,7 +5478,7 @@
           const r = await window.lockin.meeting(bytes, {
             sourceTitle: srcTitle || undefined,
             mode: modeUsed,
-            lang: P.lang || "id"
+            lang: P.lang === "id" ? "id" : "en"
           });
           if (!r || r.error) {
             meetingUiState = "error";

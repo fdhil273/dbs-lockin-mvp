@@ -35,6 +35,23 @@ export function formatJakartaDateTime(d: Date, tz = DEFAULT_TZ): string {
 }
 
 /**
+ * Computes exact 00:00:00+07:00 day and month bounds in Asia/Jakarta.
+ */
+export function getJakartaDayBounds(now: Date = new Date()): {
+  startOfDay: Date;
+  endOfDay: Date;
+  startOfMonth: Date;
+} {
+  const safeNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const ymd = formatLocalYmd(safeNow, DEFAULT_TZ);
+  const [yearStr, monthStr] = ymd.split("-");
+  const startOfDay = new Date(`${ymd}T00:00:00+07:00`);
+  const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+  const startOfMonth = new Date(`${yearStr}-${monthStr}-01T00:00:00+07:00`);
+  return { startOfDay, endOfDay, startOfMonth };
+}
+
+/**
  * Returns the pill month cache key ("bulan-YYYY-M", 1-indexed month) in the given timezone.
  */
 export function monthCacheKey(d: Date, tz = DEFAULT_TZ): string {

@@ -16,10 +16,8 @@ export function isHashed(stored: string) {
   return typeof stored === "string" && stored.startsWith(`${PREFIX}$`);
 }
 
-// Password lama (sebelum fitur ini) masih tersimpan polos — tetap diterima,
-// lalu pemanggil bisa menaikkan ke hash lewat hashPassword().
 export function verifyPassword(plain: string, stored: string) {
-  if (!isHashed(stored)) return plain === stored;
+  if (!isHashed(stored)) return false;
 
   const parts = stored.split("$");
   if (parts.length !== 3) return false;

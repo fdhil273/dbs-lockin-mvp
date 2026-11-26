@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { execFileSync } = require("child_process");
 const { buildIcon, verifyIcoFile } = require("./build-icon");
 
@@ -15,10 +16,16 @@ const ICO_PATH = path.join(ROOT, "electron", "assets", "icon.ico");
 const RCEDIT_PATH = path.join(ROOT, "node_modules", "electron-winstaller", "vendor", "rcedit.exe");
 const NSI_PATH = path.join(ROOT, "scripts", "lockin.nsi");
 
+function writeSha256File(filePath) {
+  const hash = crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+  const outPath = `${filePath}.sha256`;
+  fs.writeFileSync(outPath, `${hash}  ${path.basename(filePath)}\n`, "utf8");
+  return { outPath, hash };
+}
+
 function findMakensis() {
   const explicitCandidates = [
     process.env.MAKENSIS_PATH,
-    "",
     "C:\\Program Files (x86)\\NSIS\\makensis.exe",
     "C:\\Program Files\\NSIS\\makensis.exe",
   ].filter(Boolean);
@@ -150,9 +157,19 @@ function packInstaller() {
   }
   const versionedSetupExe = path.join(DIST_EXE, `LockIn-Setup-v${ver}.exe`);
   fs.copyFileSync(setupExe, versionedSetupExe);
+  const setupChecksum = writeSha256File(setupExe);
+  const versionedChecksum = writeSha256File(versionedSetupExe);
   const sizeMb = (fs.statSync(setupExe).size / (1024 * 1024)).toFixed(2);
+  console.log(`[pack-installer] SHA-256 (${path.basename(setupExe)}): ${setupChecksum.hash}`);
+  console.log(`[pack-installer] SHA-256 (${path.basename(versionedSetupExe)}): ${versionedChecksum.hash}`);
   console.log(`[pack-installer] Selesai: ${setupExe} & ${versionedSetupExe} (${sizeMb} MB)`);
-  return { lockinExe, setupExe, versionedSetupExe };
+  return {
+    lockinExe,
+    setupExe,
+    versionedSetupExe,
+    setupChecksumPath: setupChecksum.outPath,
+    versionedChecksumPath: versionedChecksum.outPath,
+  };
 }
 
 module.exports = { findMakensis, packInstaller };

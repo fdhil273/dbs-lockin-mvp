@@ -17,6 +17,7 @@ import {
   Sun,
   Moon,
   Languages,
+  Trash2,
 } from "lucide-react";
 import { getUserProfile, updateUserProfile, saveAvatar } from "@/app/actions/settings";
 import { logoutUser } from "@/app/actions/auth";
@@ -43,6 +44,7 @@ export default function SettingsPage() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [clearingLocal, setClearingLocal] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -61,7 +63,8 @@ export default function SettingsPage() {
       setIsLoadingFetch(false);
     };
     fetchProfile();
-  }, [t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -88,24 +91,62 @@ export default function SettingsPage() {
 
   const pilihFoto = async (file?: File | null) => {
     if (!file) return;
-    setUploading(true);
-    const bmp = await createImageBitmap(file);
-    const size = 256;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d")!;
-    const side = Math.min(bmp.width, bmp.height);
-    ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-    const r = await saveAvatar(dataUrl);
-    if (r.success) {
-      setAvatar(dataUrl);
-      setToast({ ok: true, msg: t("settings.avatarUpdated") });
-    } else {
+    if (!file.type.startsWith("image/")) {
       setToast({ ok: false, msg: t("settings.avatarFail") });
+      return;
     }
-    setUploading(false);
+    setUploading(true);
+    try {
+      const bmp = await createImageBitmap(file);
+      try {
+        const size = 256;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas context unavailable");
+        const side = Math.min(bmp.width, bmp.height);
+        ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+        const r = await saveAvatar(dataUrl);
+        if (r.success) {
+          setAvatar(dataUrl);
+          setToast({ ok: true, msg: t("settings.avatarUpdated") });
+        } else {
+          setToast({ ok: false, msg: t("settings.avatarFail") });
+        }
+      } finally {
+        bmp.close?.();
+      }
+    } catch {
+      setToast({ ok: false, msg: t("settings.avatarFail") });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleClearLocalData = async () => {
+    setClearingLocal(true);
+    try {
+      const res = await window.lockinApp?.clearLocalData?.();
+      if (res && res.ok === false) {
+        setToast({ ok: false, msg: t("settings.clearLocalFail") });
+        return;
+      }
+      try {
+        const savedTheme = localStorage.getItem("color-scheme");
+        const savedLang = localStorage.getItem("lockin-lang");
+        sessionStorage.clear();
+        localStorage.clear();
+        if (savedTheme === "light" || savedTheme === "dark") localStorage.setItem("color-scheme", savedTheme);
+        if (savedLang === "id" || savedLang === "en") localStorage.setItem("lockin-lang", savedLang);
+      } catch {}
+      setToast({ ok: true, msg: t("settings.clearLocalSuccess") });
+    } catch {
+      setToast({ ok: false, msg: t("settings.clearLocalFail") });
+    } finally {
+      setClearingLocal(false);
+    }
   };
 
   const handleCancel = () => {
@@ -160,7 +201,11 @@ export default function SettingsPage() {
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => pilihFoto(e.target.files?.[0])}
+                onChange={(e) => {
+                  const chosen = e.target.files?.[0];
+                  e.target.value = "";
+                  void pilihFoto(chosen);
+                }}
               />
               <button
                 onClick={() => fileRef.current?.click()}
@@ -393,6 +438,31 @@ export default function SettingsPage() {
 
           <AiEngineSettings />
 
+          <section className="mt-10 pt-8 border-t border-gray-100 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <Trash2 className="w-6 h-6 text-rose-500 dark:text-rose-400 shrink-0" />
+                <div>
+                  <h2 className="text-base font-bold text-[#2e42a5] dark:text-blue-400">
+                    {t("settings.localDataTitle")}
+                  </h2>
+                  <p className="text-[13px] text-gray-500 dark:text-slate-400 mt-0.5">
+                    {t("settings.localDataSub")}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearLocalData}
+                disabled={clearingLocal}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 px-4 py-2.5 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                {clearingLocal ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                {clearingLocal ? t("settings.clearingLocal") : t("settings.clearLocalBtn")}
+              </button>
+            </div>
+          </section>
+
           <div className="mt-12 pt-6 flex flex-wrap items-center justify-end gap-4">
             {isEditing ? (
               <>
@@ -427,6 +497,11 @@ export default function SettingsPage() {
                 </button>
                 <button
                   onClick={async () => {
+                    try {
+                      await window.lockinApp?.clearLocalData?.();
+                    } catch {
+                      // Ignore bridge error during logout
+                    }
                     await logoutUser();
                     window.location.href = "/login";
                   }}

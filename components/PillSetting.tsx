@@ -1,35 +1,42 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Sparkles, Loader2 } from "lucide-react";
 import { useAppPrefs } from "@/components/AppPreferencesProvider";
 
-// Saklar tampilkan pill/island di desktop (dibaca app Electron tiap 20 detik) + peluncuran manual.
+// Saklar tampilkan pill/island di desktop (langsung sinkron ke Electron) + peluncuran manual.
 export default function PillSetting() {
   const { lang, t } = useAppPrefs();
   const [aktif, setAktif] = useState(true);
-  const [sibuk, setSibuk] = useState(true);
+  const [savingPref, setSavingPref] = useState(false);
   const [appVer, setAppVer] = useState<string>("0.2.0");
   const [buildIso, setBuildIso] = useState<string | null>(null);
   const [hasElectron, setHasElectron] = useState(false);
   const [islandRunning, setIslandRunning] = useState<boolean | null>(null);
   const [launching, setLaunching] = useState(false);
+  const toggleSeqRef = useRef(0);
+  const latestAktifRef = useRef(true);
+  const lastLocalToggleAtRef = useRef(0);
 
-  const refreshIslandStatus = () => {
+  const refreshIslandStatus = useCallback(() => {
     const bridge = window.lockinApp;
     if (!bridge?.getIslandStatus) return;
     bridge
       .getIslandStatus()
       .then((res) => setIslandRunning(!!res?.running))
       .catch(() => {});
-  };
+  }, []);
 
   useEffect(() => {
     fetch("/api/prefs")
       .then((r) => r.json())
-      .then((j) => setAktif(j.pillAktif !== false))
-      .catch(() => {})
-      .finally(() => setSibuk(false));
+      .then((j) => {
+        if (toggleSeqRef.current !== 0) return;
+        const nextVal = j.pillAktif !== false;
+        latestAktifRef.current = nextVal;
+        setAktif(nextVal);
+      })
+      .catch(() => {});
 
     fetch("/api/versi")
       .then((r) => r.json())
@@ -39,13 +46,28 @@ export default function PillSetting() {
       })
       .catch(() => {});
 
-    if (window.lockinApp) {
+    const bridge = window.lockinApp;
+    if (bridge) {
       setHasElectron(true);
       refreshIslandStatus();
       const iv = setInterval(refreshIslandStatus, 5000);
-      return () => clearInterval(iv);
+      const unsubPrefs = bridge.onSharedPrefs?.((prefs) => {
+        if (prefs && typeof prefs.pillAktif === "boolean") {
+          const recentlyToggled = Date.now() - lastLocalToggleAtRef.current < 150;
+          if (recentlyToggled && prefs.pillAktif !== latestAktifRef.current) {
+            return;
+          }
+          latestAktifRef.current = prefs.pillAktif;
+          setAktif(prefs.pillAktif);
+          refreshIslandStatus();
+        }
+      });
+      return () => {
+        clearInterval(iv);
+        if (typeof unsubPrefs === "function") unsubPrefs();
+      };
     }
-  }, []);
+  }, [refreshIslandStatus]);
 
   const formattedBuild = buildIso
     ? new Date(buildIso).toLocaleString(lang === "en" ? "en-US" : "id-ID", {
@@ -57,23 +79,58 @@ export default function PillSetting() {
       })
     : null;
 
-  const ubah = async () => {
+  const ubah = () => {
     const baru = !aktif;
+    const seq = ++toggleSeqRef.current;
+    latestAktifRef.current = baru;
+    lastLocalToggleAtRef.current = Date.now();
     setAktif(baru);
-    setSibuk(true);
-    await fetch("/api/prefs", {
+    setSavingPref(true);
+
+    const bridge = window.lockinApp;
+    bridge?.setIslandEnabled?.(baru)
+      ?.then((r) => {
+        if (seq === toggleSeqRef.current && r) {
+          setIslandRunning(!!r.running);
+        }
+      })
+      ?.catch(() => {});
+    bridge?.setSharedPrefs?.({ pillAktif: baru })?.catch?.(() => {});
+
+    fetch("/api/prefs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pillAktif: baru }),
-    }).catch(() => setAktif(!baru));
-    setSibuk(false);
+    })
+      .then((res) => {
+        if (!res.ok && seq === toggleSeqRef.current) {
+          latestAktifRef.current = !baru;
+          setAktif(!baru);
+        }
+      })
+      .catch(() => {
+        if (seq === toggleSeqRef.current) {
+          latestAktifRef.current = !baru;
+          setAktif(!baru);
+        }
+      })
+      .finally(() => {
+        if (seq === toggleSeqRef.current) {
+          setSavingPref(false);
+        }
+      });
   };
 
   const handleLaunchIsland = async () => {
     if (!window.lockinApp?.launchIsland) return;
     setLaunching(true);
     try {
-      await window.lockinApp.launchIsland();
+      const res = await window.lockinApp.launchIsland();
+      if (res && typeof res.running === "boolean") {
+        setIslandRunning(res.running);
+        setLaunching(false);
+        return;
+      }
       setTimeout(() => {
         refreshIslandStatus();
         setLaunching(false);
@@ -101,16 +158,19 @@ export default function PillSetting() {
                 {islandRunning ? t("pill.statusRunning") : t("pill.statusStopped")}
               </span>
             )}
+            {savingPref && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-400 dark:text-slate-400" aria-hidden="true" />
+            )}
           </div>
           <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 max-w-md">{t("pill.desc")}</p>
         </div>
         <button
+          type="button"
           onClick={ubah}
-          disabled={sibuk}
           aria-pressed={aktif}
           className={`relative w-14 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
             aktif ? "bg-[#2e42a5] dark:bg-blue-600" : "bg-gray-300 dark:bg-slate-600"
-          } ${sibuk ? "opacity-60" : ""}`}
+          }`}
         >
           <span
             className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-all ${

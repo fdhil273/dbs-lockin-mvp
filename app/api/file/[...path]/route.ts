@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { prisma } from "@/lib/prisma";
 import { getSessionUserId } from "@/lib/session";
 import { getUploadsRoot } from "@/lib/uploads";
-import { assertProjectAccess } from "@/lib/project-access";
+import { assertProjectAccess, isUuid } from "@/lib/project-access";
+import { getNotulenRecord, sanitizeMeetingId } from "@/lib/meeting-store";
 
 const MIME_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -13,6 +15,13 @@ const MIME_TYPES: Record<string, string> = {
   ".webp": "image/webp",
   ".gif": "image/gif",
   ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".csv": "text/csv; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".zip": "application/zip",
   ".webm": "audio/webm",
   ".ogg": "audio/ogg",
   ".m4a": "audio/mp4",
@@ -74,87 +83,168 @@ function streamFileToWeb(
   });
 }
 
-// Menyajikan file unggahan dari disk. Dipakai karena folder uploads berada
-// di getUploadsRoot() (userData/uploads di Electron, atau public/uploads saat dev).
-export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: "belum login" }, { status: 401 });
-
-  const { path: parts } = await ctx.params;
-  const root = getUploadsRoot();
-  const rel = (parts || []).join("/");
-  const full = path.join(root, rel);
-
-  // Cegah keluar dari folder uploads. startsWith saja bisa lolos untuk folder
-  // bersaudara (uploads-2/...), jadi pakai path.relative.
-  const relCek = path.relative(root, full);
-  if (!relCek || relCek.startsWith("..") || path.isAbsolute(relCek)) {
-    return NextResponse.json({ error: "jalur tidak sah" }, { status: 400 });
-  }
-
-  const segments = relCek.split(/[\\/]+/).filter(Boolean);
-  if (segments.length < 2) {
-    return NextResponse.json({ error: "jalur tidak sah" }, { status: 400 });
-  }
-
-  const folder = segments[0];
-  if (folder !== "notes" && folder !== "meetings") {
-    try {
-      await assertProjectAccess(folder);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "akses ditolak";
-      return NextResponse.json({ error: msg }, { status: 403 });
-    }
-  }
-
-  let totalSize = 0;
+async function readNoteImageMetaOwner(metaPath: string): Promise<string | null> {
   try {
-    const fileStat = await stat(full);
-    if (!fileStat.isFile()) {
-      return NextResponse.json({ error: "file tidak ada" }, { status: 404 });
-    }
-    totalSize = fileStat.size;
+    const raw = await readFile(metaPath, "utf8");
+    const parsed = JSON.parse(raw) as { ownerId?: unknown };
+    return typeof parsed?.ownerId === "string" && parsed.ownerId.trim() ? parsed.ownerId.trim() : null;
   } catch {
-    return NextResponse.json({ error: "file tidak ada" }, { status: 404 });
+    return null;
   }
+}
 
-  const ext = path.extname(full).toLowerCase();
-  const contentType = MIME_TYPES[ext] || "application/octet-stream";
-  const rangeHeader = req.headers.get("range");
+async function authorizeMeetingFile(fileName: string, userId: string): Promise<boolean> {
+  const meetingId = sanitizeMeetingId(path.parse(fileName).name);
+  if (!meetingId) return false;
 
-  if (rangeHeader) {
-    const range = parseByteRange(rangeHeader, totalSize);
-    if (!range) {
-      return new NextResponse(null, {
-        status: 416,
+  const record = await getNotulenRecord(meetingId);
+  if (record?.ownerId === userId) return true;
+
+  const note = await prisma.note.findFirst({
+    where: {
+      ...(record?.ownerId ? { userId: record.ownerId, projectId: { not: null } } : {}),
+      content: { contains: "lockin-meeting:" + meetingId },
+    },
+    select: { userId: true, projectId: true },
+  });
+
+  if (!note) return false;
+  if (!record?.ownerId && note.userId === userId) return true;
+  if (note.projectId) {
+    try {
+      await assertProjectAccess(note.projectId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function authorizeNoteImage(fullPath: string, fileName: string, userId: string): Promise<boolean> {
+  const metaOwner = await readNoteImageMetaOwner(`${fullPath}.meta.json`);
+  if (metaOwner === userId) return true;
+
+  const note = await prisma.note.findFirst({
+    where: {
+      ...(metaOwner ? { userId: metaOwner, projectId: { not: null } } : {}),
+      content: { contains: "/api/file/notes/" + fileName },
+    },
+    select: { userId: true, projectId: true },
+  });
+
+  if (!note) return false;
+  if (!metaOwner && note.userId === userId) return true;
+  if (note.projectId) {
+    try {
+      await assertProjectAccess(note.projectId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+// Menyajikan file unggahan dari disk dengan pemeriksaan kepemilikan/akses penuh.
+export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  try {
+    const userId = await getSessionUserId();
+    if (!userId) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+
+    const { path: parts } = await ctx.params;
+    const root = getUploadsRoot();
+    const rel = (parts || []).join("/");
+    const full = path.join(root, rel);
+
+    const relCek = path.relative(root, full);
+    if (!relCek || relCek.startsWith("..") || path.isAbsolute(relCek)) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const segments = relCek.split(/[\\/]+/).filter(Boolean);
+    if (segments.length !== 2) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const ext = path.extname(full).toLowerCase();
+    if (ext === ".json") {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
+
+    const folder = segments[0];
+    if (folder === "meetings") {
+      const ok = await authorizeMeetingFile(segments[1], userId);
+      if (!ok) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    } else if (folder === "notes") {
+      const ok = await authorizeNoteImage(full, segments[1], userId);
+      if (!ok) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    } else {
+      if (!isUuid(folder)) {
+        return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      }
+      try {
+        await assertProjectAccess(folder);
+      } catch (e: unknown) {
+        if (e instanceof Error && e.message.toLowerCase().includes("tidak ditemukan")) {
+          return NextResponse.json({ error: "Not found." }, { status: 404 });
+        }
+        return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+      }
+    }
+
+    let totalSize = 0;
+    try {
+      const fileStat = await stat(full);
+      if (!fileStat.isFile()) {
+        return NextResponse.json({ error: "Not found." }, { status: 404 });
+      }
+      totalSize = fileStat.size;
+    } catch {
+      return NextResponse.json({ error: "Not found." }, { status: 404 });
+    }
+
+    const contentType = MIME_TYPES[ext] || "application/octet-stream";
+    const rangeHeader = req.headers.get("range");
+
+    if (rangeHeader) {
+      const range = parseByteRange(rangeHeader, totalSize);
+      if (!range) {
+        return new NextResponse(null, {
+          status: 416,
+          headers: {
+            "Content-Range": `bytes */${totalSize}`,
+          },
+        });
+      }
+
+      const { start, end } = range;
+      const stream = streamFileToWeb(full, { start, end });
+      return new NextResponse(stream, {
+        status: 206,
         headers: {
-          "Content-Range": `bytes */${totalSize}`,
+          "Content-Type": contentType,
+          "Content-Range": `bytes ${start}-${end}/${totalSize}`,
+          "Content-Length": String(end - start + 1),
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "private, max-age=60",
+          "X-Content-Type-Options": "nosniff",
         },
       });
     }
 
-    const { start, end } = range;
-    const stream = streamFileToWeb(full, { start, end });
+    const stream = streamFileToWeb(full);
     return new NextResponse(stream, {
-      status: 206,
+      status: 200,
       headers: {
         "Content-Type": contentType,
-        "Content-Range": `bytes ${start}-${end}/${totalSize}`,
-        "Content-Length": String(end - start + 1),
+        "Content-Length": String(totalSize),
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=60",
+        "X-Content-Type-Options": "nosniff",
       },
     });
+  } catch {
+    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
-
-  const stream = streamFileToWeb(full);
-  return new NextResponse(stream, {
-    status: 200,
-    headers: {
-      "Content-Type": contentType,
-      "Content-Length": String(totalSize),
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "private, max-age=60",
-    },
-  });
 }

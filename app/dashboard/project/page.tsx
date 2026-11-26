@@ -56,6 +56,15 @@ export default function ProjectPage() {
     const totalTasks = project.tasks.length;
     const doneTasks = project.tasks.filter((item: any) => item.status === "DONE").length;
     const progress = totalTasks === 0 ? 0 : Math.round((doneTasks / totalTasks) * 100);
+    type ProjectPerson = { id: string; name?: string | null; avatar?: string | null };
+    const people: ProjectPerson[] = [
+      project.owner as ProjectPerson | undefined,
+      ...((project.members || []) as Array<{ user?: ProjectPerson | null }>).map((m) => m.user),
+    ]
+      .filter((u): u is ProjectPerson => Boolean(u && u.id))
+      .filter((u, idx, arr) => arr.findIndex((x) => x.id === u.id) === idx);
+    const visiblePeople = people.slice(0, 4);
+    const extraPeople = Math.max(0, people.length - visiblePeople.length);
 
     return (
       <Link
@@ -68,17 +77,46 @@ export default function ProjectPage() {
           <div className="w-12 h-12 bg-sky/20 dark:bg-blue-950/60 rounded-2xl flex items-center justify-center text-planetary dark:text-blue-400">
             <Folder className="w-6 h-6" fill="currentColor" />
           </div>
-          {project.role === "OWNER" && (
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                handleDelete(project.id);
-              }}
-              className="text-galaxy/35 dark:text-slate-500 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-            >
-              <Trash2 className="w-5 h-5" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {visiblePeople.length > 0 && (
+              <div className="flex items-center -space-x-2">
+                {visiblePeople.map((person) => (
+                  <div
+                    key={person.id}
+                    title={person.name || t("common.member")}
+                    className="w-7 h-7 rounded-full border-2 border-white dark:border-[#111827] bg-planetary/15 dark:bg-blue-950 text-planetary dark:text-blue-300 flex items-center justify-center text-[10px] font-extrabold overflow-hidden shadow-2xs"
+                  >
+                    {person.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={person.avatar}
+                        alt={person.name || ""}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      (person.name || "?").charAt(0).toUpperCase()
+                    )}
+                  </div>
+                ))}
+                {extraPeople > 0 && (
+                  <div className="w-7 h-7 rounded-full border-2 border-white dark:border-[#111827] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center text-[10px] font-extrabold">
+                    +{extraPeople}
+                  </div>
+                )}
+              </div>
+            )}
+            {project.role === "OWNER" && (
+              <button
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleDelete(project.id);
+                }}
+                className="text-galaxy/35 dark:text-slate-500 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
 
         <h3 className="font-extrabold text-galaxy dark:text-slate-100 text-lg mb-1 line-clamp-1">

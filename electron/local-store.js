@@ -71,19 +71,22 @@ function sanitizeExt(ext) {
   return VALID_EXTS.has(clean) ? clean : "webm";
 }
 
-function writeJsonAtomic(filePath, data) {
+function writeJsonAtomic(filePath, data, mode = 0o600) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   const json = JSON.stringify(data, null, 2);
-  fs.writeFileSync(tmp, json, "utf8");
+  fs.writeFileSync(tmp, json, { encoding: "utf8", mode });
   try {
     fs.renameSync(tmp, filePath);
   } catch {
-    fs.writeFileSync(filePath, json, "utf8");
+    fs.writeFileSync(filePath, json, { encoding: "utf8", mode });
     try {
       fs.unlinkSync(tmp);
     } catch {}
   }
+  try {
+    fs.chmodSync(filePath, mode);
+  } catch {}
 }
 
 /**
@@ -180,12 +183,11 @@ function groupWordsIntoSegments(rawWords) {
   return segments;
 }
 
-/**
- * Calls Deepgram nova-3 with utterances, diarization, smart_format, and word timestamps.
- */
-async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "") {
-  const key = String(deepgramKey || "").trim();
-  if (!key) throw new Error("kunci Deepgram kosong di .env");
+function getGeminiModelName() {
+  return String(process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim() || "gemini-3.5-flash-lite";
+}
+
+async function transcribeWithDeepgram(buf, dgLang, deepgramKey) {
   const lang = ["id", "en", "multi"].includes(dgLang) ? dgLang : "multi";
   const url =
     `https://api.deepgram.com/v1/listen?model=nova-3&language=${encodeURIComponent(lang)}` +
@@ -194,7 +196,7 @@ async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "") {
   const res = await fetch(url, {
     method: "POST",
     headers: {
-      Authorization: "Token " + key,
+      Authorization: "Token " + deepgramKey,
       "Content-Type": "audio/webm",
     },
     body: buf,
@@ -239,6 +241,89 @@ async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "") {
     duration,
     segments,
   };
+}
+
+async function transcribeWithGemini(buf, dgLang, geminiKey) {
+  const model = getGeminiModelName();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+  const langHint =
+    dgLang === "en"
+      ? "English"
+      : dgLang === "id"
+        ? "Indonesian"
+        : "Indonesian or English (whichever is spoken)";
+  const prompt =
+    `Transcribe the spoken audio verbatim in ${langHint}. ` +
+    "Return ONLY the plain spoken transcript text with proper punctuation. " +
+    "If there is no intelligible speech, return an empty string.";
+
+  const audioB64 = Buffer.isBuffer(buf) ? buf.toString("base64") : Buffer.from(buf).toString("base64");
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60000),
+    body: JSON.stringify({
+      contents: [
+        {
+          role: "user",
+          parts: [
+            { inlineData: { mimeType: "audio/webm", data: audioB64 } },
+            { text: prompt },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.1 },
+    }),
+  });
+  if (!res.ok) throw new Error("Gemini STT " + res.status);
+
+  const json = await res.json();
+  const parts = json?.candidates?.[0]?.content?.parts;
+  const rawText = Array.isArray(parts)
+    ? parts.map((p) => (typeof p?.text === "string" ? p.text : "")).join(" ").trim()
+    : "";
+  const transcript = rawText.replace(/^["'`]+|["'`]+$/g, "").trim();
+  const segments = transcript ? buildFallbackSegments(transcript, 0) : [];
+  const duration = roundTime(segments.reduce((m, s) => Math.max(m, Number(s.end) || 0), 0));
+
+  return {
+    transcript,
+    duration,
+    segments,
+  };
+}
+
+/**
+ * Calls Deepgram nova-3 first; if Deepgram key is missing or fails/returns empty
+ * and geminiKey is provided, falls back to Gemini multimodal audio transcription.
+ */
+async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "", geminiKey = "") {
+  const dKey = String(deepgramKey || "").trim();
+  const gKey = String(geminiKey || "").trim();
+  if (!dKey && !gKey) throw new Error("kunci Deepgram & Gemini kosong");
+
+  let dgErr = null;
+  if (dKey) {
+    try {
+      const dgResult = await transcribeWithDeepgram(buf, dgLang, dKey);
+      if (dgResult && dgResult.transcript) return dgResult;
+    } catch (err) {
+      dgErr = err;
+    }
+  }
+
+  if (gKey) {
+    try {
+      const gmResult = await transcribeWithGemini(buf, dgLang, gKey);
+      if (gmResult) return gmResult;
+    } catch (err) {
+      if (dgErr) throw dgErr;
+      throw err;
+    }
+  }
+
+  if (dgErr) throw dgErr;
+  return { transcript: "", duration: 0, segments: [] };
 }
 
 const NUMBER_WORDS = {
@@ -464,12 +549,132 @@ function classifyTaskOrEvent(text, hasTime) {
   return "TASK";
 }
 
+function classifyConversationalIntent(text) {
+  const raw = String(text || "").trim();
+  const lower = raw.toLowerCase();
+  const hasCreateVerb = /\b(buat(?:kan)?|tambah(?:kan)?|jadwalkan|ingatkan|catat|simpan|masukkan|bikin|add|create|schedule|remind|save|set\s+(?:a\s+)?(?:task|event|meeting|reminder)|todo)\b/i.test(
+    lower
+  );
+  const isGreeting =
+    !hasCreateVerb &&
+    /^(?:hai|halo|hi|hello|hey|selamat\s+(?:pagi|siang|sore|malam)|good\s+(?:morning|afternoon|evening)|apa\s+kabar|how\s+are\s+you)(?:[!.,?\s]*$|\s+(?:lockin|ai|bot|teman)[!.,?\s]*$)/i.test(
+      lower
+    );
+  const startsQuestion = /^(?:apakah|apa|kapan|berapa|siapa|dimana|di\s+mana|bagaimana|gimana|kenapa|mengapa|cek|lihat|tampilkan|ada\s+(?:acara|jadwal|tugas|rapat)|what|when|where|who|why|how|do\s+i|am\s+i|is\s+there|are\s+there|show|list|tell\s+me|can\s+you)\b/i.test(
+    lower
+  );
+  const endsQuestion = /\?\s*$/.test(lower);
+  const isQuestion = !hasCreateVerb && (startsQuestion || endsQuestion);
+  return {
+    isGreeting,
+    isQuestion,
+    isConversational: isGreeting || isQuestion,
+  };
+}
+
+function detectIndonesianQuery(text, defaultLang = "en") {
+  if (/\b(hai|halo|selamat|apakah|apa|kapan|berapa|siapa|dimana|bagaimana|gimana|kenapa|mengapa|besok|lusa|hari\s+ini|acara|jadwal|tugas|rapat|aku|saya|ada)\b/i.test(text)) {
+    return true;
+  }
+  if (/\b(hello|hi|hey|good\s+morning|what|when|where|who|why|how|do\s+i|tomorrow|today|schedule|meeting|task|events?)\b/i.test(text)) {
+    return false;
+  }
+  return defaultLang === "id";
+}
+
+function formatLocalItemBrief(item, isId) {
+  const timePart = item.dueDate
+    ? new Date(item.dueDate).toLocaleString(isId ? "id-ID" : "en-US", {
+        timeZone: JAKARTA_TZ,
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "";
+  return timePart ? `${item.title} (${timePart})` : item.title;
+}
+
+function answerFromLocalItems(text, items = [], { now = new Date(), lang = "en", isGreeting = false } = {}) {
+  const isId = detectIndonesianQuery(text, lang);
+  if (isGreeting) {
+    return isId
+      ? "Halo! Saya LockIn AI. Kamu bisa tanya jadwal atau tugasmu, atau minta saya catat tugas & acara baru."
+      : "Hi! I'm LockIn AI. Ask me about your schedule or tasks, or tell me to create a new task or reminder.";
+  }
+
+  const active = (Array.isArray(items) ? items : []).filter(
+    (it) => it && !it.synced && (it.type === "EVENT" || it.status !== "DONE")
+  );
+  const dt = extractDateTimeFromText(text, now);
+  const wantsEvents = /\b(acara|jadwal|rapat|meeting|event|schedule)\b/i.test(text);
+  const wantsTasks = /\b(tugas|task|todo|pr)\b/i.test(text);
+
+  let pool = active;
+  if (wantsEvents && !wantsTasks) {
+    pool = active.filter((it) => it.type === "EVENT");
+  } else if (wantsTasks && !wantsEvents) {
+    pool = active.filter((it) => it.type !== "EVENT");
+  }
+
+  if (dt.hasDate && dt.dueDate) {
+    const targetYmd = dt.dueDate.slice(0, 10);
+    const matches = pool
+      .filter((it) => it.dueDate && formatLocalYmd(it.dueDate, JAKARTA_TZ) === targetYmd)
+      .slice(0, 5);
+    if (matches.length > 0) {
+      const listStr = matches.map((it) => formatLocalItemBrief(it, isId)).join("; ");
+      return isId
+        ? `Untuk ${targetYmd}, ada ${matches.length} agenda/tugas lokal: ${listStr}.`
+        : `For ${targetYmd}, you have ${matches.length} local item(s): ${listStr}.`;
+    }
+    return isId
+      ? `Tidak ada agenda atau tugas lokal tersimpan untuk ${targetYmd}.`
+      : `You have no local tasks or events scheduled for ${targetYmd}.`;
+  }
+
+  const upcoming = pool
+    .slice()
+    .sort((a, b) => {
+      const ta = a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+      const tb = b.dueDate ? new Date(b.dueDate).getTime() : Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    })
+    .slice(0, 5);
+
+  if (upcoming.length > 0) {
+    const listStr = upcoming.map((it) => formatLocalItemBrief(it, isId)).join("; ");
+    return isId
+      ? `Berikut ${upcoming.length} item lokal aktif: ${listStr}.`
+      : `Here are ${upcoming.length} active local item(s): ${listStr}.`;
+  }
+
+  return isId
+    ? "Belum ada tugas atau jadwal lokal yang tersimpan saat ini."
+    : "You have no local tasks or events saved right now.";
+}
+
 /**
  * Deterministic Indonesian + English NLP parser used when offline or Gemini is unavailable.
  */
-function parseVoiceDeterministic(transcript, now = new Date()) {
+function parseVoiceDeterministic(transcript, now = new Date(), opts = {}) {
   const raw = String(transcript || "").trim();
-  if (!raw) return { message: "", tasks: [], events: [] };
+  if (!raw) return { type: "chat", message: "", tasks: [], events: [] };
+
+  const intent = classifyConversationalIntent(raw);
+  if (intent.isConversational) {
+    return {
+      type: "chat",
+      message: answerFromLocalItems(raw, opts.items || [], {
+        now,
+        lang: opts.lang || "en",
+        isGreeting: intent.isGreeting,
+      }),
+      tasks: [],
+      events: [],
+    };
+  }
 
   const clauses = raw
     .split(/\s*[;\n]+\s*|\s+(?:lalu|kemudian|and then)\s+/i)
@@ -480,6 +685,8 @@ function parseVoiceDeterministic(transcript, now = new Date()) {
   const events = [];
 
   for (const clause of clauses) {
+    const clauseIntent = classifyConversationalIntent(clause);
+    if (clauseIntent.isConversational) continue;
     const dt = extractDateTimeFromText(clause, now);
     const kind = classifyTaskOrEvent(clause, dt.hasTime);
     const title = cleanParsedTitle(clause) || clause.slice(0, 100);
@@ -500,7 +707,11 @@ function parseVoiceDeterministic(transcript, now = new Date()) {
   }
 
   return {
-    message: "Disimpan secara lokal (sinkron otomatis saat aplikasi utama terbuka).",
+    type: "triage",
+    message:
+      opts.lang === "id"
+        ? "Disimpan secara lokal (sinkron otomatis saat aplikasi utama terbuka)."
+        : "Saved locally (syncs automatically when the main app opens).",
     tasks,
     events,
   };
@@ -537,7 +748,8 @@ function parseJsonObjectSafe(raw) {
 async function callGeminiJson(prompt, geminiKey, timeoutMs = 8000) {
   const key = String(geminiKey || "").trim();
   if (!key) return null;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
+  const model = getGeminiModelName();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -613,7 +825,7 @@ function extractMeetingDeterministic(transcript, { sourceTitle = "", lang = "id"
   return { title, summary, tasks, events };
 }
 
-function createLocalStore({ sharedDir }) {
+function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
   if (!sharedDir) throw new Error("sharedDir is required for local-store");
   const storePath = path.join(sharedDir, "local-store.json");
   const meetingsDir = path.join(sharedDir, "uploads", "meetings");
@@ -623,15 +835,25 @@ function createLocalStore({ sharedDir }) {
     fs.mkdirSync(meetingsDir, { recursive: true });
   }
 
+  function normalizeStorePayload(raw) {
+    return {
+      items: Array.isArray(raw?.items) ? raw.items : [],
+      pendingOps: Array.isArray(raw?.pendingOps) ? raw.pendingOps : [],
+      meetings: Array.isArray(raw?.meetings) ? raw.meetings : [],
+    };
+  }
+
   function readStore() {
     try {
       if (fs.existsSync(storePath)) {
         const raw = JSON.parse(fs.readFileSync(storePath, "utf8"));
-        return {
-          items: Array.isArray(raw?.items) ? raw.items : [],
-          pendingOps: Array.isArray(raw?.pendingOps) ? raw.pendingOps : [],
-          meetings: Array.isArray(raw?.meetings) ? raw.meetings : [],
-        };
+        if (raw && raw.v === 2 && typeof raw.enc === "string") {
+          if (typeof unprotect !== "function") return { items: [], pendingOps: [], meetings: [] };
+          const plain = unprotect(raw.enc);
+          if (!plain) return { items: [], pendingOps: [], meetings: [] };
+          return normalizeStorePayload(JSON.parse(plain));
+        }
+        return normalizeStorePayload(raw);
       }
     } catch {}
     return { items: [], pendingOps: [], meetings: [] };
@@ -639,11 +861,31 @@ function createLocalStore({ sharedDir }) {
 
   function writeStore(data) {
     ensureDirs();
-    writeJsonAtomic(storePath, {
-      items: Array.isArray(data.items) ? data.items : [],
-      pendingOps: Array.isArray(data.pendingOps) ? data.pendingOps : [],
-      meetings: Array.isArray(data.meetings) ? data.meetings : [],
-    });
+    const payload = normalizeStorePayload(data);
+    if (typeof protect === "function") {
+      try {
+        const enc = protect(JSON.stringify(payload));
+        if (typeof enc === "string" && enc.length > 0) {
+          writeJsonAtomic(storePath, { v: 2, enc }, 0o600);
+          return;
+        }
+      } catch {}
+    }
+    writeJsonAtomic(storePath, payload, 0o600);
+  }
+
+  function clearAllData() {
+    try {
+      fs.rmSync(storePath, { force: true });
+    } catch {}
+    try {
+      if (fs.existsSync(meetingsDir)) {
+        for (const entry of fs.readdirSync(meetingsDir)) {
+          fs.rmSync(path.join(meetingsDir, entry), { recursive: true, force: true });
+        }
+      }
+    } catch {}
+    return { ok: true };
   }
 
   function normalizeItemInput(input) {
@@ -714,18 +956,34 @@ function createLocalStore({ sharedDir }) {
     return { item, op };
   }
 
-  async function processVoiceOffline(transcript, { geminiKey = "", lang = "id" } = {}) {
+  async function processVoiceOffline(transcript, { geminiKey = "", lang = "en" } = {}) {
     const text = String(transcript || "").trim();
     if (!text) return { transcript: "", message: "", created: [], offline: true };
 
     const now = new Date();
+    const store = readStore();
+    const intent = classifyConversationalIntent(text);
     let parsed = null;
 
     if (geminiKey) {
+      const localContext = store.items
+        .filter((it) => it && !it.synced && (it.type === "EVENT" || it.status !== "DONE"))
+        .slice(0, 30)
+        .map((it) => ({
+          title: it.title,
+          type: it.type,
+          quadrant: it.quadrant,
+          dueDate: it.dueDate,
+        }));
+      const replyLang = detectIndonesianQuery(text, lang) ? "Indonesian" : "English";
       const prompt = [
         `Waktu sekarang (Asia/Jakarta): ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`,
-        "Ekstrak tugas dan jadwal dari kalimat berikut. Balas HANYA JSON valid:",
-        '{ "message": "ringkasan 1 kalimat", "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
+        `Reply conversationally in ${replyLang}.`,
+        "If the user is greeting or asking a question about their schedule/tasks or general chat, set \"type\": \"chat\", answer in \"message\" using [LOCAL DATA], and keep \"tasks\": [] and \"events\": [].",
+        "Only set \"type\": \"triage\" and add tasks/events when the user clearly wants to record a new task or schedule.",
+        `[LOCAL DATA]: ${JSON.stringify(localContext)}`,
+        "Balas HANYA JSON valid:",
+        '{ "type": "chat|triage", "message": "jawaban ramah", "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
         `Kalimat: """${text.replace(/"/g, "'")}"""`,
       ].join("\n");
       try {
@@ -735,18 +993,24 @@ function createLocalStore({ sharedDir }) {
       }
     }
 
-    const fallback = parseVoiceDeterministic(text, now);
-    const useFallback =
-      !parsed ||
-      (!Array.isArray(parsed.tasks) && !Array.isArray(parsed.events)) ||
-      ((!parsed.tasks || parsed.tasks.length === 0) && (!parsed.events || parsed.events.length === 0));
+    const fallback = parseVoiceDeterministic(text, now, { items: store.items, lang });
+    const parsedHasItems =
+      parsed &&
+      ((Array.isArray(parsed.tasks) && parsed.tasks.length > 0) ||
+        (Array.isArray(parsed.events) && parsed.events.length > 0));
+    const parsedIsChat =
+      parsed &&
+      (parsed.type === "chat" || intent.isConversational) &&
+      typeof parsed.message === "string" &&
+      parsed.message.trim().length > 0;
+    const useGemini = Boolean(parsed && (parsedIsChat || parsedHasItems));
+    const source = useGemini ? parsed : fallback;
 
-    const source = useFallback ? fallback : parsed;
-    const store = readStore();
+    const forceChatOnly = intent.isConversational || source.type === "chat";
     const created = [];
     const localItemIds = [];
 
-    const rawTasks = Array.isArray(source.tasks) ? source.tasks.slice(0, 10) : [];
+    const rawTasks = !forceChatOnly && Array.isArray(source.tasks) ? source.tasks.slice(0, 10) : [];
     for (const t of rawTasks) {
       const title = String(t?.title || "").trim().slice(0, 200);
       if (!title) continue;
@@ -767,7 +1031,7 @@ function createLocalStore({ sharedDir }) {
       });
     }
 
-    const rawEvents = Array.isArray(source.events) ? source.events.slice(0, 10) : [];
+    const rawEvents = !forceChatOnly && Array.isArray(source.events) ? source.events.slice(0, 10) : [];
     for (const ev of rawEvents) {
       const title = String(ev?.title || "").trim().slice(0, 200);
       if (!title) continue;
@@ -787,21 +1051,23 @@ function createLocalStore({ sharedDir }) {
       });
     }
 
-    store.pendingOps.push({
-      id: "op-" + crypto.randomUUID(),
-      kind: "quick-add",
-      payload: { transcript: text },
-      localItemIds,
-      createdAt: new Date().toISOString(),
-    });
-
-    writeStore(store);
+    if (localItemIds.length > 0) {
+      store.pendingOps.push({
+        id: "op-" + crypto.randomUUID(),
+        kind: "quick-add",
+        payload: { transcript: text },
+        localItemIds,
+        createdAt: new Date().toISOString(),
+      });
+      writeStore(store);
+    }
 
     const msg =
       (typeof source.message === "string" && source.message.trim()) ||
-      (lang === "en"
-        ? "Saved locally (syncs automatically when app opens)."
-        : "Disimpan lokal (otomatis sinkron saat app utama dibuka).");
+      (typeof fallback.message === "string" && fallback.message.trim()) ||
+      (lang === "id"
+        ? "Disimpan lokal (otomatis sinkron saat app utama dibuka)."
+        : "Saved locally (syncs automatically when app opens).");
 
     return {
       transcript: text,
@@ -1227,6 +1493,7 @@ function createLocalStore({ sharedDir }) {
     markSynced,
     getMeetingAudioBuffer,
     getLocalMeetings,
+    clearAllData,
   };
 }
 

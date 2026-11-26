@@ -31,12 +31,3 @@ export async function markAllRead() {
   revalidatePath("/dashboard/notifikasi");
   return { success: true };
 }
-
-/** Dipakai aksi lain (mis. anggota baru masuk project). */
-export async function notify(userId: string, title: string, body?: string, link?: string) {
-  try {
-    await prisma.notification.create({ data: { userId, title, body, link } });
-  } catch {
-    // notifikasi gagal tak boleh menggagalkan aksi utama
-  }
-}

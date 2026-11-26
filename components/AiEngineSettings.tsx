@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cpu, Cloud, Save, Loader2, Plug, CheckCircle2 } from "lucide-react";
+import { Cpu, Cloud, Save, Loader2, Plug, CheckCircle2, KeyRound, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { getAiSettings, saveAiSettings, testLocalAi } from "@/app/actions/ai-settings";
 import { useAppPrefs } from "@/components/AppPreferencesProvider";
 
 // Panel "Mesin AI" — dipakai di halaman Setting (bukan menu terpisah).
 export default function AiEngineSettings() {
-  const { lang } = useAppPrefs();
+  const { lang, t } = useAppPrefs();
   const tr = (idText: string, enText: string) => (lang === "en" ? enText : idText);
 
   const [provider, setProvider] = useState("gemini");
@@ -18,6 +18,18 @@ export default function AiEngineSettings() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [tes, setTes] = useState<any>(null);
 
+  const [hasRuntimeKeysApi, setHasRuntimeKeysApi] = useState(false);
+  const [keysStatus, setKeysStatus] = useState<{ hasGemini: boolean; hasDeepgram: boolean }>({
+    hasGemini: false,
+    hasDeepgram: false,
+  });
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [deepgramApiKey, setDeepgramApiKey] = useState("");
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [showDeepgramKey, setShowDeepgramKey] = useState(false);
+  const [savingKeys, setSavingKeys] = useState(false);
+  const [keysMsg, setKeysMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
   useEffect(() => {
     (async () => {
       const s = await getAiSettings();
@@ -26,6 +38,19 @@ export default function AiEngineSettings() {
       setModel(s.model);
       setLoading(false);
     })();
+
+    const bridge = typeof window !== "undefined" ? window.lockinApp : undefined;
+    if (bridge?.getRuntimeKeysStatus) {
+      setHasRuntimeKeysApi(true);
+      bridge
+        .getRuntimeKeysStatus()
+        .then((st) => {
+          if (st) {
+            setKeysStatus({ hasGemini: !!st.hasGemini, hasDeepgram: !!st.hasDeepgram });
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const [ujiMsg, setUjiMsg] = useState<{ ok: boolean; pesan: string } | null>(null);
@@ -59,6 +84,72 @@ export default function AiEngineSettings() {
       text: r.success ? tr("Tersimpan", "Saved") : r.error || tr("Gagal menyimpan", "Failed to save"),
     });
   };
+
+  const submitRuntimeKeys = async (
+    payload: {
+      geminiApiKey?: string | null;
+      deepgramApiKey?: string | null;
+      clearGemini?: boolean;
+      clearDeepgram?: boolean;
+    },
+    clearInputs = false
+  ) => {
+    const saveFn = window.lockinApp?.saveRuntimeKeys;
+    if (!saveFn) return;
+    setSavingKeys(true);
+    setKeysMsg(null);
+    try {
+      const res = await saveFn(payload);
+      if (res?.ok) {
+        setKeysStatus({ hasGemini: !!res.hasGemini, hasDeepgram: !!res.hasDeepgram });
+        if (clearInputs) {
+          setGeminiApiKey("");
+          setDeepgramApiKey("");
+        }
+        setKeysMsg({ ok: true, text: t("ai.keysSaved") });
+      } else {
+        setKeysMsg({ ok: false, text: t("ai.keysSaveFail") });
+      }
+    } catch {
+      setKeysMsg({ ok: false, text: t("ai.keysSaveFail") });
+    } finally {
+      setSavingKeys(false);
+    }
+  };
+
+  const saveKeys = async () => {
+    const payload: { geminiApiKey?: string; deepgramApiKey?: string } = {};
+    if (geminiApiKey.trim()) payload.geminiApiKey = geminiApiKey.trim();
+    if (deepgramApiKey.trim()) payload.deepgramApiKey = deepgramApiKey.trim();
+    if (!payload.geminiApiKey && !payload.deepgramApiKey) {
+      setKeysMsg({ ok: false, text: t("ai.keysNeedValue") });
+      return;
+    }
+    await submitRuntimeKeys(payload, true);
+  };
+
+  const runtimeKeyFields = [
+    {
+      field: "geminiApiKey" as const,
+      clearFlag: "clearGemini" as const,
+      label: t("ai.geminiKeyLabel"),
+      configured: keysStatus.hasGemini,
+      value: geminiApiKey,
+      setValue: setGeminiApiKey,
+      visible: showGeminiKey,
+      toggleVisible: () => setShowGeminiKey((v) => !v),
+    },
+    {
+      field: "deepgramApiKey" as const,
+      clearFlag: "clearDeepgram" as const,
+      label: t("ai.deepgramKeyLabel"),
+      configured: keysStatus.hasDeepgram,
+      value: deepgramApiKey,
+      setValue: setDeepgramApiKey,
+      visible: showDeepgramKey,
+      toggleVisible: () => setShowDeepgramKey((v) => !v),
+    },
+  ];
 
   return (
     <section className="mt-10 pt-8 border-t border-gray-100 dark:border-slate-800">
@@ -155,6 +246,97 @@ export default function AiEngineSettings() {
               </span>
             )}
           </div>
+
+          {hasRuntimeKeysApi && (
+            <div className="mt-6 rounded-2xl border border-gray-200 dark:border-slate-700 bg-[#f8fafc] dark:bg-slate-800/50 p-5 space-y-4">
+              <div className="flex items-start gap-2.5">
+                <KeyRound className="w-5 h-5 text-[#2e42a5] dark:text-blue-400 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#1e2a5e] dark:text-slate-100">
+                    {t("ai.runtimeKeysTitle")}
+                  </h3>
+                  <p className="text-[12px] text-gray-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>{t("ai.runtimeKeysDesc")}</span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {runtimeKeyFields.map((item) => (
+                  <div key={item.field}>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="text-xs font-bold text-gray-600 dark:text-slate-300">{item.label}</label>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                            item.configured
+                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                              : "bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-400 border border-gray-200 dark:border-slate-700"
+                          }`}
+                        >
+                          {item.configured ? t("ai.keyConfigured") : t("ai.keyNotSet")}
+                        </span>
+                        {item.configured && (
+                          <button
+                            type="button"
+                            onClick={() => submitRuntimeKeys({ [item.field]: null, [item.clearFlag]: true })}
+                            disabled={savingKeys}
+                            className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50 cursor-pointer"
+                          >
+                            {t("ai.clearKeyBtn")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={item.visible ? "text" : "password"}
+                        value={item.value}
+                        onChange={(e) => item.setValue(e.target.value)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={
+                          item.configured ? t("ai.keyPlaceholderConfigured") : t("ai.keyPlaceholderEmpty")
+                        }
+                        className="w-full rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 pl-3 pr-10 py-2 text-xs outline-none focus:ring-2 focus:ring-[#2e42a5]/30"
+                      />
+                      <button
+                        type="button"
+                        onClick={item.toggleVisible}
+                        aria-label={item.visible ? "Hide key" : "Show key"}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer"
+                      >
+                        {item.visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={saveKeys}
+                  disabled={savingKeys}
+                  className="bg-[#2e42a5] dark:bg-blue-600 hover:bg-blue-800 dark:hover:bg-blue-500 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingKeys ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  {savingKeys ? t("ai.savingKeys") : t("ai.saveKeysBtn")}
+                </button>
+                {keysMsg && (
+                  <span
+                    className={`text-xs flex items-center gap-1 ${
+                      keysMsg.ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {keysMsg.ok && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    {keysMsg.text}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>

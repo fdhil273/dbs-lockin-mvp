@@ -165,6 +165,10 @@ export default function KeuanganPage() {
 
   const scanStruk = async (file?: File | null) => {
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setMsg(t("finance.scanFailed"));
+      return;
+    }
     setScanSibuk(true);
     setMsg("");
     try {
@@ -173,10 +177,9 @@ export default function KeuanganPage() {
         headers: { "Content-Type": file.type || "image/jpeg" },
         body: file,
       });
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         setMsg(j.error || t("finance.scanFailed"));
-        setScanSibuk(false);
         return;
       }
       setForm({
@@ -188,10 +191,12 @@ export default function KeuanganPage() {
         kategori: j.kategori || form.kategori,
       });
       setMsg(t("finance.scanOkPrefix") + (j.keterangan || "-") + " · Rp " + (j.nominal || 0).toLocaleString("id-ID"));
-    } catch (e: any) {
-      setMsg(t("common.errorPrefix") + String(e?.message || e));
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : String(e);
+      setMsg(t("common.errorPrefix") + errMsg);
+    } finally {
+      setScanSibuk(false);
     }
-    setScanSibuk(false);
   };
 
   const hapus = (id: string) =>
@@ -515,7 +520,10 @@ export default function KeuanganPage() {
             type="file"
             accept="image/*"
             className="hidden"
-            onChange={(e) => scanStruk(e.target.files?.[0])}
+            onChange={(e) => {
+              void scanStruk(e.target.files?.[0]);
+              e.target.value = "";
+            }}
           />
           <button
             onClick={() => strukRef.current?.click()}

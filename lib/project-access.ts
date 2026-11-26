@@ -34,7 +34,7 @@ export async function assertProjectAccess(projectId: string): Promise<ProjectAcc
   });
   if (!member) throw new Error("Kamu bukan anggota project ini.");
 
-  return { userId, isOwner: false, role: member.role === "VIEWER" ? "VIEWER" : "EDITOR" };
+  return { userId, isOwner: false, role: member.role === "EDITOR" ? "EDITOR" : "VIEWER" };
 }
 
 // Aksi yang mengubah isi: owner dan editor boleh, viewer tidak.

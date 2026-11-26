@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld("lockin", {
   onPrefs: (cb) => ipcRenderer.on("pill:prefs", (_e, p) => cb(p)),
   istirahat: (menit) => ipcRenderer.send("pill:istirahat", menit),
   view: (nama) => ipcRenderer.invoke("pill:view", nama),
-  aksi: (nama, nilai) => ipcRenderer.invoke("pill:aksi", nama, nilai),
+  aksi: (nama, nilai, opts) => ipcRenderer.invoke("pill:aksi", nama, nilai, opts),
   media: (aksi, nilai) =>
     aksi ? ipcRenderer.invoke("pill:media", aksi, nilai) : ipcRenderer.invoke("media:now"),
   lirik: (isi) => ipcRenderer.invoke("media:lirik", isi),

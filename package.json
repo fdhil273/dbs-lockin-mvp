@@ -9,6 +9,8 @@
     "start": "next start",
     "desktop": "electron .",
     "pack": "next build --webpack && node scripts/prepare-standalone.js && electron-builder --win",
+    "pack:nsis": "next build --webpack && node scripts/prepare-standalone.js && node scripts/pack-installer.js",
+    "check:secrets": "node scripts/check-repo-secrets.js",
     "lint": "eslint"
   },
   "build": {

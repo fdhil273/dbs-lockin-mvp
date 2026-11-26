@@ -523,21 +523,21 @@ function Toggle-NightLight {
   try {
     $k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current\default`$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate"
     $data = (Get-ItemProperty -Path $k -Name Data -ErrorAction Stop).Data
-    if (-not $data -or $data.Length -lt 24) { return @{ ok = $false } }
+    if (-not $data -or $data.Length -lt 25) { return @{ ok = $false } }
     $currentlyOn = ($data[18] -eq 0x15)
     if ($currentlyOn) {
       # Matikan Night Light: hapus 2 byte [23..24] dan ubah marker 0x15 -> 0x13
       $newData = New-Object byte[] ($data.Length - 2)
-      [Array]::Copy($data, 0, $newData, 0, 22)
-      if ($data.Length -gt 24) { [Array]::Copy($data, 25, $newData, 23, $data.Length - 25) }
+      [Array]::Copy($data, 0, $newData, 0, 23)
+      if ($data.Length -gt 25) { [Array]::Copy($data, 25, $newData, 23, $data.Length - 25) }
       $newData[18] = 0x13
     } else {
       # Nyalakan Night Light: sisipkan 0x10, 0x00 di indeks 23..24 dan ubah marker 0x13 -> 0x15
       $newData = New-Object byte[] ($data.Length + 2)
-      [Array]::Copy($data, 0, $newData, 0, 22)
+      [Array]::Copy($data, 0, $newData, 0, 23)
       $newData[23] = 0x10
       $newData[24] = 0x00
-      if ($data.Length -gt 22) { [Array]::Copy($data, 23, $newData, 25, $data.Length - 23) }
+      if ($data.Length -gt 23) { [Array]::Copy($data, 23, $newData, 25, $data.Length - 23) }
       $newData[18] = 0x15
     }
     for ($i = 10; $i -lt 15; $i++) {

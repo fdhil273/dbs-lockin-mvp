@@ -6,18 +6,18 @@ import { AppPreferencesProvider } from "@/components/AppPreferencesProvider";
 // Font dari sistem, bukan Google Fonts: build offline tetap jalan dan tidak ada
 // permintaan jaringan saat start. (Inter/Geist diganti stack lokal.)
 export const metadata: Metadata = {
-  title: "LockIn — Ubah Catatan Rapat Jadi Matriks Prioritas",
+  title: "LockIn — Turn Meeting Notes Into a Priority Matrix",
   description:
-    "LockIn membedah transkrip rapat menjadi tugas terstruktur dengan metode 4 Kuadran Eisenhower, plus ruang kerja tim.",
+    "LockIn turns meeting transcripts into structured tasks using the 4 Eisenhower Quadrants, plus team workspaces.",
 };
 
 const FOUC_PREFS_SCRIPT =
-  'try{var v=localStorage.getItem("color-scheme");var t=(v==="light"||v==="dark")?v:"system";document.documentElement.setAttribute("data-theme",t);var metas=document.querySelectorAll(\'meta[name="color-scheme"]\');var m=metas[0];if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m);}for(var i=1;i<metas.length;i++)metas[i].remove();m.content=t==="system"?"light dark":t;var lg=localStorage.getItem("lockin-lang");if(lg==="en"||lg==="id")document.documentElement.lang=lg;}catch{}';
+  'try{var v=localStorage.getItem("color-scheme");var t=(v==="light"||v==="dark")?v:"system";document.documentElement.setAttribute("data-theme",t);var metas=document.querySelectorAll(\'meta[name="color-scheme"]\');var m=metas[0];if(!m){m=document.createElement("meta");m.name="color-scheme";document.head.appendChild(m);}for(var i=1;i<metas.length;i++)metas[i].remove();m.content=t==="system"?"light dark":t;var lg=localStorage.getItem("lockin-lang");document.documentElement.lang=lg==="id"?"id":"en";}catch{}';
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="id"
+      lang="en"
       suppressHydrationWarning
       className="h-full antialiased"
       style={

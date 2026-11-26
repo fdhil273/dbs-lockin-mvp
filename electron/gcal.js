@@ -7,6 +7,100 @@ const http = require("http");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const dns = require("dns");
+const net = require("net");
+
+function getElectronSafeStorage() {
+  try {
+    const el = require("electron");
+    return el && el.safeStorage ? el.safeStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPrivateOrInternalIp(rawIp) {
+  const clean = String(rawIp || "").replace(/^\[|\]$/g, "").split("%")[0].toLowerCase().trim();
+  if (!clean) return true;
+  if (net.isIPv4(clean)) {
+    return (
+      /^0\./.test(clean) ||
+      /^10\./.test(clean) ||
+      /^127\./.test(clean) ||
+      /^169\.254\./.test(clean) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(clean) ||
+      /^192\.168\./.test(clean) ||
+      /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(clean) ||
+      /^(192\.0\.0\.|192\.0\.2\.|198\.1[89]\.|22[4-9]\.|2[3-5]\d\.)/.test(clean)
+    );
+  }
+  if (clean === "::" || clean === "::1") return true;
+  if (/^f[cd][0-9a-f]{2}:/i.test(clean) || /^fe[89ab][0-9a-f]:/i.test(clean) || /^ff/i.test(clean)) {
+    return true;
+  }
+  const mappedMatch = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(clean);
+  if (mappedMatch) return isPrivateOrInternalIp(mappedMatch[1]);
+  if (clean.includes(":")) {
+    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(clean);
+    if (mappedHex) {
+      const hi = parseInt(mappedHex[1], 16);
+      const lo = parseInt(mappedHex[2], 16);
+      const v4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateOrInternalIp(v4);
+    }
+  }
+  return false;
+}
+
+async function validateIcsUrl(rawUrl) {
+  let url = String(rawUrl || "").trim();
+  if (!url) return "";
+  if (url.startsWith("webcal://")) url = "https://" + url.slice(9);
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("URL .ics tidak valid");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("URL .ics harus menggunakan https:// atau http://");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URL .ics tidak boleh memuat kredensial");
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host) throw new Error("Host URL .ics kosong");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^metadata\./.test(host)
+  ) {
+    throw new Error("Host privat/internal tidak diizinkan untuk URL .ics");
+  }
+  if (net.isIP(host.split("%")[0])) {
+    if (isPrivateOrInternalIp(host)) {
+      throw new Error("IP privat/loopback tidak diizinkan untuk URL .ics");
+    }
+    return parsed.toString();
+  }
+  let addrs;
+  try {
+    addrs = await dns.promises.lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new Error("Host URL .ics tidak dapat di-resolve");
+  }
+  if (!addrs || addrs.length === 0) {
+    throw new Error("Host URL .ics tidak dapat di-resolve");
+  }
+  for (const addr of addrs) {
+    if (isPrivateOrInternalIp(addr.address)) {
+      throw new Error("URL .ics mengarah ke IP privat/internal yang ditolak");
+    }
+  }
+  return parsed.toString();
+}
 
 const FEED_NASIONAL_ID =
   "https://calendar.google.com/calendar/ical/id.indonesian%23holiday%40group.v.calendar.google.com/public/basic.ics";
@@ -69,16 +163,16 @@ const HARI_INTERNASIONAL_TAHUNAN = [
 const US_LOKAL_SKIP = /tax day|presidents|memorial day|veterans|columbus|indigenous|thanksgiving|independence day|flag day|inauguration|election|martin luther|juneteenth|groundhog|patriot|labor day|armed forces|pearl harbor|cinco de mayo|kwanzaa|daylight saving/i;
 const DUPLIKAT_ID_SKIP = /^(new year's day|new year's eve|christmas day|christmas eve|good friday|easter sunday)$/i;
 
-function buatGcalManager({ userDataDir, envGetter }) {
+function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = null }) {
   const cfgPath   = path.join(userDataDir, "gcal-config.json");
   const cachePath = path.join(userDataDir, "gcal-cache.json");
 
+  let sessionClientSecret = "";
   let config = {
     enableNasional: true,
     enableInternasional: true,
     icsUrl: "",
     clientId: "",
-    clientSecret: "",
     tokens: null, // { access_token, refresh_token, expiry_date, email }
   };
 
@@ -91,19 +185,96 @@ function buatGcalManager({ userDataDir, envGetter }) {
     oauthMonths: {},   // { "2026-11": { ts, events: [...] } }
   };
 
-  try {
-    if (fs.existsSync(cfgPath)) config = { ...config, ...JSON.parse(fs.readFileSync(cfgPath, "utf8")) };
-  } catch {}
-  try {
-    if (fs.existsSync(cachePath)) cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath, "utf8")) };
-  } catch {}
+  function protectTokenPayload(text) {
+    if (typeof protect === "function") {
+      try {
+        const res = protect(text);
+        if (typeof res === "string" && res.length > 0) return res;
+      } catch {}
+    }
+    const storage = getElectronSafeStorage();
+    try {
+      if (storage && typeof storage.isEncryptionAvailable === "function" && storage.isEncryptionAvailable()) {
+        return storage.encryptString(String(text)).toString("base64");
+      }
+    } catch {}
+    return null;
+  }
+
+  function unprotectTokenPayload(b64) {
+    if (typeof unprotect === "function") {
+      try {
+        const res = unprotect(b64);
+        if (typeof res === "string" && res.length > 0) return res;
+      } catch {}
+    }
+    const storage = getElectronSafeStorage();
+    try {
+      if (storage && typeof storage.decryptString === "function") {
+        return storage.decryptString(Buffer.from(String(b64), "base64"));
+      }
+    } catch {}
+    return null;
+  }
 
   function simpanConfig() {
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
-      fs.writeFileSync(cfgPath, JSON.stringify(config, null, 2));
+      const diskObj = {
+        enableNasional: !!config.enableNasional,
+        enableInternasional: !!config.enableInternasional,
+        icsUrl: config.icsUrl || "",
+        clientId: config.clientId || "",
+      };
+      if (config.tokens) {
+        const enc = protectTokenPayload(JSON.stringify(config.tokens));
+        if (enc) {
+          diskObj.tokensEnc = enc;
+        } else {
+          diskObj.tokens = config.tokens;
+        }
+      }
+      const tmp = `${cfgPath}.tmp.${process.pid}.${Date.now()}`;
+      const json = JSON.stringify(diskObj, null, 2);
+      fs.writeFileSync(tmp, json, { encoding: "utf8", mode: 0o600 });
+      try {
+        fs.renameSync(tmp, cfgPath);
+      } catch {
+        fs.writeFileSync(cfgPath, json, { encoding: "utf8", mode: 0o600 });
+        try { fs.unlinkSync(tmp); } catch {}
+      }
+      try { fs.chmodSync(cfgPath, 0o600); } catch {}
     } catch {}
   }
+
+  let needsMigrationSave = false;
+  try {
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        if (typeof parsed.enableNasional === "boolean") config.enableNasional = parsed.enableNasional;
+        if (typeof parsed.enableInternasional === "boolean") config.enableInternasional = parsed.enableInternasional;
+        if (typeof parsed.icsUrl === "string") config.icsUrl = parsed.icsUrl;
+        if (typeof parsed.clientId === "string") config.clientId = parsed.clientId;
+        if (typeof parsed.clientSecret === "string" && parsed.clientSecret) {
+          needsMigrationSave = true;
+        }
+        if (typeof parsed.tokensEnc === "string" && parsed.tokensEnc) {
+          const dec = unprotectTokenPayload(parsed.tokensEnc);
+          if (dec) {
+            try { config.tokens = JSON.parse(dec); } catch {}
+          }
+        } else if (parsed.tokens && typeof parsed.tokens === "object") {
+          config.tokens = parsed.tokens;
+          needsMigrationSave = true;
+        }
+      }
+    }
+  } catch {}
+  if (needsMigrationSave) simpanConfig();
+  try {
+    if (fs.existsSync(cachePath)) cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath, "utf8")) };
+  } catch {}
 
   function simpanCache() {
     try {
@@ -114,7 +285,7 @@ function buatGcalManager({ userDataDir, envGetter }) {
 
   function ambilKredensial() {
     const cid = config.clientId || (envGetter && envGetter("GOOGLE_CLIENT_ID")) || "";
-    const sec = config.clientSecret || (envGetter && envGetter("GOOGLE_CLIENT_SECRET")) || "";
+    const sec = sessionClientSecret || (envGetter && envGetter("GOOGLE_CLIENT_SECRET")) || "";
     return { clientId: cid.trim(), clientSecret: sec.trim() };
   }
 
@@ -285,14 +456,18 @@ function buatGcalManager({ userDataDir, envGetter }) {
       cache.icsEvents = [];
       return { ok: true, count: 0 };
     }
-    if (url.startsWith("webcal://")) url = "https://" + url.slice(9);
+    try {
+      url = await validateIcsUrl(url);
+    } catch (e) {
+      return { ok: false, error: String(e.message || e) };
+    }
     const umur = Date.now() - (cache.icsTs || 0);
     if (!paksa && umur < 3 * 60_000 && cache.icsEvents.length > 0) {
       return { ok: true, count: cache.icsEvents.length };
     }
 
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      const r = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(10000) });
       if (!r.ok) return { ok: false, error: "Gagal mengambil URL .ics (HTTP " + r.status + ")" };
       const teks = await r.text();
       if (!teks.includes("BEGIN:VCALENDAR")) {
@@ -610,14 +785,29 @@ function buatGcalManager({ userDataDir, envGetter }) {
     if (typeof baru.enableNasional === "boolean") config.enableNasional = baru.enableNasional;
     if (typeof baru.enableInternasional === "boolean") config.enableInternasional = baru.enableInternasional;
     if (typeof baru.clientId === "string") config.clientId = baru.clientId.trim();
-    if (typeof baru.clientSecret === "string") config.clientSecret = baru.clientSecret.trim();
+    if (typeof baru.clientSecret === "string") sessionClientSecret = baru.clientSecret.trim();
     let hasilIcs = { ok: true };
     if (typeof baru.icsUrl === "string") {
-      const berubah = baru.icsUrl.trim() !== config.icsUrl;
-      config.icsUrl = baru.icsUrl.trim();
-      if (berubah) {
-        cache.icsTs = 0;
-        hasilIcs = await sinkronIcsPribadi(true);
+      const candidate = baru.icsUrl.trim();
+      if (candidate) {
+        try {
+          const validUrl = await validateIcsUrl(candidate);
+          const berubah = validUrl !== config.icsUrl;
+          config.icsUrl = validUrl;
+          if (berubah) {
+            cache.icsTs = 0;
+            hasilIcs = await sinkronIcsPribadi(true);
+          }
+        } catch (e) {
+          simpanConfig();
+          return { ok: false, error: String(e.message || e), status: statusRingkas() };
+        }
+      } else {
+        if (config.icsUrl) {
+          config.icsUrl = "";
+          cache.icsTs = 0;
+          hasilIcs = await sinkronIcsPribadi(true);
+        }
       }
     }
     simpanConfig();
