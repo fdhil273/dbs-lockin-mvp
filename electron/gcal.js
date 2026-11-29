@@ -919,7 +919,11 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
     if (config.enableInternasional) {
       for (const ev of cache.internasional) catat(ev, true);
     }
-    for (const ev of cache.icsEvents) catat(ev, false);
+    // ICS hanya ditampilkan kalau akun ini memang punya icsUrl aktif; kalau
+    // tidak, cache bisa berisi kalender akun lain dari versi sebelumnya.
+    if (config.icsUrl) {
+      for (const ev of cache.icsEvents) catat(ev, false);
+    }
     for (const ev of oauthEvents) catat(ev, false);
 
     // Daftar libur mendatang lintas tahun untuk countdown "Libur: ..."

@@ -415,26 +415,36 @@ function runIslandMain() {
   };
 
   async function cookieHeader() {
+    let header = "";
     try {
-      if (!fs.existsSync(ISLAND_AUTH_PATH)) return "";
-      const raw = JSON.parse(fs.readFileSync(ISLAND_AUTH_PATH, "utf8"));
-      let data = raw;
-      if (raw && raw.v === 2 && typeof raw.enc === "string") {
-        const dec = unprotectSecret(raw.enc);
-        if (!dec) return "";
-        data = JSON.parse(dec);
+      if (!fs.existsSync(ISLAND_AUTH_PATH)) {
+        header = "";
+      } else {
+        const raw = JSON.parse(fs.readFileSync(ISLAND_AUTH_PATH, "utf8"));
+        let data = raw;
+        if (raw && raw.v === 2 && typeof raw.enc === "string") {
+          const dec = unprotectSecret(raw.enc);
+          if (dec) {
+            data = JSON.parse(dec);
+          } else {
+            log("[auth] dekripsi island-auth gagal (kunci DPAPI beda proses)");
+            data = null;
+          }
+        }
+        if (data && typeof data.header === "string" && data.header) {
+          header = data.header;
+        } else if (data && Array.isArray(data.cookies) && data.cookies.length) {
+          header = data.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+        }
       }
-      if (data && typeof data.header === "string") {
-        setAktifUser(userIdDariCookie(data.header));
-        return data.header;
-      }
-      if (data && Array.isArray(data.cookies)) {
-        const header = data.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
-        setAktifUser(userIdDariCookie(header));
-        return header;
-      }
-    } catch {}
-    return "";
+    } catch (e) {
+      log("[auth] baca island-auth gagal: " + (e && e.message));
+      header = "";
+    }
+    // Selalu sinkronkan akun aktif, termasuk saat kosong (logout) supaya cache
+    // dan antrean akun sebelumnya tidak terbawa.
+    setAktifUser(userIdDariCookie(header));
+    return header;
   }
 
   function pasangPenjaga(win) {

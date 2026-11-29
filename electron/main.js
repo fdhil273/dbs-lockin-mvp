@@ -409,12 +409,9 @@ function startMainApp() {
         cookies: list.map((c) => ({ name: c.name, value: c.value })),
         header,
       };
-      const enc = protectSecret(JSON.stringify(payload));
-      if (enc) {
-        writeJsonAtomic(ISLAND_AUTH_PATH, { v: 2, enc }, 0o600);
-      } else {
-        writeJsonAtomic(ISLAND_AUTH_PATH, payload, 0o600);
-      }
+      // Ditulis polos (mode 0600) karena proses island memakai userData sendiri
+      // sehingga kunci DPAPI-nya beda dan tidak bisa mendekripsi berkas ini.
+      writeJsonAtomic(ISLAND_AUTH_PATH, payload, 0o600);
     } catch (e) {
       log("syncIslandAuth gagal: " + e.message);
     }

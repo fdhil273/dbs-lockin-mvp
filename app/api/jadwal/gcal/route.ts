@@ -596,8 +596,10 @@ export async function GET(req: NextRequest) {
   let icsList: CachedGcalItem[] = [];
   if (localDesktopAllowed && gcalDir) {
     const { cachePath } = gcalUserPaths(gcalDir, userId);
-    icsList = Array.isArray(rawCache.icsEvents) ? rawCache.icsEvents : [];
     const safeIcsUrl = validateGoogleIcsUrl(icsUrl);
+    // Tanpa icsUrl milik akun ini, cache ICS lama tidak boleh dipakai: bisa
+    // berisi kalender akun lain dari versi sebelumnya.
+    icsList = safeIcsUrl && Array.isArray(rawCache.icsEvents) ? rawCache.icsEvents : [];
     const needsIcsRefresh =
       Boolean(safeIcsUrl) &&
       (icsList.length === 0 || icsList.some((x) => !x || !isValidYmd(x.endDate)));
