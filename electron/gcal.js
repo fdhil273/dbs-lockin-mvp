@@ -275,6 +275,9 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
       clientId: "",
       tokens: null,
     };
+    // Config lama `gcal-config.json` sengaja TIDAK diadopsi: pemiliknya tidak
+    // bisa dipastikan, jadi akun mana pun yang membukanya lebih dulu akan
+    // mewarisi kalender akun lain. Tiap akun mengisi ulang icsUrl sendiri.
     let needsMigrationSave = false;
     try {
       if (fs.existsSync(cfgPath())) {
@@ -304,6 +307,9 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
 
   function muatCache() {
     cache = { holidayTs: 0, nasional: [], internasional: [], icsTs: 0, icsEvents: [], oauthMonths: {} };
+    // Tanpa akun aktif, jangan tampilkan cache akun mana pun (termasuk `_anon`
+    // sisa sesi sebelumnya) supaya tidak bocor setelah logout.
+    if (!aktifUser) return;
     try {
       if (fs.existsSync(cachePath())) {
         cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath(), "utf8")) };

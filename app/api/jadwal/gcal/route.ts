@@ -551,12 +551,10 @@ export async function GET(req: NextRequest) {
 
   if (gcalDir) {
     const { cfgPath, cachePath } = gcalUserPaths(gcalDir, userId);
-    const legacyCfgPath = path.join(gcalDir, "gcal-config.json");
-    const readCfgPath = fs.existsSync(cfgPath) ? cfgPath : legacyCfgPath;
 
     try {
-      if (fs.existsSync(readCfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(readCfgPath, "utf8")) as GcalConfigFile;
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8")) as GcalConfigFile;
         if (typeof cfg?.enableNasional === "boolean") enableNasional = cfg.enableNasional;
         if (typeof cfg?.enableInternasional === "boolean") {
           enableInternasional = cfg.enableInternasional;
