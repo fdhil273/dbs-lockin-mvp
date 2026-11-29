@@ -1,0 +1,38 @@
+[Script Info]
+Title: LockIn — WAICY 2026 Demo (Bilingual)
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Segoe UI,34,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2.5,1,2,60,60,52,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:06.00,Default,,0,0,0,,{\fs34}jadi ini adalah dekstop normal tanpa app terbuka 1 pun\N{\fs28\c&H00D7D7D7&}So this is a normal desktop with no apps open.
+Dialogue: 0,0:00:06.00,0:00:10.00,Default,,0,0,0,,{\fs34}dan jika aku pencet ctrl + space\N{\fs28\c&H00D7D7D7&}If I press Ctrl + Space,
+Dialogue: 0,0:00:13.00,0:00:18.00,Default,,0,0,0,,{\fs34}lihat barnya terbuka dan di dalamnya ada beberapa tampilan fitur: agent, meeting, kalender, control panel\N{\fs28\c&H00D7D7D7&}the bar opens up, showing several feature views: AI agent, meeting, calendar, control panel,
+Dialogue: 0,0:00:18.00,0:00:22.00,Default,,0,0,0,,{\fs34}dan musik saat kamu memutarnya.\N{\fs28\c&H00D7D7D7&}and music when playing.
+Dialogue: 0,0:00:22.00,0:00:26.00,Default,,0,0,0,,{\fs34}semua dimulai dari 1 kalimat\N{\fs28\c&H00D7D7D7&}It all starts with a single sentence:
+Dialogue: 0,0:00:26.00,0:00:34.00,Default,,0,0,0,,{\fs34}“record lunch twenty thousand, and a meeting tomorrow at nine with the design team”\N{\fs28\c&H00D7D7D7&}“record lunch twenty thousand, and a meeting tomorrow at nine with the design team”
+Dialogue: 0,0:00:36.00,0:00:39.00,Default,,0,0,0,,{\fs34}dan kita menemukan Satu kalimat. Dua catatan\N{\fs28\c&H00D7D7D7&}One sentence, two records
+Dialogue: 0,0:00:39.00,0:00:44.00,Default,,0,0,0,,{\fs34}yang akan di petakan ke tugas, jadwal, bahkan keuangan.\N{\fs28\c&H00D7D7D7&}mapped to tasks, schedules, and even finances.
+Dialogue: 0,0:00:45.00,0:00:50.00,Default,,0,0,0,,{\fs34}dapat dilihat kalimat ku tadi sekarang tercatat di finance\N{\fs28\c&H00D7D7D7&}You can see my sentence is now recorded in finance,
+Dialogue: 0,0:00:50.00,0:00:54.00,Default,,0,0,0,,{\fs34}dan itu akan berlaku ke semua fitur yang tersedia\N{\fs28\c&H00D7D7D7&}and this applies across all available features.
+Dialogue: 0,0:00:54.00,0:00:58.00,Default,,0,0,0,,{\fs34}jadi kamu bisa lakukan hal lain sembari Lockin membantu mengatur jadwal dan tugas mu\N{\fs28\c&H00D7D7D7&}So you can focus on other things while LockIn manages your schedule and tasks.
+Dialogue: 0,0:00:58.00,0:01:06.00,Default,,0,0,0,,{\fs34}tugas berada di kuadran Eisenhower, bukan dalam satu daftar panjang.\N{\fs28\c&H00D7D7D7&}Tasks are organized in an Eisenhower Matrix, not a single long list,
+Dialogue: 0,0:01:06.00,0:01:14.00,Default,,0,0,0,,{\fs34}jadi itu memudahkan mu mengatur prioritas jadwal mu dengan lebih mudah dan lebih baik\N{\fs28\c&H00D7D7D7&}making it easier and better to prioritize your schedule.
+Dialogue: 0,0:01:16.00,0:01:24.00,Default,,0,0,0,,{\fs34}dan tidak ada data yang akan terdulpikasi…\N{\fs28\c&H00D7D7D7&}And no data gets duplicated.
+Dialogue: 0,0:01:28.00,0:01:38.00,Default,,0,0,0,,{\fs34}untuk meeting lockin membantu mu merekam rapat online dan offline\N{\fs28\c&H00D7D7D7&}For meetings, LockIn records both online and offline meetings.
+Dialogue: 0,0:01:52.00,0:02:00.00,Default,,0,0,0,,{\fs34}dan Transkrip diberi label pembicara — Anda dapat melihat siapa yang mengatakan apa,\N{\fs28\c&H00D7D7D7&}Transcripts are labelled by speaker — you can see who said what,
+Dialogue: 0,0:02:00.00,0:02:05.00,Default,,0,0,0,,{\fs34}Ringkasan ditulis secara otomatis.\N{\fs28\c&H00D7D7D7&}summaries are generated automatically,
+Dialogue: 0,0:02:05.00,0:02:12.00,Default,,0,0,0,,{\fs34}semuanya disimpan ke Catatan di proyek yang tepat\N{\fs28\c&H00D7D7D7&}and everything is saved to Notes under the right project.
+Dialogue: 0,0:02:20.00,0:02:26.00,Default,,0,0,0,,{\fs34}dan ini bukti yang gak bisa di dapat di banyak tempat…\N{\fs28\c&H00D7D7D7&}This is proof you won't easily find elsewhere —
+Dialogue: 0,0:02:26.00,0:02:36.00,Default,,0,0,0,,{\fs34}semuanya suara asli tanpa rekayasa sedikit pun.\N{\fs28\c&H00D7D7D7&}all original audio with zero editing or manipulation.
+Dialogue: 0,0:02:40.00,0:02:46.00,Default,,0,0,0,,{\fs34}laporan keuangan gak perlu lagi manual cukup scan atau lampirkan foto..\N{\fs28\c&H00D7D7D7&}Financial tracking no longer needs to be manual; just scan or attach a photo,
+Dialogue: 0,0:02:46.00,0:02:52.00,Default,,0,0,0,,{\fs34}dan semua tercatat otomatis\N{\fs28\c&H00D7D7D7&}and everything is recorded automatically.
+Dialogue: 0,0:02:52.00,0:02:56.00,Default,,0,0,0,,{\fs34}dan kami memfasilitasi team untuk mengerjakan project bersama\N{\fs28\c&H00D7D7D7&}We also empower teams to collaborate on projects
+Dialogue: 0,0:02:56.00,0:03:00.00,Default,,0,0,0,,{\fs34}dengan bagian yang jelas detail dan tercatat log nya.\N{\fs28\c&H00D7D7D7&}with clear, detailed roles and tracked activity logs.

@@ -313,6 +313,16 @@ function parseIcsText(icsRaw: string, sourceTag: string): CachedGcalItem[] {
   return results;
 }
 
+function gcalUserPaths(dir: string, userId: string) {
+  const safe = String(userId || "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .slice(0, 80);
+  return {
+    cfgPath: path.join(dir, `gcal-config.${safe}.json`),
+    cachePath: path.join(dir, `gcal-cache.${safe}.json`),
+  };
+}
+
 function findNewestGcalDir(): string | null {
   const candidates: string[] = [];
   if (process.env.LOCAL_CACHE_DIR?.trim()) {
@@ -328,7 +338,15 @@ function findNewestGcalDir(): string | null {
   let bestMtime = 0;
 
   for (const dir of dirs) {
-    for (const fileName of ["gcal-cache.json", "gcal-config.json"]) {
+    const names = ["gcal-cache.json", "gcal-config.json"];
+    try {
+      for (const entry of fs.readdirSync(dir)) {
+        if (/^gcal-(cache|config)\..+\.json$/.test(entry)) names.push(entry);
+      }
+    } catch {
+      // Directory may not exist or be unreadable
+    }
+    for (const fileName of names) {
       const p = path.join(dir, fileName);
       try {
         if (!fs.existsSync(p)) continue;
@@ -532,12 +550,13 @@ export async function GET(req: NextRequest) {
   let rawCache: GcalCacheFile = {};
 
   if (gcalDir) {
-    const cfgPath = path.join(gcalDir, "gcal-config.json");
-    const cachePath = path.join(gcalDir, "gcal-cache.json");
+    const { cfgPath, cachePath } = gcalUserPaths(gcalDir, userId);
+    const legacyCfgPath = path.join(gcalDir, "gcal-config.json");
+    const readCfgPath = fs.existsSync(cfgPath) ? cfgPath : legacyCfgPath;
 
     try {
-      if (fs.existsSync(cfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8")) as GcalConfigFile;
+      if (fs.existsSync(readCfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(readCfgPath, "utf8")) as GcalConfigFile;
         if (typeof cfg?.enableNasional === "boolean") enableNasional = cfg.enableNasional;
         if (typeof cfg?.enableInternasional === "boolean") {
           enableInternasional = cfg.enableInternasional;
@@ -578,7 +597,7 @@ export async function GET(req: NextRequest) {
 
   let icsList: CachedGcalItem[] = [];
   if (localDesktopAllowed && gcalDir) {
-    const cachePath = path.join(gcalDir, "gcal-cache.json");
+    const { cachePath } = gcalUserPaths(gcalDir, userId);
     icsList = Array.isArray(rawCache.icsEvents) ? rawCache.icsEvents : [];
     const safeIcsUrl = validateGoogleIcsUrl(icsUrl);
     const needsIcsRefresh =

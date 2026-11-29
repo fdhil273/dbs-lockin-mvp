@@ -163,9 +163,29 @@ const HARI_INTERNASIONAL_TAHUNAN = [
 const US_LOKAL_SKIP = /tax day|presidents|memorial day|veterans|columbus|indigenous|thanksgiving|independence day|flag day|inauguration|election|martin luther|juneteenth|groundhog|patriot|labor day|armed forces|pearl harbor|cinco de mayo|kwanzaa|daylight saving/i;
 const DUPLIKAT_ID_SKIP = /^(new year's day|new year's eve|christmas day|christmas eve|good friday|easter sunday)$/i;
 
-function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = null }) {
-  const cfgPath   = path.join(userDataDir, "gcal-config.json");
-  const cachePath = path.join(userDataDir, "gcal-cache.json");
+function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = null, userId = "" }) {
+  // ponytail: config & cache per akun supaya jadwal Google tidak menempel ke
+  // akun lain setelah ganti akun. Berkas lama tanpa akhiran akun diabaikan;
+  // isinya cache dan bisa diambil ulang dari Google/ICS.
+  let aktifUser = String(userId || "").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+
+  function cfgPath() {
+    return path.join(userDataDir, aktifUser ? `gcal-config.${aktifUser}.json` : "gcal-config._anon.json");
+  }
+  function cachePath() {
+    return path.join(userDataDir, aktifUser ? `gcal-cache.${aktifUser}.json` : "gcal-cache._anon.json");
+  }
+  function setUser(next) {
+    const n = String(next || "").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+    if (n === aktifUser) return false;
+    aktifUser = n;
+    muatConfig();
+    muatCache();
+    return true;
+  }
+  function getUser() {
+    return aktifUser;
+  }
 
   let sessionClientSecret = "";
   let config = {
@@ -234,58 +254,76 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
           diskObj.tokens = config.tokens;
         }
       }
-      const tmp = `${cfgPath}.tmp.${process.pid}.${Date.now()}`;
+      const tmp = `${cfgPath()}.tmp.${process.pid}.${Date.now()}`;
       const json = JSON.stringify(diskObj, null, 2);
       fs.writeFileSync(tmp, json, { encoding: "utf8", mode: 0o600 });
       try {
-        fs.renameSync(tmp, cfgPath);
+        fs.renameSync(tmp, cfgPath());
       } catch {
-        fs.writeFileSync(cfgPath, json, { encoding: "utf8", mode: 0o600 });
+        fs.writeFileSync(cfgPath(), json, { encoding: "utf8", mode: 0o600 });
         try { fs.unlinkSync(tmp); } catch {}
       }
-      try { fs.chmodSync(cfgPath, 0o600); } catch {}
+      try { fs.chmodSync(cfgPath(), 0o600); } catch {}
     } catch {}
   }
 
-  let needsMigrationSave = false;
-  try {
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
-      if (parsed && typeof parsed === "object") {
-        if (typeof parsed.enableNasional === "boolean") config.enableNasional = parsed.enableNasional;
-        if (typeof parsed.enableInternasional === "boolean") config.enableInternasional = parsed.enableInternasional;
-        if (typeof parsed.icsUrl === "string") config.icsUrl = parsed.icsUrl;
-        if (typeof parsed.clientId === "string") config.clientId = parsed.clientId;
-        if (typeof parsed.clientSecret === "string" && parsed.clientSecret) {
-          needsMigrationSave = true;
-        }
-        if (typeof parsed.tokensEnc === "string" && parsed.tokensEnc) {
-          const dec = unprotectTokenPayload(parsed.tokensEnc);
-          if (dec) {
-            try { config.tokens = JSON.parse(dec); } catch {}
+  function muatConfig() {
+    config = {
+      enableNasional: true,
+      enableInternasional: true,
+      icsUrl: "",
+      clientId: "",
+      tokens: null,
+    };
+    let needsMigrationSave = false;
+    try {
+      if (fs.existsSync(cfgPath())) {
+        const parsed = JSON.parse(fs.readFileSync(cfgPath(), "utf8"));
+        if (parsed && typeof parsed === "object") {
+          if (typeof parsed.enableNasional === "boolean") config.enableNasional = parsed.enableNasional;
+          if (typeof parsed.enableInternasional === "boolean") config.enableInternasional = parsed.enableInternasional;
+          if (typeof parsed.icsUrl === "string") config.icsUrl = parsed.icsUrl;
+          if (typeof parsed.clientId === "string") config.clientId = parsed.clientId;
+          if (typeof parsed.clientSecret === "string" && parsed.clientSecret) {
+            needsMigrationSave = true;
           }
-        } else if (parsed.tokens && typeof parsed.tokens === "object") {
-          config.tokens = parsed.tokens;
-          needsMigrationSave = true;
+          if (typeof parsed.tokensEnc === "string" && parsed.tokensEnc) {
+            const dec = unprotectTokenPayload(parsed.tokensEnc);
+            if (dec) {
+              try { config.tokens = JSON.parse(dec); } catch {}
+            }
+          } else if (parsed.tokens && typeof parsed.tokens === "object") {
+            config.tokens = parsed.tokens;
+            needsMigrationSave = true;
+          }
         }
       }
-    }
-  } catch {}
-  if (needsMigrationSave) simpanConfig();
-  try {
-    if (fs.existsSync(cachePath)) cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath, "utf8")) };
-  } catch {}
+    } catch {}
+    if (needsMigrationSave) simpanConfig();
+  }
+
+  function muatCache() {
+    cache = { holidayTs: 0, nasional: [], internasional: [], icsTs: 0, icsEvents: [], oauthMonths: {} };
+    try {
+      if (fs.existsSync(cachePath())) {
+        cache = { ...cache, ...JSON.parse(fs.readFileSync(cachePath(), "utf8")) };
+      }
+    } catch {}
+  }
+
+  muatConfig();
+  muatCache();
 
   function simpanCache() {
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
-      const tmp = `${cachePath}.tmp.${process.pid}.${Date.now()}`;
+      const tmp = `${cachePath()}.tmp.${process.pid}.${Date.now()}`;
       const json = JSON.stringify(cache);
       fs.writeFileSync(tmp, json, "utf8");
       try {
-        fs.renameSync(tmp, cachePath);
+        fs.renameSync(tmp, cachePath());
       } catch {
-        fs.writeFileSync(cachePath, json, "utf8");
+        fs.writeFileSync(cachePath(), json, "utf8");
         try { fs.unlinkSync(tmp); } catch {}
       }
     } catch {}
@@ -951,6 +989,8 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
 
   return {
     statusRingkas,
+    setUser,
+    getUser,
     perbaruiSetelan,
     loginOAuth,
     putuskanOAuth,

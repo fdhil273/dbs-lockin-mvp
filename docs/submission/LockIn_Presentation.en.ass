@@ -1,0 +1,53 @@
+[Script Info]
+Title: LockIn — WAICY 2026 Presentation Video
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,28,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,40,40,30,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,00:00:00.00,00:00:03.05,Default,,0,0,0,,Have you ever finished a 45-minute group meeting,
+Dialogue: 0,00:00:03.05,00:00:06.11,Default,,0,0,0,,only for a teammate to say later, "Wait, I don't remember agreeing to that"?
+Dialogue: 0,00:00:06.11,00:00:07.80,Default,,0,0,0,,Students and teams constantly lose momentum
+Dialogue: 0,00:00:07.80,00:00:09.16,Default,,0,0,0,,because tasks, notes, and schedules are fragmented
+Dialogue: 0,00:00:09.16,00:00:10.18,Default,,0,0,0,,across five different apps,
+Dialogue: 0,00:00:10.18,00:00:13.91,Default,,0,0,0,,while privacy-invasive meeting bots lack verifiable proof.
+Dialogue: 0,00:00:13.91,00:00:15.61,Default,,0,0,0,,That's why we created LockIn:
+Dialogue: 0,00:00:15.61,00:00:18.66,Default,,0,0,0,,an AI workspace featuring a floating Dynamic Island
+Dialogue: 0,00:00:18.66,00:00:20.70,Default,,0,0,0,,that seamlessly turns your voice, meetings,
+Dialogue: 0,00:00:20.70,00:00:22.73,Default,,0,0,0,,and documents into clear, actionable,
+Dialogue: 0,00:00:22.73,00:00:27.14,Default,,0,0,0,,and privacy-first commitments.
+Dialogue: 0,00:00:27.14,00:00:29.18,Default,,0,0,0,,Pressing Ctrl+Space instantly summons
+Dialogue: 0,00:00:29.18,00:00:31.55,Default,,0,0,0,,our Dynamic Island over any application.
+Dialogue: 0,00:00:31.55,00:00:35.97,Default,,0,0,0,,LockIn implements all Five Big Ideas of AI:
+Dialogue: 0,00:00:35.97,00:00:38.34,Default,,0,0,0,,for Perception, Deepgram nova-3 identifies speakers
+Dialogue: 0,00:00:38.34,00:00:40.38,Default,,0,0,0,,with word-level accuracy
+Dialogue: 0,00:00:40.38,00:00:44.45,Default,,0,0,0,,while multimodal Gemini ingests receipts and documents.
+Dialogue: 0,00:00:44.45,00:00:46.82,Default,,0,0,0,,For Reasoning, system-calculated SQL data
+Dialogue: 0,00:00:46.82,00:00:48.86,Default,,0,0,0,,prevents hallucinated tasks.
+Dialogue: 0,00:00:48.86,00:00:51.57,Default,,0,0,0,,For Learning and Impact, users seamlessly alternate
+Dialogue: 0,00:00:51.57,00:00:53.95,Default,,0,0,0,,between cloud-based Gemini and offline execution via llama.cpp,
+Dialogue: 0,00:00:53.95,00:01:01.07,Default,,0,0,0,,keeping everything synced with Google Workspace.
+Dialogue: 0,00:01:01.07,00:01:03.79,Default,,0,0,0,,To solve the trust gap in AI summaries,
+Dialogue: 0,00:01:03.79,00:01:05.82,Default,,0,0,0,,LockIn Minutes links every line
+Dialogue: 0,00:01:05.82,00:01:10.24,Default,,0,0,0,,directly to exact audio timestamps.
+Dialogue: 0,00:01:10.24,00:01:13.29,Default,,0,0,0,,Clicking any line in a transcript —
+Dialogue: 0,00:01:13.29,00:01:15.66,Default,,0,0,0,,such as "I will finalize the design tonight" —
+Dialogue: 0,00:01:15.66,00:01:18.04,Default,,0,0,0,,instantly plays the original speaker's authentic voice
+Dialogue: 0,00:01:18.04,00:01:20.41,Default,,0,0,0,,recording at that exact second.
+Dialogue: 0,00:01:20.41,00:01:24.15,Default,,0,0,0,,Wrapped in a bilingual English and Indonesian interface,
+Dialogue: 0,00:01:24.15,00:01:31.61,Default,,0,0,0,,LockIn ensures accountability without guesswork.
+Dialogue: 0,00:01:31.61,00:01:36.36,Default,,0,0,0,,Ethics and security are embedded by design:
+Dialogue: 0,00:01:36.36,00:01:38.74,Default,,0,0,0,,LockIn requires explicit window selection
+Dialogue: 0,00:01:38.74,00:01:41.45,Default,,0,0,0,,with clear visual indicators,
+Dialogue: 0,00:01:41.45,00:01:46.20,Default,,0,0,0,,encrypts tokens via OS safeStorage,
+Dialogue: 0,00:01:46.20,00:01:51.29,Default,,0,0,0,,and enables single-click local data wipes.
+Dialogue: 0,00:01:51.29,00:01:57.06,Default,,0,0,0,,LockIn transforms fleeting meetings into secure, verifiable teamwork,
+Dialogue: 0,00:01:57.06,00:02:00.11,Default,,0,0,0,,both online and offline.
+Dialogue: 0,00:02:00.11,00:02:02.15,Default,,0,0,0,,Thank you!

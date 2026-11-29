@@ -1,0 +1,95 @@
+1
+00:00:00,000 --> 00:00:06,000
+jadi ini adalah dekstop normal tanpa app terbuka 1 pun
+
+2
+00:00:06,000 --> 00:00:10,000
+dan jika aku pencet ctrl + space
+
+3
+00:00:13,000 --> 00:00:18,000
+lihat barnya terbuka dan di dalamnya ada beberapa tampilan fitur: agent, meeting, kalender, control panel
+
+4
+00:00:18,000 --> 00:00:22,000
+dan musik saat kamu memutarnya.
+
+5
+00:00:22,000 --> 00:00:26,000
+semua dimulai dari 1 kalimat
+
+6
+00:00:26,000 --> 00:00:34,000
+“record lunch twenty thousand, and a meeting tomorrow at nine with the design team”
+
+7
+00:00:36,000 --> 00:00:39,000
+dan kita menemukan Satu kalimat. Dua catatan
+
+8
+00:00:39,000 --> 00:00:44,000
+yang akan di petakan ke tugas, jadwal, bahkan keuangan.
+
+9
+00:00:45,000 --> 00:00:50,000
+dapat dilihat kalimat ku tadi sekarang tercatat di finance
+
+10
+00:00:50,000 --> 00:00:54,000
+dan itu akan berlaku ke semua fitur yang tersedia
+
+11
+00:00:54,000 --> 00:00:58,000
+jadi kamu bisa lakukan hal lain sembari Lockin membantu mengatur jadwal dan tugas mu
+
+12
+00:00:58,000 --> 00:01:06,000
+tugas berada di kuadran Eisenhower, bukan dalam satu daftar panjang.
+
+13
+00:01:06,000 --> 00:01:14,000
+jadi itu memudahkan mu mengatur prioritas jadwal mu dengan lebih mudah dan lebih baik
+
+14
+00:01:16,000 --> 00:01:24,000
+dan tidak ada data yang akan terdulpikasi…
+
+15
+00:01:28,000 --> 00:01:38,000
+untuk meeting lockin membantu mu merekam rapat online dan offline
+
+16
+00:01:52,000 --> 00:02:00,000
+dan Transkrip diberi label pembicara — Anda dapat melihat siapa yang mengatakan apa,
+
+17
+00:02:00,000 --> 00:02:05,000
+Ringkasan ditulis secara otomatis.
+
+18
+00:02:05,000 --> 00:02:12,000
+semuanya disimpan ke Catatan di proyek yang tepat
+
+19
+00:02:20,000 --> 00:02:26,000
+dan ini bukti yang gak bisa di dapat di banyak tempat…
+
+20
+00:02:26,000 --> 00:02:36,000
+semuanya suara asli tanpa rekayasa sedikit pun.
+
+21
+00:02:40,000 --> 00:02:46,000
+laporan keuangan gak perlu lagi manual cukup scan atau lampirkan foto..
+
+22
+00:02:46,000 --> 00:02:52,000
+dan semua tercatat otomatis
+
+23
+00:02:52,000 --> 00:02:56,000
+dan kami memfasilitasi team untuk mengerjakan project bersama
+
+24
+00:02:56,000 --> 00:03:00,000
+dengan bagian yang jelas detail dan tercatat log nya.

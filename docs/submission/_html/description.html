@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 18mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; font-size: 10.5pt; line-height: 1.55; margin: 0; }
+.cover { page-break-after: always; padding-top: 22vh; text-align: center; }
+.cover h1 { font-size: 30pt; margin: 0 0 6pt; letter-spacing: -0.5pt; }
+.cover .tag { font-size: 14pt; color: #444; margin-bottom: 28pt; }
+.cover .meta { font-size: 10pt; color: #666; line-height: 1.8; }
+.badge { display: inline-block; background: #2d5bff; color: #fff; border-radius: 3pt; padding: 3pt 10pt; font-size: 9pt; margin: 2pt; }
+h2 { font-size: 15pt; color: #2d5bff; border-bottom: 1.5pt solid #2d5bff; padding-bottom: 4pt; margin: 22pt 0 10pt; }
+h3 { font-size: 11.5pt; margin: 14pt 0 5pt; color: #1a1a2e; }
+p { margin: 0 0 8pt; text-align: justify; }
+table { width: 100%; border-collapse: collapse; margin: 10pt 0; font-size: 9.5pt; }
+th, td { border: 0.6pt solid #cfd4e0; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+th { background: #eef1ff; color: #2d5bff; }
+.tight td, .tight th { padding: 4pt 6pt; }
+.num { text-align: center; font-weight: 600; color: #2d5bff; white-space: nowrap; }
+.footer-note { margin-top: 18pt; font-size: 8.5pt; color: #888; border-top: 0.6pt solid #ddd; padding-top: 6pt; }
+.small { font-size: 9pt; color: #555; }
+.checklist { list-style: none; padding: 0; }
+.checklist li { padding-left: 16pt; position: relative; margin-bottom: 5pt; }
+.checklist li::before { content: "\2610"; position: absolute; left: 0; color: #2d5bff; font-size: 11pt; }
+.kv { width: 100%; border-collapse: collapse; }
+.kv td { border: none; padding: 2pt 0; }
+.kv td:first-child { width: 26%; color: #666; }
+</style></head><body>
+<div class="cover" style="padding-top:10vh;text-align:left;">
+  <div class="badge">WAICY 2026 &middot; AI Showcase</div>
+  <h1 style="font-size:24pt;">Main_High_LockIn &mdash; Project Description</h1>
+  <div class="tag small">LockIn &middot; Speak once. The work is organised.</div>
+</div>
+
+<h2>Project Description <span class="small">&mdash; 250 words</span></h2>
+<p>Students and small teams juggle tasks, meetings, and money across five different apps. The result is predictable: decisions from a meeting never become tasks, deadlines are forgotten, and nobody knows who is doing what. LockIn removes that gap.</p>
+<p>LockIn is a Windows desktop app built around a single idea: speak once, and the work is organised. The user presses one shortcut and a small always-on-top island appears above any application. Speaking or typing in ordinary Indonesian (&ldquo;pay the internet bill 250k, then meet the design team tomorrow at 9&rdquo;) creates real records &mdash; a task with an Eisenhower quadrant, a calendar entry, an expense with category and account &mdash; without the user opening a single menu.</p>
+<p>Meetings are handled the same way. LockIn records the microphone, or the microphone plus the voice of online participants, produces a transcript, and writes a summary into Notes attached to the right project. Every task can be assigned to a project member, so a four-person team sees who owns what, in a monthly, weekly, or daily calendar view.</p>
+<p>A small finance module records income and expenses per person or per project, with categories, accounts, a six-month chart, a category donut, savings targets, and receipt scanning from a photo.</p>
+<p>Everything is available in English and Indonesian interfaces, works offline for local AI models, and stores its interface preferences on the device, keeping the database for shared team data only.</p>
+
+<h2>AI Usage Explanation <span class="small">&mdash; 250 words</span></h2>
+<p>LockIn uses three AI components, chosen so each does one job well.</p>
+<p><strong>1. Speech to text.</strong> Deepgram nova-3 transcribes Indonesian speech with smart formatting and punctuation. It runs on the user&rsquo;s microphone for quick commands and for meeting capture, including the mixed microphone-and-loopback stream used for online meetings.</p>
+<p><strong>2. Language understanding.</strong> A single prompt (lib/ai-prompt.ts) turns free text into strict JSON: tasks with Eisenhower quadrants, calendar events, expenses with category and account, savings targets, and notes. The prompt receives live context &mdash; open tasks, upcoming events, project names, current balance and spending by category, team members who can be assigned &mdash; so the model answers questions from real data instead of guessing. The same prompt is used by the island and by the AI Agent page, so behaviour is consistent.</p>
+<p><strong>3. Model choice.</strong> Users run either a hosted model (Gemini) or a local OpenAI-compatible server such as llama.cpp on their own laptop, for privacy and offline demos.</p>
+<p>All application code, database schema, interface, Electron shell, prompt design, and evaluation were written by the student team. No model was trained or fine-tuned by the team; AI is used as a reasoning service, not as a content generator. Numeric answers are computed with SQL counts in the server and passed to the model as facts, because early testing showed the model miscounting tasks when asked to count a list itself.</p>
+
+<div class="footer-note">
+  Main_High_LockIn &middot; WAICY 2026 AI Showcase &middot; Project Description &amp; AI Usage.
+</div>
+</body></html>

@@ -119,6 +119,7 @@ function runIslandMain() {
     safeStorage,
   });
 
+  let userAktif = "";
   const localStore = createLocalStore({
     sharedDir: SHARED_DIR,
     protect: protectSecret,
@@ -399,6 +400,20 @@ function runIslandMain() {
     return runtimeSecrets.getSecret(key);
   }
 
+  const userIdDariCookie = (header) => {
+    const m = /(?:^|;\s*)lockin_session=([^.;\s]+)/.exec(String(header || ""));
+    return m ? m[1] : "";
+  };
+
+  const setAktifUser = (uid) => {
+    const next = String(uid || "");
+    if (next === userAktif) return;
+    userAktif = next;
+    try { localStore.setUser(next); } catch (e) { log("setUser local gagal: " + e.message); }
+    try { if (gcal) gcal.setUser(next); } catch (e) { log("setUser gcal gagal: " + e.message); }
+    log("[auth] akun aktif -> " + (next || "anon"));
+  };
+
   async function cookieHeader() {
     try {
       if (!fs.existsSync(ISLAND_AUTH_PATH)) return "";
@@ -409,9 +424,14 @@ function runIslandMain() {
         if (!dec) return "";
         data = JSON.parse(dec);
       }
-      if (data && typeof data.header === "string") return data.header;
+      if (data && typeof data.header === "string") {
+        setAktifUser(userIdDariCookie(data.header));
+        return data.header;
+      }
       if (data && Array.isArray(data.cookies)) {
-        return data.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+        const header = data.cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+        setAktifUser(userIdDariCookie(header));
+        return header;
       }
     } catch {}
     return "";
@@ -461,6 +481,7 @@ function runIslandMain() {
         envGetter: (k) => env(k) || "",
         protect: protectSecret,
         unprotect: unprotectSecret,
+        userId: userAktif,
       });
     }
     return gcal;
@@ -1875,6 +1896,12 @@ Write-Output 'OK'`;
             return { error: r.data?.error || "gagal (" + r.status + ")" };
           }
         } catch {}
+      }
+
+      // Tanpa sesi dan tanpa akun yang pernah login: jangan menulis ke antrean
+      // lokal, karena datanya tidak akan pernah terkirim ke akun mana pun.
+      if (!userAktif) {
+        return { error: "Belum login ke LockIn. Buka aplikasi utama lalu masuk dulu." };
       }
 
       return await localStore.processVoiceOffline(transcript, {

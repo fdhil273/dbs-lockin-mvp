@@ -1,20 +1,20 @@
 Processing config: C:\Users\achma\AppData\Local\electron-builder\Cache\nsis-3.0.4.1\nsis-3.0.4.1-1mx3n\nsisconf.nsh
-Processing script file: "E:\WAICY_LockIn\scripts\lockin.nsi" (ACP)
+Processing script file: "scripts/lockin.nsi" (ACP)
 
 Processed 1 file, writing output (x86-unicode):
 
 Output: "E:\WAICY_LockIn\dist-exe\LockIn-Setup.exe"
-Install: 3 pages (192 bytes), 1 section (16408 bytes), 3187 instructions (89236 bytes), 14637 strings (133834 bytes), 1 language table (278 bytes).
+Install: 3 pages (192 bytes), 1 section (16408 bytes), 3187 instructions (89236 bytes), 14635 strings (133830 bytes), 1 language table (278 bytes).
 Uninstall: 2 pages (192 bytes), 1 section (16408 bytes), 79 instructions (2212 bytes), 483 strings (3266 bytes), 1 language table (254 bytes).
 Datablock optimizer saved 75998 KiB (~14.7%).
 
 Using lzma (compress whole) compression.
 
 EXE header size:              408064 / 38400 bytes
-Install code:                          (240412 bytes)
-Install data:                          (449488321 bytes)
+Install code:                          (240408 bytes)
+Install data:                          (449493627 bytes)
 Uninstall code+data:                   (411810 bytes)
-Compressed data:           132401872 / 450140543 bytes
-CRC (0xB3AADCFC):                  4 / 4 bytes
+Compressed data:           132315575 / 450145845 bytes
+CRC (0xFA0D2780):                  4 / 4 bytes
 
-Total size:                132809940 / 450178947 bytes (29.5%)
+Total size:                132723643 / 450184249 bytes (29.4%)

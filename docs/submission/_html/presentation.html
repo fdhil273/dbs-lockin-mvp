@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 18mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; font-size: 10.5pt; line-height: 1.55; margin: 0; }
+.cover { page-break-after: always; padding-top: 22vh; text-align: center; }
+.cover h1 { font-size: 30pt; margin: 0 0 6pt; letter-spacing: -0.5pt; }
+.cover .tag { font-size: 14pt; color: #444; margin-bottom: 28pt; }
+.cover .meta { font-size: 10pt; color: #666; line-height: 1.8; }
+.badge { display: inline-block; background: #2d5bff; color: #fff; border-radius: 3pt; padding: 3pt 10pt; font-size: 9pt; margin: 2pt; }
+h2 { font-size: 15pt; color: #2d5bff; border-bottom: 1.5pt solid #2d5bff; padding-bottom: 4pt; margin: 22pt 0 10pt; }
+h3 { font-size: 11.5pt; margin: 14pt 0 5pt; color: #1a1a2e; }
+p { margin: 0 0 8pt; text-align: justify; }
+table { width: 100%; border-collapse: collapse; margin: 10pt 0; font-size: 9.5pt; }
+th, td { border: 0.6pt solid #cfd4e0; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+th { background: #eef1ff; color: #2d5bff; }
+.tight td, .tight th { padding: 4pt 6pt; }
+.num { text-align: center; font-weight: 600; color: #2d5bff; white-space: nowrap; }
+.footer-note { margin-top: 18pt; font-size: 8.5pt; color: #888; border-top: 0.6pt solid #ddd; padding-top: 6pt; }
+.small { font-size: 9pt; color: #555; }
+.checklist { list-style: none; padding: 0; }
+.checklist li { padding-left: 16pt; position: relative; margin-bottom: 5pt; }
+.checklist li::before { content: "\2610"; position: absolute; left: 0; color: #2d5bff; font-size: 11pt; }
+.kv { width: 100%; border-collapse: collapse; }
+.kv td { border: none; padding: 2pt 0; }
+.kv td:first-child { width: 26%; color: #666; }
+</style></head><body>
+<div class="cover">
+  <div class="badge">WAICY 2026 &middot; AI Showcase</div>
+  <h1>LockIn</h1>
+  <div class="tag">Speak once. The work is organised.</div>
+  <div class="tag small">Closing the gap between saying and recording &mdash; meetings, tasks, and money in one Windows app.</div>
+  <div class="meta">
+    <span class="badge">Presentation Video &middot; 3 min</span>
+    <span class="badge">Demo Video &middot; 3 min</span>
+    <span class="badge">Bilingual: EN / ID</span>
+    <br><br>
+    Team &middot; Main_High_LockIn<br>
+    Windows Desktop &middot; Next.js &middot; Electron &middot; Prisma
+  </div>
+</div>
+
+<h2>1 &middot; The Problem &mdash; Three Failures, One Cause</h2>
+<table class="tight">
+  <tr><th style="width:30%">Failure</th><th>What happens</th></tr>
+  <tr><td>Meeting decisions</td><td>A meeting produces decisions; forty minutes later they exist only in a chat. They never become tasks.</td></tr>
+  <tr><td>Forgotten deadlines</td><td>A deadline lives in one person&rsquo;s head, never in a shared calendar.</td></tr>
+  <tr><td>Untracked money</td><td>Money spent for a group project is recorded by nobody.</td></tr>
+</table>
+<p><strong>One cause:</strong> the gap between <em>saying</em> and <em>recording</em>. Students do not lose work because they forget &mdash; they lose it because it lives in five different apps. Meanwhile, privacy-invasive meeting bots offer no verifiable proof for what was said.</p>
+
+<h2>2 &middot; Solution &mdash; The Dynamic Island</h2>
+<p>LockIn sits above every window as a small, always-on-top island. Press <strong>Ctrl+Space</strong> and speak normally:</p>
+<div class="footer-note" style="border:none;background:#eef1ff;padding:10pt;margin:8pt 0;font-size:11pt;color:#1a1a2e;border-radius:4pt;">
+  &ldquo;Pay the internet bill 250k, then meet the design team tomorrow at nine.&rdquo;
+</div>
+<p>One sentence becomes real records &mdash; an expense with category and account, and a calendar event &mdash; without opening a single menu or form.</p>
+
+<h2>3 &middot; Five Big Ideas of AI &mdash; All Implemented</h2>
+<table class="tight">
+  <tr><th style="width:22%">Idea</th><th style="width:44%">LockIn implementation</th><th>Proof point</th></tr>
+  <tr><td class="num">1 &middot; Perception</td><td>Deepgram nova-3 identifies speakers with word-level accuracy; multimodal Gemini ingests receipts and documents.</td><td>Speaker-labelled transcript; receipt photo to expense.</td></tr>
+  <tr><td class="num">2 &middot; Reasoning</td><td>A single prompt turns free language into strict JSON: tasks, events, expenses, notes.</td><td>No hallucinated tasks &mdash; numbers are SQL-counted on the server and passed to the model as facts.</td></tr>
+  <tr><td class="num">3 &middot; Learning</td><td>The model is given live context (open tasks, projects, balance, team) so answers come from real data.</td><td>Conversational triage and quick-add reuse the same prompt.</td></tr>
+  <tr><td class="num">4 &middot; Natural Interaction</td><td>Users speak ordinary language to a floating island; the whole interface runs in English and Indonesian.</td><td>Voice &rarr; structured records with no forms; bilingual UI switch.</td></tr>
+  <tr><td class="num">5 &middot; Societal Impact</td><td>Users can switch to a local model (llama.cpp) and stay fully offline; data stays on the device.</td><td>Privacy-first, free for a four-person team.</td></tr>
+</table>
+
+<h2>4 &middot; Verifiable Proof &mdash; Audio Click-to-Play</h2>
+<p>To solve the trust gap in AI summaries, <strong>LockIn Minutes</strong> links every summary line directly to exact audio timestamps. Clicking a line in the transcript &mdash; for example <em>&ldquo;I will finalize the design tonight&rdquo;</em> &mdash; instantly plays the original speaker&rsquo;s authentic voice recording at that exact second.</p>
+<p>Wrapped in a bilingual English and Indonesian interface, LockIn ensures accountability without guesswork.</p>
+
+<h2>5 &middot; AI Ethics &amp; Privacy &mdash; By Design</h2>
+<ul class="checklist">
+  <li><strong>Explicit window selection</strong> with clear visual indicators &mdash; nothing is recorded without a deliberate choice.</li>
+  <li><strong>OS safeStorage encryption</strong> for every token; <strong>AES-256-GCM</strong> for stored credentials.</li>
+  <li><strong>Single-click local data wipe</strong> &mdash; the user keeps control of their own data.</li>
+  <li><strong>AI as a reasoning service, not a content generator</strong> &mdash; no model was trained or fine-tuned by the team.</li>
+</ul>
+
+<h2>6 &middot; Impact &amp; Close</h2>
+<p>A four-person team keeps tasks, meetings, and money in one place, on one screen, for free &mdash; online with a hosted model, or offline with a local one. LockIn closes the gap between saying and recording. <strong>That is the whole product.</strong></p>
+
+<div class="footer-note">
+  Main_High_LockIn &middot; WAICY 2026 AI Showcase &middot; Presentation document accompanying a 3-minute presentation video and a 3-minute demo video.
+</div>
+</body></html>

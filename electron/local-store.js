@@ -1117,10 +1117,36 @@ function extractMeetingDeterministic(
   return { title, summary, tasks, events, chunkCount: effectiveChunks.length };
 }
 
-function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
+function bersihkanUser(u) {
+  return String(u || "").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+}
+
+function createLocalStore({ sharedDir, protect = null, unprotect = null, userId = "" }) {
   if (!sharedDir) throw new Error("sharedDir is required for local-store");
-  const storePath = path.join(sharedDir, "local-store.json");
   const meetingsDir = path.join(sharedDir, "uploads", "meetings");
+  let aktifUser = bersihkanUser(userId);
+
+  // ponytail: satu berkas per akun supaya data tidak tercampur antar akun.
+  // Sebelum login dipakai `_anon`; berkas lama `local-store.json` sengaja
+  // diabaikan (isinya cermin DB, aman dibuat ulang).
+  function storePath() {
+    return path.join(
+      sharedDir,
+      aktifUser ? `local-store.${aktifUser}.json` : "local-store._anon.json"
+    );
+  }
+
+  function setUser(next) {
+    const n = bersihkanUser(next);
+    if (n === aktifUser) return false;
+    aktifUser = n;
+
+    return true;
+  }
+
+  function getUser() {
+    return aktifUser;
+  }
 
   function ensureDirs() {
     fs.mkdirSync(sharedDir, { recursive: true });
@@ -1137,8 +1163,8 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
 
   function readStore() {
     try {
-      if (fs.existsSync(storePath)) {
-        const raw = JSON.parse(fs.readFileSync(storePath, "utf8"));
+      if (fs.existsSync(storePath())) {
+        const raw = JSON.parse(fs.readFileSync(storePath(), "utf8"));
         if (raw && raw.v === 2 && typeof raw.enc === "string") {
           if (typeof unprotect !== "function") return { items: [], pendingOps: [], meetings: [] };
           const plain = unprotect(raw.enc);
@@ -1158,17 +1184,17 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       try {
         const enc = protect(JSON.stringify(payload));
         if (typeof enc === "string" && enc.length > 0) {
-          writeJsonAtomic(storePath, { v: 2, enc }, 0o600);
+          writeJsonAtomic(storePath(), { v: 2, enc }, 0o600);
           return;
         }
       } catch {}
     }
-    writeJsonAtomic(storePath, payload, 0o600);
+    writeJsonAtomic(storePath(), payload, 0o600);
   }
 
   function clearAllData() {
     try {
-      fs.rmSync(storePath, { force: true });
+      fs.rmSync(storePath(), { force: true });
     } catch {}
     try {
       if (fs.existsSync(meetingsDir)) {
@@ -1567,6 +1593,7 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
 
     const record = {
       id,
+      userId: aktifUser || "",
       title,
       sourceTitle: String(sourceTitle || "").trim(),
       mode: normMode,
@@ -1803,6 +1830,13 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
     const safeId = sanitizeMeetingId(meetingId);
     if (!safeId) return null;
     const ext = sanitizeExt(audioExt);
+    try {
+      const metaPath = path.join(meetingsDir, `${safeId}.json`);
+      if (fs.existsSync(metaPath)) {
+        const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+        if (String(meta?.userId || "") !== String(aktifUser || "")) return null;
+      }
+    } catch {}
     const candidate = path.join(meetingsDir, `${safeId}.${ext}`);
     if (fs.existsSync(candidate)) {
       return { buf: fs.readFileSync(candidate), ext, fileName: `${safeId}.${ext}` };
@@ -1830,7 +1864,9 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       for (const file of files) {
         try {
           const rec = JSON.parse(fs.readFileSync(path.join(meetingsDir, file), "utf8"));
-          if (rec && rec.id) {
+          // ponytail: rekaman milik akun lain tidak ditampilkan. Batas: rekaman
+          // lama tanpa userId (sebelum pemisahan akun) tidak muncul lagi.
+          if (rec && rec.id && String(rec.userId || "") === String(aktifUser || "")) {
             const existing = byId.get(rec.id) || {};
             byId.set(rec.id, { ...rec, ...existing, ...rec, synced: Boolean(existing.synced) });
           }
@@ -1849,6 +1885,8 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
 
   return {
     storePath,
+    setUser,
+    getUser,
     meetingsDir,
     transcribeDetailed,
     processVoiceOffline,

@@ -1,0 +1,95 @@
+1
+00:00:00,000 --> 00:00:06,000
+So this is a normal desktop with no apps open.
+
+2
+00:00:06,000 --> 00:00:10,000
+If I press Ctrl + Space,
+
+3
+00:00:13,000 --> 00:00:18,000
+the bar opens up, showing several feature views: AI agent, meeting, calendar, control panel,
+
+4
+00:00:18,000 --> 00:00:22,000
+and music when playing.
+
+5
+00:00:22,000 --> 00:00:26,000
+It all starts with a single sentence:
+
+6
+00:00:26,000 --> 00:00:34,000
+“record lunch twenty thousand, and a meeting tomorrow at nine with the design team”
+
+7
+00:00:36,000 --> 00:00:39,000
+One sentence, two records
+
+8
+00:00:39,000 --> 00:00:44,000
+mapped to tasks, schedules, and even finances.
+
+9
+00:00:45,000 --> 00:00:50,000
+You can see my sentence is now recorded in finance,
+
+10
+00:00:50,000 --> 00:00:54,000
+and this applies across all available features.
+
+11
+00:00:54,000 --> 00:00:58,000
+So you can focus on other things while LockIn manages your schedule and tasks.
+
+12
+00:00:58,000 --> 00:01:06,000
+Tasks are organized in an Eisenhower Matrix, not a single long list,
+
+13
+00:01:06,000 --> 00:01:14,000
+making it easier and better to prioritize your schedule.
+
+14
+00:01:16,000 --> 00:01:24,000
+And no data gets duplicated.
+
+15
+00:01:28,000 --> 00:01:38,000
+For meetings, LockIn records both online and offline meetings.
+
+16
+00:01:52,000 --> 00:02:00,000
+Transcripts are labelled by speaker — you can see who said what,
+
+17
+00:02:00,000 --> 00:02:05,000
+summaries are generated automatically,
+
+18
+00:02:05,000 --> 00:02:12,000
+and everything is saved to Notes under the right project.
+
+19
+00:02:20,000 --> 00:02:26,000
+This is proof you won't easily find elsewhere —
+
+20
+00:02:26,000 --> 00:02:36,000
+all original audio with zero editing or manipulation.
+
+21
+00:02:40,000 --> 00:02:46,000
+Financial tracking no longer needs to be manual; just scan or attach a photo,
+
+22
+00:02:46,000 --> 00:02:52,000
+and everything is recorded automatically.
+
+23
+00:02:52,000 --> 00:02:56,000
+We also empower teams to collaborate on projects
+
+24
+00:02:56,000 --> 00:03:00,000
+with clear, detailed roles and tracked activity logs.

@@ -1,0 +1,155 @@
+﻿1
+00:00:00,000 --> 00:00:03,050
+Have you ever finished a 45-minute group meeting,
+
+2
+00:00:03,050 --> 00:00:06,110
+only for a teammate to say later, "Wait, I don't remember agreeing to that"?
+
+3
+00:00:06,110 --> 00:00:07,800
+Students and teams constantly lose momentum
+
+4
+00:00:07,800 --> 00:00:09,160
+because tasks, notes, and schedules are fragmented
+
+5
+00:00:09,160 --> 00:00:10,180
+across five different apps,
+
+6
+00:00:10,180 --> 00:00:13,910
+while privacy-invasive meeting bots lack verifiable proof.
+
+7
+00:00:13,910 --> 00:00:15,610
+That's why we created LockIn:
+
+8
+00:00:15,610 --> 00:00:18,660
+an AI workspace featuring a floating Dynamic Island
+
+9
+00:00:18,660 --> 00:00:20,700
+that seamlessly turns your voice, meetings,
+
+10
+00:00:20,700 --> 00:00:22,730
+and documents into clear, actionable,
+
+11
+00:00:22,730 --> 00:00:27,140
+and privacy-first commitments.
+
+12
+00:00:27,140 --> 00:00:29,180
+Pressing Ctrl+Space instantly summons
+
+13
+00:00:29,180 --> 00:00:31,550
+our Dynamic Island over any application.
+
+14
+00:00:31,550 --> 00:00:35,970
+LockIn implements all Five Big Ideas of AI:
+
+15
+00:00:35,970 --> 00:00:38,340
+for Perception, Deepgram nova-3 identifies speakers
+
+16
+00:00:38,340 --> 00:00:40,380
+with word-level accuracy
+
+17
+00:00:40,380 --> 00:00:44,450
+while multimodal Gemini ingests receipts and documents.
+
+18
+00:00:44,450 --> 00:00:46,820
+For Reasoning, system-calculated SQL data
+
+19
+00:00:46,820 --> 00:00:48,860
+prevents hallucinated tasks.
+
+20
+00:00:48,860 --> 00:00:51,570
+For Learning and Impact, users seamlessly alternate
+
+21
+00:00:51,570 --> 00:00:53,950
+between cloud-based Gemini and offline execution via llama.cpp,
+
+22
+00:00:53,950 --> 00:01:01,070
+keeping everything synced with Google Workspace.
+
+23
+00:01:01,070 --> 00:01:03,790
+To solve the trust gap in AI summaries,
+
+24
+00:01:03,790 --> 00:01:05,820
+LockIn Minutes links every line
+
+25
+00:01:05,820 --> 00:01:10,240
+directly to exact audio timestamps.
+
+26
+00:01:10,240 --> 00:01:13,290
+Clicking any line in a transcript —
+
+27
+00:01:13,290 --> 00:01:15,660
+such as "I will finalize the design tonight" —
+
+28
+00:01:15,660 --> 00:01:18,040
+instantly plays the original speaker's authentic voice
+
+29
+00:01:18,040 --> 00:01:20,410
+recording at that exact second.
+
+30
+00:01:20,410 --> 00:01:24,150
+Wrapped in a bilingual English and Indonesian interface,
+
+31
+00:01:24,150 --> 00:01:31,610
+LockIn ensures accountability without guesswork.
+
+32
+00:01:31,610 --> 00:01:36,360
+Ethics and security are embedded by design:
+
+33
+00:01:36,360 --> 00:01:38,740
+LockIn requires explicit window selection
+
+34
+00:01:38,740 --> 00:01:41,450
+with clear visual indicators,
+
+35
+00:01:41,450 --> 00:01:46,200
+encrypts tokens via OS safeStorage,
+
+36
+00:01:46,200 --> 00:01:51,290
+and enables single-click local data wipes.
+
+37
+00:01:51,290 --> 00:01:57,060
+LockIn transforms fleeting meetings into secure, verifiable teamwork,
+
+38
+00:01:57,060 --> 00:02:00,110
+both online and offline.
+
+39
+00:02:00,110 --> 00:02:02,150
+Thank you!
