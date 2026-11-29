@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -47,6 +47,14 @@ function startMainApp() {
 
   const IS_PROD = app.isPackaged;
   const APP_URL = process.env.LOCKIN_URL || (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001");
+
+  function isSameAppOrigin(targetUrl) {
+    try {
+      return new URL(targetUrl).origin === new URL(APP_URL).origin;
+    } catch {
+      return false;
+    }
+  }
 
   const gotSingleLock = app.requestSingleInstanceLock();
   if (!gotSingleLock) {
@@ -419,11 +427,27 @@ function startMainApp() {
     return /^\/[a-z0-9\/_-]*(?:\?[a-z0-9_=&%.-]*)?$/i.test(trimmed) ? trimmed : "/dashboard";
   }
 
+  const GOOGLE_EXTERNAL_HOSTS = new Set([
+    "accounts.google.com",
+    "drive.google.com",
+    "docs.google.com",
+    "sheets.google.com",
+    "slides.google.com",
+  ]);
+
   function pasangPenjaga(win) {
     try {
-      win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      win.webContents.setWindowOpenHandler(({ url }) => {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === "https:" && GOOGLE_EXTERNAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+            shell.openExternal(parsed.toString()).catch(() => {});
+          }
+        } catch {}
+        return { action: "deny" };
+      });
       win.webContents.on("will-navigate", (e, url) => {
-        if (!url.startsWith(APP_URL)) e.preventDefault();
+        if (!isSameAppOrigin(url)) e.preventDefault();
       });
     } catch {}
   }
@@ -593,7 +617,10 @@ function startMainApp() {
   });
 
   // ---- IPC handlers untuk mainWindow ----
-  ipcMain.handle("meeting:sources", async () => {
+  ipcMain.handle("meeting:sources", async (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
     try {
       const sources = await desktopCapturer.getSources({
         types: ["window", "screen"],
@@ -607,25 +634,54 @@ function startMainApp() {
         thumbnail: s.thumbnail && !s.thumbnail.isEmpty() ? s.thumbnail.toDataURL() : "",
         icon: s.appIcon && !s.appIcon.isEmpty() ? s.appIcon.toDataURL() : "",
       }));
-    } catch (e) {
-      log("meeting:sources gagal: " + e.message);
+    } catch (err) {
+      log("meeting:sources gagal: " + err.message);
       return [];
     }
   });
 
-  ipcMain.handle("meeting:pick", (_e, sourceId) => {
+  ipcMain.handle("meeting:pick", (e, sourceId) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
     const id = typeof sourceId === "string" && sourceId.trim() ? sourceId.trim() : null;
     pickedMeetingSourceId = id;
     pickedMeetingSourceAt = id ? Date.now() : 0;
     return { ok: !!id };
   });
 
-  ipcMain.handle("app:launch-island", () => launchIslandAndWait());
-  ipcMain.handle("app:island-status", () => ({ running: isIslandRunning() }));
-  ipcMain.handle("shared:get", () => readSharedPrefs());
-  ipcMain.handle("shared:set", (_e, patch) => writeSharedPrefs(patch, { notifyWindow: false }));
+  ipcMain.handle("app:launch-island", (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
+    return launchIslandAndWait();
+  });
 
-  ipcMain.handle("app:set-island-enabled", async (_e, enabled) => {
+  ipcMain.handle("app:island-status", (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
+    return { running: isIslandRunning() };
+  });
+
+  ipcMain.handle("shared:get", (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
+    return readSharedPrefs();
+  });
+
+  ipcMain.handle("shared:set", (e, patch) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
+    return writeSharedPrefs(patch, { notifyWindow: false });
+  });
+
+  ipcMain.handle("app:set-island-enabled", async (e, enabled) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
     const mau = !!enabled;
     writeSharedPrefs({ pillAktif: mau }, { notifyWindow: true });
     syncPillPrefsEnabled(mau);
@@ -636,7 +692,10 @@ function startMainApp() {
     return { ok: true, running: isIslandRunning() };
   });
 
-  ipcMain.handle("app:clear-local-data", async () => {
+  ipcMain.handle("app:clear-local-data", async (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
     try {
       localStore.clearAllData();
       const cacheDir = path.join(SHARED_DIR, "data-cache");
@@ -645,26 +704,34 @@ function startMainApp() {
         fs.mkdirSync(cacheDir, { recursive: true });
       }
       return { ok: true };
-    } catch (e) {
-      log("app:clear-local-data gagal: " + e.message);
+    } catch (err) {
+      log("app:clear-local-data gagal: " + err.message);
       return { ok: false };
     }
   });
 
-  ipcMain.handle("app:save-runtime-keys", async (_e, keys) => {
+  ipcMain.handle("app:save-runtime-keys", async (e, keys) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
     try {
       const status = runtimeSecrets.saveRuntimeKeys(keys || {});
       if (IS_PROD) {
         await restartServer();
       }
       return status;
-    } catch (e) {
-      log("app:save-runtime-keys gagal: " + e.message);
+    } catch (err) {
+      log("app:save-runtime-keys gagal: " + err.message);
       return { ok: false, ...runtimeSecrets.getRuntimeKeysStatus() };
     }
   });
 
-  ipcMain.handle("app:runtime-keys-status", () => runtimeSecrets.getRuntimeKeysStatus());
+  ipcMain.handle("app:runtime-keys-status", (e) => {
+    if (!isSameAppOrigin(e?.senderFrame?.url)) {
+      return { ok: false, error: "forbidden_origin" };
+    }
+    return runtimeSecrets.getRuntimeKeysStatus();
+  });
 
   app.whenReady().then(async () => {
     try {
@@ -686,7 +753,9 @@ function startMainApp() {
       session.defaultSession.on("will-download", (event, item) => {
         try {
           const dlUrl = (item && item.getURL && item.getURL()) || "";
-          if (!dlUrl.startsWith(APP_URL) && !dlUrl.startsWith("blob:")) {
+          const isSameBlob =
+            dlUrl.startsWith("blob:") && (isSameAppOrigin(dlUrl) || isSameAppOrigin(dlUrl.slice(5)));
+          if (!isSameAppOrigin(dlUrl) && !isSameBlob) {
             event.preventDefault();
             log("DOWNLOAD ditolak url=" + dlUrl.slice(0, 120));
             return;

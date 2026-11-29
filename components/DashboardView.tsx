@@ -1,7 +1,17 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock, ArrowUpRight, ArrowDownRight, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  ArrowUpRight,
+  ArrowDownRight,
+  Sparkles,
+  Play,
+  Square,
+  Loader2,
+} from "lucide-react";
 import { useAppPrefs } from "@/components/AppPreferencesProvider";
 
 export interface DashboardTaskItem {
@@ -34,6 +44,23 @@ interface DashboardViewProps {
   aiHistory: DashboardAiItem[];
 }
 
+interface ActiveTimeEntry {
+  id: string;
+  startedAt: string;
+  note?: string | null;
+  task?: { id: string; title: string } | null;
+  project?: { id: string; name: string } | null;
+}
+
+interface TimeEntriesResponse {
+  todayFocusSec?: number;
+  todayFocusSeconds?: number;
+  weekFocusSec?: number;
+  weekFocusSeconds?: number;
+  activeTimer?: ActiveTimeEntry | null;
+  activeEntry?: ActiveTimeEntry | null;
+}
+
 function toLocalDateStr(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -41,9 +68,183 @@ function toLocalDateStr(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function formatFocusDuration(totalSeconds: number, lang: "en" | "id"): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const hUnit = lang === "en" ? "h" : "j";
+  const mUnit = "m";
+  const sUnit = lang === "en" ? "s" : "d";
+  if (hours > 0) {
+    return `${hours}${hUnit} ${mins}${mUnit}`;
+  }
+  if (mins > 0) {
+    return `${mins}${mUnit}`;
+  }
+  if (secs > 0) {
+    return `${secs}${sUnit}`;
+  }
+  return `0${mUnit}`;
+}
+
+function formatClockStopwatch(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hh = String(Math.floor(safe / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((safe % 3600) / 60)).padStart(2, "0");
+  const ss = String(safe % 60).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
 export default function DashboardView({ userName, allData, uang, aiHistory }: DashboardViewProps) {
   const { lang, t } = useAppPrefs();
   const locale = lang === "en" ? "en-US" : "id-ID";
+
+  const [todayFocusBaseSec, setTodayFocusBaseSec] = useState(0);
+  const [weekFocusBaseSec, setWeekFocusBaseSec] = useState(0);
+  const [activeEntry, setActiveEntry] = useState<ActiveTimeEntry | null>(null);
+  const [focusFetchedAtMs, setFocusFetchedAtMs] = useState<number>(0);
+  const [tickMs, setTickMs] = useState<number>(0);
+  const [focusLoading, setFocusLoading] = useState(true);
+  const [timerBusy, setTimerBusy] = useState(false);
+  const [timerError, setTimerError] = useState<string | null>(null);
+
+  const loadFocusStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/time-entries", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as TimeEntriesResponse;
+      const nowMs = Date.now();
+      const todaySec =
+        typeof data.todayFocusSec === "number"
+          ? data.todayFocusSec
+          : typeof data.todayFocusSeconds === "number"
+            ? data.todayFocusSeconds
+            : 0;
+      const weekSec =
+        typeof data.weekFocusSec === "number"
+          ? data.weekFocusSec
+          : typeof data.weekFocusSeconds === "number"
+            ? data.weekFocusSeconds
+            : 0;
+      const running = data.activeTimer ?? data.activeEntry ?? null;
+
+      setTodayFocusBaseSec(todaySec);
+      setWeekFocusBaseSec(weekSec);
+      setActiveEntry(running);
+      setFocusFetchedAtMs(nowMs);
+      setTickMs(nowMs);
+      setTimerError(null);
+    } catch {
+      // Non-fatal on initial load
+    } finally {
+      setFocusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/time-entries", { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<TimeEntriesResponse>) : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const nowMs = Date.now();
+        const todaySec =
+          typeof data.todayFocusSec === "number"
+            ? data.todayFocusSec
+            : typeof data.todayFocusSeconds === "number"
+              ? data.todayFocusSeconds
+              : 0;
+        const weekSec =
+          typeof data.weekFocusSec === "number"
+            ? data.weekFocusSec
+            : typeof data.weekFocusSeconds === "number"
+              ? data.weekFocusSeconds
+              : 0;
+        const running = data.activeTimer ?? data.activeEntry ?? null;
+
+        setTodayFocusBaseSec(todaySec);
+        setWeekFocusBaseSec(weekSec);
+        setActiveEntry(running);
+        setFocusFetchedAtMs(nowMs);
+        setTickMs(nowMs);
+        setTimerError(null);
+      })
+      .catch(() => {
+        // Non-fatal on initial load
+      })
+      .finally(() => {
+        if (active) setFocusLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeEntry) return;
+    const interval = window.setInterval(() => {
+      setTickMs(Date.now());
+    }, 1000);
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [activeEntry]);
+
+  const handleToggleFocusTimer = async () => {
+    if (timerBusy) return;
+    setTimerBusy(true);
+    setTimerError(null);
+    try {
+      if (activeEntry) {
+        const res = await fetch("/api/time-entries", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: activeEntry.id }),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          setTimerError(
+            err.error ||
+              (lang === "en" ? "Failed to stop focus timer." : "Gagal menghentikan timer fokus."),
+          );
+          return;
+        }
+      } else {
+        const res = await fetch("/api/time-entries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "start",
+            note: lang === "en" ? "Focus session" : "Sesi fokus",
+          }),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          setTimerError(
+            err.error ||
+              (lang === "en" ? "Failed to start focus timer." : "Gagal memulai timer fokus."),
+          );
+          return;
+        }
+      }
+      await loadFocusStats();
+    } catch {
+      setTimerError(
+        lang === "en" ? "Network error updating focus timer." : "Kesalahan jaringan saat memperbarui timer.",
+      );
+    } finally {
+      setTimerBusy(false);
+    }
+  };
+
+  const extraActiveSec =
+    activeEntry && focusFetchedAtMs > 0 ? Math.max(0, Math.floor((tickMs - focusFetchedAtMs) / 1000)) : 0;
+  const liveTodayFocusSec = todayFocusBaseSec + extraActiveSec;
+  const liveWeekFocusSec = weekFocusBaseSec + extraActiveSec;
+  const liveSessionSec = activeEntry
+    ? Math.max(0, Math.floor((tickMs - Date.parse(activeEntry.startedAt)) / 1000))
+    : 0;
 
   const tasks = allData.filter((d) => d.type === "TASK" || !d.type);
   const totalTasks = tasks.length;
@@ -169,7 +370,7 @@ export default function DashboardView({ userName, allData, uang, aiHistory }: Da
             <div className="flex flex-col md:flex-row justify-between gap-6">
               <div className="space-y-3 flex-1">
                 <div className="flex items-center gap-2 text-sm text-galaxy/75 dark:text-slate-300">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                   <span className="font-medium">
                     {t("dashboard.completedTasks")}{" "}
                     <span className="font-bold text-galaxy dark:text-slate-100">
@@ -177,16 +378,94 @@ export default function DashboardView({ userName, allData, uang, aiHistory }: Da
                     </span>
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-sm text-galaxy/75 dark:text-slate-300">
-                  <Clock className="w-5 h-5 text-galaxy/40 dark:text-slate-400" />
-                  <span className="font-medium">
-                    {t("dashboard.focusTime")}{" "}
-                    <span className="font-bold text-galaxy dark:text-slate-100">
-                      {t("dashboard.hoursUnit")}
+
+                {/* Live Focus Time & Compact Focus Timer */}
+                <div className="rounded-2xl border border-venus/35 dark:border-slate-800 bg-[#F8F9FB] dark:bg-slate-900/60 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm text-galaxy/80 dark:text-slate-200">
+                      <Clock
+                        className={`w-4 h-4 shrink-0 ${
+                          activeEntry
+                            ? "text-emerald-500 dark:text-emerald-400 animate-pulse"
+                            : "text-planetary dark:text-blue-400"
+                        }`}
+                      />
+                      <span className="font-semibold">
+                        {t("dashboard.focusTime")}{" "}
+                        <span className="font-extrabold text-galaxy dark:text-slate-100 tabular-nums">
+                          {focusLoading ? "…" : formatFocusDuration(liveWeekFocusSec, lang)}
+                        </span>
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFocusTimer()}
+                      disabled={timerBusy || focusLoading}
+                      aria-label={
+                        activeEntry
+                          ? lang === "en"
+                            ? "Stop focus timer"
+                            : "Hentikan timer fokus"
+                          : lang === "en"
+                            ? "Start focus timer"
+                            : "Mulai timer fokus"
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                        activeEntry
+                          ? "bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-400 text-white shadow-xs"
+                          : "bg-planetary hover:bg-galaxy dark:bg-blue-600 dark:hover:bg-blue-500 text-white shadow-xs"
+                      }`}
+                    >
+                      {timerBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : activeEntry ? (
+                        <Square className="w-3 h-3 fill-current" />
+                      ) : (
+                        <Play className="w-3 h-3 fill-current" />
+                      )}
+                      <span>
+                        {activeEntry
+                          ? lang === "en"
+                            ? "Stop Focus"
+                            : "Stop Fokus"
+                          : lang === "en"
+                            ? "Start Focus"
+                            : "Mulai Fokus"}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-galaxy/60 dark:text-slate-400">
+                    <span>
+                      {lang === "en" ? "Today:" : "Hari ini:"}{" "}
+                      <strong className="text-galaxy dark:text-slate-200 tabular-nums">
+                        {focusLoading ? "…" : formatFocusDuration(liveTodayFocusSec, lang)}
+                      </strong>
+                      {" · "}
+                      {lang === "en" ? "This week:" : "Minggu ini:"}{" "}
+                      <strong className="text-galaxy dark:text-slate-200 tabular-nums">
+                        {focusLoading ? "…" : formatFocusDuration(liveWeekFocusSec, lang)}
+                      </strong>
                     </span>
-                  </span>
+
+                    {activeEntry && (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-100/90 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+                        {formatClockStopwatch(liveSessionSec)}
+                        {activeEntry.task?.title ? ` · ${activeEntry.task.title}` : ""}
+                      </span>
+                    )}
+                  </div>
+
+                  {timerError && (
+                    <p role="alert" className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      {timerError}
+                    </p>
+                  )}
                 </div>
               </div>
+
               <div className="flex-1 flex flex-col justify-center">
                 <div className="flex justify-between text-xs text-galaxy/50 dark:text-slate-400 font-bold mb-1">
                   <span>

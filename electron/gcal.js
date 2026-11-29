@@ -178,10 +178,10 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
 
   let cache = {
     holidayTs: 0,
-    nasional: [],      // [{ id, date: "YYYY-MM-DD", title, allDay: true, source: "nasional" }]
-    internasional: [], // [{ id, date: "YYYY-MM-DD", title, allDay: true, source: "internasional" }]
+    nasional: [],      // [{ id, date: "YYYY-MM-DD", endDate: "YYYY-MM-DD", title, allDay: true, source: "nasional" }]
+    internasional: [], // [{ id, date: "YYYY-MM-DD", endDate: "YYYY-MM-DD", title, allDay: true, source: "internasional" }]
     icsTs: 0,
-    icsEvents: [],     // [{ id, date: "YYYY-MM-DD", at, title, allDay, source: "gcal-ics" }]
+    icsEvents: [],     // [{ id, date: "YYYY-MM-DD", endDate: "YYYY-MM-DD", at, endAt, title, allDay, source: "gcal-ics" }]
     oauthMonths: {},   // { "2026-11": { ts, events: [...] } }
   };
 
@@ -279,7 +279,15 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
   function simpanCache() {
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
-      fs.writeFileSync(cachePath, JSON.stringify(cache));
+      const tmp = `${cachePath}.tmp.${process.pid}.${Date.now()}`;
+      const json = JSON.stringify(cache);
+      fs.writeFileSync(tmp, json, "utf8");
+      try {
+        fs.renameSync(tmp, cachePath);
+      } catch {
+        fs.writeFileSync(cachePath, json, "utf8");
+        try { fs.unlinkSync(tmp); } catch {}
+      }
     } catch {}
   }
 
@@ -307,7 +315,72 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
     );
   }
 
-  function uraiWaktuIcs(nilaiRaw) {
+  function kurangiSatuHariYmd(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ""));
+    if (!m) return String(ymd || "");
+    const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+    dt.setUTCDate(dt.getUTCDate() - 1);
+    return dt.toISOString().slice(0, 10);
+  }
+
+  function shiftYmdYear(ymd, yearDiff) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ""));
+    if (!m) return String(ymd || "");
+    const newY = Number(m[1]) + yearDiff;
+    const mo = Number(m[2]);
+    let da = Number(m[3]);
+    if (mo === 2 && da === 29) {
+      const isLeap = (newY % 4 === 0 && newY % 100 !== 0) || newY % 400 === 0;
+      if (!isLeap) da = 28;
+    }
+    return `${String(newY).padStart(4, "0")}-${m[2]}-${String(da).padStart(2, "0")}`;
+  }
+
+  function shiftIsoYear(iso, yearDiff) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const newY = d.getUTCFullYear() + yearDiff;
+    if (d.getUTCMonth() === 1 && d.getUTCDate() === 29) {
+      const isLeap = (newY % 4 === 0 && newY % 100 !== 0) || newY % 400 === 0;
+      if (!isLeap) d.setUTCMonth(1, 28);
+    }
+    d.setUTCFullYear(newY);
+    return d.toISOString();
+  }
+
+  function tzWallToDate(y, mo, da, hh, mm, ss, tzId) {
+    try {
+      const utcGuess = Date.UTC(y, mo - 1, da, hh, mm, ss);
+      const dtf = new Intl.DateTimeFormat("en-CA", {
+        timeZone: tzId,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      const getWallUtc = (ms) => {
+        const parts = dtf.formatToParts(new Date(ms));
+        const map = {};
+        for (const p of parts) {
+          if (p.type !== "literal") map[p.type] = Number(p.value);
+        }
+        return Date.UTC(map.year, map.month - 1, map.day, map.hour % 24, map.minute, map.second);
+      };
+      const offset1 = getWallUtc(utcGuess) - utcGuess;
+      let exact = utcGuess - offset1;
+      const offset2 = getWallUtc(exact) - exact;
+      if (offset2 !== offset1) exact = utcGuess - offset2;
+      return new Date(exact);
+    } catch {
+      return new Date(y, mo - 1, da, hh, mm, ss);
+    }
+  }
+
+  function uraiWaktuIcs(nilaiRaw, keyRaw = "") {
     const val = String(nilaiRaw || "").trim();
     if (/^\d{8}$/.test(val)) {
       const y = val.slice(0, 4), m = val.slice(4, 6), d = val.slice(6, 8);
@@ -316,9 +389,16 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
     const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z)?$/.exec(val);
     if (m) {
       const [, y, mo, da, hh, mm, ss, isUtc] = m;
-      const dt = isUtc
-        ? new Date(Date.UTC(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss)))
-        : new Date(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss));
+      const tzMatch = /;TZID=([^;:]+)/i.exec(String(keyRaw || ""));
+      const tzId = tzMatch ? tzMatch[1].replace(/^"|"$/g, "").trim() : "";
+      let dt;
+      if (isUtc) {
+        dt = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss)));
+      } else if (tzId) {
+        dt = tzWallToDate(Number(y), Number(mo), Number(da), Number(hh), Number(mm), Number(ss), tzId);
+      } else {
+        dt = new Date(Number(y), Number(mo) - 1, Number(da), Number(hh), Number(mm), Number(ss));
+      }
       return { date: formatYmd(dt), at: dt.toISOString(), allDay: false };
     }
     return null;
@@ -341,10 +421,26 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
           const isTanggalMerah =
             sourceTag === "nasional" &&
             (/^hari libur/i.test(cur.desc || "") || (!cur.desc && !/malam /i.test(cur.summary || "")) || /cuti bersama/i.test(cur.summary || ""));
+
+          let endDate = cur.start.date;
+          let endAt = "";
+          if (cur.start.allDay) {
+            if (cur.end && cur.end.date) {
+              endDate = kurangiSatuHariYmd(cur.end.date);
+              if (endDate < cur.start.date) endDate = cur.start.date;
+            }
+          } else {
+            endDate = (cur.end && cur.end.date) || cur.start.date;
+            if (endDate < cur.start.date) endDate = cur.start.date;
+            endAt = (cur.end && cur.end.at) || "";
+          }
+
           const item = {
             id: sourceTag + ":" + (cur.uid || cur.start.date + ":" + cur.summary),
             date: cur.start.date,
+            endDate,
             at: cur.start.at,
+            endAt,
             allDay: cur.start.allDay,
             title: cur.summary,
             tanggalMerah: isTanggalMerah,
@@ -355,15 +451,20 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
 
           // Ekspansi sederhana untuk RRULE:FREQ=YEARLY ke tahun sekitar (2025..2028)
           if (/FREQ=YEARLY/i.test(item.rrule)) {
-            const mmdd = item.date.slice(5);
+            const startYr = Number(item.date.slice(0, 4));
             for (const yr of [2025, 2026, 2027, 2028]) {
-              const targetDate = `${yr}-${mmdd}`;
+              const yearDiff = yr - startYr;
+              const targetDate = shiftYmdYear(item.date, yearDiff);
               if (targetDate !== item.date) {
+                let targetEndDate = shiftYmdYear(item.endDate || item.date, yearDiff);
+                if (targetEndDate < targetDate) targetEndDate = targetDate;
                 hasil.push({
                   ...item,
                   id: item.id + ":" + yr,
                   date: targetDate,
-                  at: item.at ? `${yr}-${mmdd}` + item.at.slice(10) : "",
+                  endDate: targetEndDate,
+                  at: item.at ? shiftIsoYear(item.at, yearDiff) : "",
+                  endAt: item.endAt ? shiftIsoYear(item.endAt, yearDiff) : "",
                 });
               }
             }
@@ -375,7 +476,8 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
       if (!cur) continue;
       const sep = line.indexOf(":");
       if (sep < 0) continue;
-      const keyPart = line.slice(0, sep).toUpperCase();
+      const rawKeyPart = line.slice(0, sep);
+      const keyPart = rawKeyPart.toUpperCase();
       const valPart = line.slice(sep + 1);
       const prop = keyPart.split(";")[0];
 
@@ -384,7 +486,8 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
       else if (prop === "UID") cur.uid = valPart.trim();
       else if (prop === "STATUS") cur.status = valPart.trim().toUpperCase();
       else if (prop === "RRULE") cur.rrule = valPart.trim();
-      else if (prop === "DTSTART") cur.start = uraiWaktuIcs(valPart);
+      else if (prop === "DTSTART") cur.start = uraiWaktuIcs(valPart, rawKeyPart);
+      else if (prop === "DTEND") cur.end = uraiWaktuIcs(valPart, rawKeyPart);
     }
     return hasil;
   }
@@ -393,7 +496,9 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
   let sedangMuatLibur = null;
   async function pastikanLiburSegar(paksa = false) {
     const umur = Date.now() - (cache.holidayTs || 0);
-    if (!paksa && umur < 6 * 3600_000 && cache.nasional.length > 0) return;
+    const perluUpgradeLibur =
+      cache.nasional.some((x) => !x.endDate) || cache.internasional.some((x) => !x.endDate);
+    if (!paksa && !perluUpgradeLibur && umur < 6 * 3600_000 && cache.nasional.length > 0) return;
     if (sedangMuatLibur) return sedangMuatLibur;
 
     sedangMuatLibur = (async () => {
@@ -432,7 +537,9 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
               intlGabung.push({
                 id: `intl:${dt}:${nama}`,
                 date: dt,
+                endDate: dt,
                 at: "",
+                endAt: "",
                 allDay: true,
                 title: nama,
                 source: "internasional",
@@ -462,7 +569,8 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
       return { ok: false, error: String(e.message || e) };
     }
     const umur = Date.now() - (cache.icsTs || 0);
-    if (!paksa && umur < 3 * 60_000 && cache.icsEvents.length > 0) {
+    const perluUpgradeIcs = cache.icsEvents.some((x) => !x.endDate);
+    if (!paksa && !perluUpgradeIcs && umur < 3 * 60_000 && cache.icsEvents.length > 0) {
       return { ok: true, count: cache.icsEvents.length };
     }
 
@@ -638,7 +746,9 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
     const token = await pastikanTokenValid();
     if (!token) return [];
     const entry = cache.oauthMonths[ym];
-    if (!paksa && entry && Date.now() - entry.ts < 2 * 60_000) return entry.events;
+    const perluUpgradeOauth =
+      entry && Array.isArray(entry.events) && entry.events.some((x) => !x.endDate);
+    if (!paksa && !perluUpgradeOauth && entry && Date.now() - entry.ts < 2 * 60_000) return entry.events;
 
     try {
       const [th, bl] = ym.split("-").map(Number);
@@ -661,21 +771,34 @@ function buatGcalManager({ userDataDir, envGetter, protect = null, unprotect = n
       for (const it of j.items || []) {
         if (it.status === "cancelled" || !it.summary) continue;
         const st = it.start || {};
+        const en = it.end || {};
         if (st.date) {
+          let endDate = en.date ? kurangiSatuHariYmd(en.date) : st.date;
+          if (endDate < st.date) endDate = st.date;
           events.push({
             id: "gcal:" + it.id,
             date: st.date,
+            endDate,
             at: "",
+            endAt: "",
             allDay: true,
             title: it.summary,
             source: "gcal-oauth",
           });
         } else if (st.dateTime) {
           const dt = new Date(st.dateTime);
+          if (Number.isNaN(dt.getTime())) continue;
+          const startDate = formatYmd(dt);
+          const endDt = en.dateTime ? new Date(en.dateTime) : null;
+          const validEnd = endDt && !Number.isNaN(endDt.getTime());
+          let endDate = validEnd ? formatYmd(endDt) : startDate;
+          if (endDate < startDate) endDate = startDate;
           events.push({
             id: "gcal:" + it.id,
-            date: formatYmd(dt),
+            date: startDate,
+            endDate,
             at: dt.toISOString(),
+            endAt: validEnd ? endDt.toISOString() : "",
             allDay: false,
             title: it.summary,
             source: "gcal-oauth",

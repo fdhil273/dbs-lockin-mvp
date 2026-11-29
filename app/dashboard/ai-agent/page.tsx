@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowUpRight,
+  Bookmark,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -14,7 +16,9 @@ import {
   FileCode,
   FileSpreadsheet,
   FileText,
+  FolderKanban,
   Headphones,
+  HelpCircle,
   Image as ImageIcon,
   ImagePlus,
   Loader2,
@@ -33,9 +37,11 @@ import {
   Sparkles,
   StopCircle,
   Trash2,
+  UploadCloud,
   User,
   Users,
   X,
+  Zap,
 } from "lucide-react";
 
 import {
@@ -53,6 +59,7 @@ import MeetingSourcePicker, {
 } from "@/components/MeetingSourcePicker";
 import NotulenPlayer, { type NotulenRecord } from "@/components/NotulenPlayer";
 import Toast from "@/components/Toast";
+import type { MeetingHighlight, MomStyle } from "@/lib/meeting-store";
 
 type RecordingMode = "mic" | "screen" | "online" | "offline_meeting";
 
@@ -62,6 +69,58 @@ type MeetingResult = NotulenRecord & {
   isFallback?: boolean;
   highlighted?: boolean;
 };
+
+type LiveQaSource = {
+  kind: "note" | "meeting" | "project" | "transcript";
+  id?: string;
+  title: string;
+};
+
+type LiveQaItem = {
+  id: string;
+  question: string;
+  answer: string;
+  sources: LiveQaSource[];
+  isError?: boolean;
+};
+
+const MOM_STYLE_OPTIONS: Array<{ value: MomStyle; labelId: string; labelEn: string }> = [
+  { value: "formal", labelId: "Formal (Resmi)", labelEn: "Formal" },
+  { value: "executive", labelId: "Eksekutif", labelEn: "Executive" },
+  { value: "standup", labelId: "Standup Agile", labelEn: "Standup" },
+  { value: "lecture", labelId: "Kuliah / Materi", labelEn: "Lecture / Study" },
+  { value: "brief", labelId: "Ringkas (TL;DR)", labelEn: "Brief (TL;DR)" },
+];
+
+const LIVE_BOOKMARK_TAGS: Array<{ tag: "Decision" | "Action" | "Important"; labelId: string; labelEn: string }> = [
+  { tag: "Decision", labelId: "Keputusan", labelEn: "Decision" },
+  { tag: "Action", labelId: "Tindakan", labelEn: "Action" },
+  { tag: "Important", labelId: "Penting", labelEn: "Important" },
+];
+
+const AUDIO_VIDEO_ACCEPT = ".mp3,.wav,.m4a,.mp4,.webm,.ogg,audio/*,video/mp4,video/webm";
+const MAX_MEETING_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+function isAudioVideoFile(file: File): boolean {
+  const lowerName = file.name.toLowerCase();
+  const lowerMime = (file.type || "").toLowerCase();
+  if (/\.(mp3|wav|m4a|mp4|webm|ogg)$/i.test(lowerName)) return true;
+  if (lowerMime.startsWith("audio/") || lowerMime === "video/mp4" || lowerMime === "video/webm") {
+    return true;
+  }
+  return false;
+}
+
+function formatElapsedClock(seconds: number): string {
+  const safe = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 function pickSupportedAudioMime(): string {
   if (typeof MediaRecorder === "undefined") return "";
@@ -543,10 +602,12 @@ function MeetingSummaryCard({
   data,
   lang,
   tr,
+  onRecordUpdated,
 }: {
   data: MeetingResult;
   lang: Lang;
   tr: TranslateFn;
+  onRecordUpdated?: (updated: NotulenRecord) => void;
 }) {
   const [showPlayer, setShowPlayer] = useState(
     Boolean(data.audioUrl || data.segments.length > 0 || data.highlighted)
@@ -626,7 +687,9 @@ function MeetingSummaryCard({
       </div>
 
       {/* Viral Notulen Interactive Replay Player */}
-      {showPlayer && <NotulenPlayer record={data} lang={lang} />}
+      {showPlayer && (
+        <NotulenPlayer record={data} lang={lang} onRecordUpdated={onRecordUpdated} />
+      )}
 
       {/* Summary Preview */}
       {data.summary && (
@@ -792,6 +855,37 @@ export default function AIAgentWorkspace() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  // M-04 & M-08: Pre-recording & upload meeting options
+  const [selectedMeetingProjectId, setSelectedMeetingProjectId] = useState("");
+  const [selectedMomStyle, setSelectedMomStyle] = useState<MomStyle>("formal");
+
+  // M-05: Drag-and-drop Audio/Video Upload state
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isAudioDropActive, setIsAudioDropActive] = useState(false);
+  const [uploadAudioStatus, setUploadAudioStatus] = useState<{
+    fileName: string;
+    stage: "uploading" | "processing";
+    progress: number;
+  } | null>(null);
+  const [uploadAudioError, setUploadAudioError] = useState<string | null>(null);
+  const [lastUploadedMeeting, setLastUploadedMeeting] = useState<{
+    meetingId: string;
+    title: string;
+  } | null>(null);
+
+  // M-02: Faster Live STT transport indicator
+  const [liveSttBadge, setLiveSttBadge] = useState<string>("");
+
+  // M-06: Live Bookmarks during recording
+  const [liveBookmarks, setLiveBookmarks] = useState<MeetingHighlight[]>([]);
+  const [bookmarkNoteInput, setBookmarkNoteInput] = useState("");
+
+  // M-07: Live Q&A ("Tanya AI Tengah Rapat" / Cheat Mode)
+  const [isLiveQaOpen, setIsLiveQaOpen] = useState(false);
+  const [liveQaQuestion, setLiveQaQuestion] = useState("");
+  const [liveQaLoading, setLiveQaLoading] = useState(false);
+  const [liveQaHistory, setLiveQaHistory] = useState<LiveQaItem[]>([]);
+
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const fullRecorderRef = useRef<MediaRecorder | null>(null);
   const fullRecStoppedRef = useRef<Promise<void> | null>(null);
@@ -815,9 +909,15 @@ export default function AIAgentWorkspace() {
   const meetingTranscriptRef = useRef("");
   const handleStopRecordingRef = useRef<(() => Promise<void>) | null>(null);
   const rekamSegmenRef = useRef<(stream: MediaStream) => void>(() => {});
+  const chunkIntervalMsRef = useRef<number>(2000);
+  const liveSttWsRef = useRef<WebSocket | null>(null);
+  const wsMediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const wsFinalPartsRef = useRef<string[]>([]);
+  const liveBookmarksRef = useRef<MeetingHighlight[]>([]);
 
   const berkasRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const audioUploadInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlsRef = useRef<Set<string>>(new Set());
   const dragDepthRef = useRef(0);
   const menuAksesRef = useRef<HTMLDivElement | null>(null);
@@ -829,6 +929,20 @@ export default function AIAgentWorkspace() {
     if (segmentTimerRef.current) {
       clearTimeout(segmentTimerRef.current);
       segmentTimerRef.current = null;
+    }
+    if (wsMediaRecorderRef.current) {
+      try {
+        if (wsMediaRecorderRef.current.state !== "inactive") {
+          wsMediaRecorderRef.current.stop();
+        }
+      } catch {}
+      wsMediaRecorderRef.current = null;
+    }
+    if (liveSttWsRef.current) {
+      try {
+        liveSttWsRef.current.close();
+      } catch {}
+      liveSttWsRef.current = null;
     }
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach((track) => {
@@ -915,6 +1029,22 @@ export default function AIAgentWorkspace() {
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [menuAkses]);
 
+  useEffect(() => {
+    if (!isUploadModalOpen && !isLiveQaOpen && !menuAkses) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (isUploadModalOpen && !uploadAudioStatus) {
+        setIsUploadModalOpen(false);
+      } else if (isLiveQaOpen) {
+        setIsLiveQaOpen(false);
+      } else if (menuAkses) {
+        setMenuAkses(false);
+      }
+    };
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [isUploadModalOpen, isLiveQaOpen, menuAkses, uploadAudioStatus]);
+
   const fetchSidebar = async () => {
     const history = await getSidebarSessions();
     setSessions(history);
@@ -973,6 +1103,17 @@ export default function AIAgentWorkspace() {
               segments: Array.isArray(data.segments) ? data.segments : [],
               createdTasks: Array.isArray(data.createdTasks) ? data.createdTasks : [],
               createdEvents: Array.isArray(data.createdEvents) ? data.createdEvents : [],
+              speakerLabels:
+                data.speakerLabels && typeof data.speakerLabels === "object"
+                  ? data.speakerLabels
+                  : undefined,
+              highlights: Array.isArray(data.highlights) ? data.highlights : undefined,
+              occupancy: Array.isArray(data.occupancy) ? data.occupancy : undefined,
+              momStyle: typeof data.momStyle === "string" ? data.momStyle : undefined,
+              projectId: typeof data.projectId === "string" ? data.projectId : null,
+              language: typeof data.language === "string" ? data.language : undefined,
+              shareToken: typeof data.shareToken === "string" ? data.shareToken : null,
+              shareEnabled: typeof data.shareEnabled === "boolean" ? data.shareEnabled : false,
               highlighted: true,
             };
             setSessionChats((prev) => {
@@ -1106,6 +1247,8 @@ export default function AIAgentWorkspace() {
           formData.append("mode", apiMode);
           formData.append("lang", lang);
           formData.append("autoCreate", "true");
+          formData.append("momStyle", selectedMomStyle);
+          if (selectedMeetingProjectId) formData.append("projectId", selectedMeetingProjectId);
           if (safeDuration > 0) formData.append("duration", String(safeDuration));
           if (cleanTranscript) formData.append("transcript", cleanTranscript);
           r = await fetch("/api/meeting", {
@@ -1122,6 +1265,8 @@ export default function AIAgentWorkspace() {
               mode: apiMode,
               lang,
               autoCreate: true,
+              momStyle: selectedMomStyle,
+              ...(selectedMeetingProjectId ? { projectId: selectedMeetingProjectId } : {}),
               ...(safeDuration > 0 ? { duration: safeDuration } : {}),
             }),
           });
@@ -1189,6 +1334,34 @@ export default function AIAgentWorkspace() {
         }
 
         const meetingId = j.meetingId || j.id || "";
+        let syncedHighlights: MeetingHighlight[] | undefined = Array.isArray(j.highlights)
+          ? j.highlights
+          : undefined;
+
+        // M-06: Sync any live bookmarks marked during recording right after POST /api/meeting completes
+        const pendingBookmarks = liveBookmarksRef.current;
+        if (meetingId && pendingBookmarks.length > 0) {
+          try {
+            const hlRes = await fetch(`/api/meeting/${encodeURIComponent(meetingId)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ highlights: pendingBookmarks }),
+            });
+            if (hlRes.ok) {
+              const hlJson = await hlRes.json().catch(() => ({}));
+              if (Array.isArray(hlJson.highlights)) {
+                syncedHighlights = hlJson.highlights;
+              }
+            }
+          } catch {
+            // Non-fatal: meeting itself is already saved.
+          } finally {
+            liveBookmarksRef.current = [];
+            setLiveBookmarks([]);
+            setBookmarkNoteInput("");
+          }
+        }
+
         const meetingResult: MeetingResult = {
           id: meetingId,
           meetingId,
@@ -1207,6 +1380,15 @@ export default function AIAgentWorkspace() {
           segments: Array.isArray(j.segments) ? j.segments : [],
           createdTasks: Array.isArray(j.createdTasks) ? j.createdTasks : [],
           createdEvents: Array.isArray(j.createdEvents) ? j.createdEvents : [],
+          speakerLabels:
+            j.speakerLabels && typeof j.speakerLabels === "object" ? j.speakerLabels : undefined,
+          highlights: syncedHighlights,
+          occupancy: Array.isArray(j.occupancy) ? j.occupancy : undefined,
+          momStyle: typeof j.momStyle === "string" ? j.momStyle : selectedMomStyle,
+          projectId: typeof j.projectId === "string" ? j.projectId : selectedMeetingProjectId || null,
+          language: typeof j.language === "string" ? j.language : undefined,
+          shareToken: typeof j.shareToken === "string" ? j.shareToken : null,
+          shareEnabled: typeof j.shareEnabled === "boolean" ? j.shareEnabled : false,
         };
 
         lastFullAudioBlobRef.current = null;
@@ -1238,13 +1420,227 @@ export default function AIAgentWorkspace() {
         setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
       }
     },
-    [lang, tr]
+    [lang, selectedMeetingProjectId, selectedMomStyle, tr]
+  );
+
+  // M-05: Direct Audio/Video Upload -> POST /api/meeting
+  const handleUploadAudioFile = useCallback(
+    async (file?: File | null) => {
+      if (!file) return;
+      if (!isAudioVideoFile(file)) {
+        const msg = tr(
+          "ai.audioUnsupported",
+          "Format tidak didukung. Gunakan .mp3, .wav, .m4a, .mp4, .webm, atau .ogg.",
+          "Unsupported format. Use .mp3, .wav, .m4a, .mp4, .webm, or .ogg."
+        );
+        setUploadAudioError(msg);
+        setToast({ ok: false, msg });
+        return;
+      }
+      if (file.size > MAX_MEETING_UPLOAD_BYTES) {
+        const msg = tr(
+          "ai.audioTooLarge",
+          "Ukuran berkas audio/video melebihi batas 100 MB.",
+          "Audio/video file exceeds the 100 MB limit."
+        );
+        setUploadAudioError(msg);
+        setToast({ ok: false, msg });
+        return;
+      }
+
+      setUploadAudioError(null);
+      setLastUploadedMeeting(null);
+      setUploadAudioStatus({ fileName: file.name, stage: "uploading", progress: 25 });
+
+      const progressTimer = window.setInterval(() => {
+        setUploadAudioStatus((prev) => {
+          if (!prev) return null;
+          if (prev.progress < 55) {
+            return { ...prev, progress: prev.progress + 10 };
+          }
+          return {
+            ...prev,
+            stage: "processing",
+            progress: Math.min(92, prev.progress + 4),
+          };
+        });
+      }, 900);
+
+      try {
+        const formData = new FormData();
+        const cleanedTitle = file.name.replace(/\.[^.]+$/, "").slice(0, 120);
+        formData.append("audio", file, file.name);
+        if (cleanedTitle) formData.append("sourceTitle", cleanedTitle);
+        formData.append("mode", "offline");
+        formData.append("lang", lang);
+        formData.append("autoCreate", "true");
+        formData.append("momStyle", selectedMomStyle);
+        if (selectedMeetingProjectId) formData.append("projectId", selectedMeetingProjectId);
+
+        const res = await fetch("/api/meeting", {
+          method: "POST",
+          body: formData,
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(
+            j?.error ||
+              tr(
+                "ai.audioUploadError",
+                "Gagal memproses rekaman audio/video.",
+                "Failed to process uploaded audio/video."
+              )
+          );
+        }
+
+        const meetingId = j.meetingId || j.id || "";
+        const meetingResult: MeetingResult = {
+          id: meetingId,
+          meetingId,
+          noteId: j.noteId || "",
+          title:
+            j.title ||
+            cleanedTitle ||
+            tr("ai.meetingNoteDefault", "Catatan Rapat", "Meeting Notes"),
+          summary: j.summary || "",
+          transcript: j.transcript || "",
+          sourceTitle: j.sourceTitle || cleanedTitle,
+          mode: j.mode === "online" ? "online" : "offline",
+          createdAt: j.createdAt || new Date().toISOString(),
+          duration: typeof j.duration === "number" ? j.duration : 0,
+          audioUrl: typeof j.audioUrl === "string" ? j.audioUrl : "",
+          segments: Array.isArray(j.segments) ? j.segments : [],
+          createdTasks: Array.isArray(j.createdTasks) ? j.createdTasks : [],
+          createdEvents: Array.isArray(j.createdEvents) ? j.createdEvents : [],
+          speakerLabels:
+            j.speakerLabels && typeof j.speakerLabels === "object" ? j.speakerLabels : undefined,
+          highlights: Array.isArray(j.highlights) ? j.highlights : undefined,
+          occupancy: Array.isArray(j.occupancy) ? j.occupancy : undefined,
+          momStyle: typeof j.momStyle === "string" ? j.momStyle : selectedMomStyle,
+          projectId: typeof j.projectId === "string" ? j.projectId : selectedMeetingProjectId || null,
+          language: typeof j.language === "string" ? j.language : undefined,
+          shareToken: typeof j.shareToken === "string" ? j.shareToken : null,
+          shareEnabled: typeof j.shareEnabled === "boolean" ? j.shareEnabled : false,
+        };
+
+        setSessionChats((prev) => [
+          ...prev,
+          {
+            id: makeClientId("meeting-upload"),
+            prompt: null,
+            triageData: null,
+            meetingData: meetingResult,
+          },
+        ]);
+        setLastUploadedMeeting({ meetingId, title: meetingResult.title });
+        setToast({
+          ok: true,
+          msg: tr(
+            "ai.audioUploadSuccess",
+            `Rekaman diproses (${meetingResult.createdTasks.length} tugas, ${meetingResult.createdEvents.length} jadwal).`,
+            `Recording processed (${meetingResult.createdTasks.length} tasks, ${meetingResult.createdEvents.length} schedules).`
+          ),
+        });
+        setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 120);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setUploadAudioError(msg);
+        setToast({ ok: false, msg });
+      } finally {
+        window.clearInterval(progressTimer);
+        setUploadAudioStatus(null);
+      }
+    },
+    [lang, selectedMeetingProjectId, selectedMomStyle, tr]
+  );
+
+  // M-06: Live bookmark helpers during recording
+  const handleAddLiveBookmark = useCallback(
+    (tag: "Decision" | "Action" | "Important") => {
+      const sec =
+        meetingStartMsRef.current > 0
+          ? Number(Math.max(0, (Date.now() - meetingStartMsRef.current) / 1000).toFixed(2))
+          : 0;
+      const item: MeetingHighlight = {
+        id: makeClientId("hl"),
+        sec,
+        tag,
+        note: bookmarkNoteInput.trim().slice(0, 300),
+      };
+      liveBookmarksRef.current = [...liveBookmarksRef.current, item];
+      setLiveBookmarks(liveBookmarksRef.current);
+      setBookmarkNoteInput("");
+      setToast({
+        ok: true,
+        msg: `${tag} [${formatElapsedClock(sec)}] ${tr("ai.bookmarkSaved", "ditandai.", "marked.")}`,
+      });
+    },
+    [bookmarkNoteInput, tr]
+  );
+
+  const handleRemoveLiveBookmark = useCallback((id: string) => {
+    liveBookmarksRef.current = liveBookmarksRef.current.filter((b) => b.id !== id);
+    setLiveBookmarks(liveBookmarksRef.current);
+  }, []);
+
+  // M-07: Live Q&A ("Tanya AI Tengah Rapat" / Cheat Mode)
+  const handleAskLiveQa = useCallback(
+    async (customQuestion?: string) => {
+      const q = (customQuestion ?? liveQaQuestion).trim();
+      if (q.length < 2 || liveQaLoading) return;
+      setLiveQaLoading(true);
+      if (!customQuestion) setLiveQaQuestion("");
+
+      try {
+        const res = await fetch("/api/meeting/live-qa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: q,
+            liveTranscript: meetingTranscriptRef.current || liveTranscript,
+            projectId: selectedMeetingProjectId || undefined,
+            lang,
+          }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(
+            j?.error ||
+              tr("ai.liveQaError", "Live Q&A gagal diproses.", "Live Q&A request failed.")
+          );
+        }
+        setLiveQaHistory((prev) => [
+          ...prev,
+          {
+            id: makeClientId("qa"),
+            question: q,
+            answer: typeof j.answer === "string" ? j.answer : "",
+            sources: Array.isArray(j.sources) ? j.sources : [],
+          },
+        ]);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setLiveQaHistory((prev) => [
+          ...prev,
+          {
+            id: makeClientId("qa-err"),
+            question: q,
+            answer: msg,
+            sources: [],
+            isError: true,
+          },
+        ]);
+      } finally {
+        setLiveQaLoading(false);
+      }
+    },
+    [lang, liveQaLoading, liveQaQuestion, liveTranscript, selectedMeetingProjectId, tr]
   );
 
   const transcribeSegmentBlob = useCallback((blob: Blob, segIdx: number, mimeType: string) => {
     const task = (async () => {
       try {
-        const r = await fetch("/api/stt?lang=multi", {
+        const r = await fetch("/api/stt?lang=multi&interim=true", {
           method: "POST",
           headers: { "Content-Type": mimeType || "audio/webm" },
           body: blob,
@@ -1291,7 +1687,7 @@ export default function AIAgentWorkspace() {
           segmentTimerRef.current = null;
         }
         const blob = new Blob(bagian, { type: mime || "audio/webm" });
-        if (blob.size > 3000) {
+        if (blob.size > 1200) {
           transcribeSegmentBlob(blob, segIdx, mime || "audio/webm");
         }
         resolveStopped();
@@ -1302,11 +1698,12 @@ export default function AIAgentWorkspace() {
 
       rec.start();
       mediaRecorderRef.current = rec;
+      const chunkMs = Math.max(1500, Math.min(6000, chunkIntervalMsRef.current || 2000));
       segmentTimerRef.current = setTimeout(() => {
         try {
           if (rec.state === "recording") rec.stop();
         } catch {}
-      }, 6000);
+      }, chunkMs);
     },
     [transcribeSegmentBlob]
   );
@@ -1329,7 +1726,21 @@ export default function AIAgentWorkspace() {
 
     setIsRecording(false);
     setRecordMode(null);
+    setLiveSttBadge("");
     setIsFinalizingTranscript(true);
+
+    if (wsMediaRecorderRef.current && wsMediaRecorderRef.current.state !== "inactive") {
+      try {
+        wsMediaRecorderRef.current.stop();
+      } catch {}
+    }
+    wsMediaRecorderRef.current = null;
+    if (liveSttWsRef.current) {
+      try {
+        liveSttWsRef.current.close();
+      } catch {}
+      liveSttWsRef.current = null;
+    }
 
     const rec = mediaRecorderRef.current;
     const waitStopped = currentRecStoppedRef.current;
@@ -1475,12 +1886,17 @@ export default function AIAgentWorkspace() {
     try {
       segmentSeqRef.current = 0;
       segmentsMapRef.current.clear();
+      wsFinalPartsRef.current = [];
       meetingTranscriptRef.current = "";
       fullAudioChunksRef.current = [];
       lastFullAudioBlobRef.current = null;
+      liveBookmarksRef.current = [];
+      setLiveBookmarks([]);
+      setBookmarkNoteInput("");
       setHasPendingAudio(false);
       setLiveTranscript("");
       setLastRecordedMode(null);
+      setLiveSttBadge("");
 
       let stream: MediaStream;
 
@@ -1633,7 +2049,114 @@ export default function AIAgentWorkspace() {
         }
       }
 
-      rekamSegmen(stream);
+      // M-02: Query /api/stt?mode=ws-config for WebSocket streaming or fast chunked interim STT
+      chunkIntervalMsRef.current = 2000;
+      let startedViaWs = false;
+      try {
+        const ctrl = new AbortController();
+        const cfgTimer = window.setTimeout(() => ctrl.abort(), 2500);
+        const cfgRes = await fetch(
+          `/api/stt?mode=ws-config&lang=${lang === "en" ? "en" : "multi"}`,
+          { signal: ctrl.signal }
+        );
+        window.clearTimeout(cfgTimer);
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json().catch(() => null);
+          const fallbackMs = Number(cfg?.fallbackChunkMs);
+          if (Number.isFinite(fallbackMs) && fallbackMs >= 1500 && fallbackMs <= 6000) {
+            chunkIntervalMsRef.current = fallbackMs;
+          }
+          if (
+            cfg?.wsSupported === true &&
+            typeof cfg.wsUrl === "string" &&
+            Array.isArray(cfg.subprotocol) &&
+            cfg.subprotocol.length > 0 &&
+            typeof WebSocket !== "undefined"
+          ) {
+            try {
+              const ws = new WebSocket(cfg.wsUrl, cfg.subprotocol as string[]);
+              liveSttWsRef.current = ws;
+              let fellBack = false;
+              const triggerFallback = () => {
+                if (fellBack || segStopRef.current) return;
+                fellBack = true;
+                if (wsMediaRecorderRef.current && wsMediaRecorderRef.current.state !== "inactive") {
+                  try {
+                    wsMediaRecorderRef.current.stop();
+                  } catch {}
+                }
+                wsMediaRecorderRef.current = null;
+                liveSttWsRef.current = null;
+                setLiveSttBadge(`${Math.round(chunkIntervalMsRef.current / 1000)}s STT`);
+                rekamSegmen(stream);
+              };
+
+              ws.addEventListener("open", () => {
+                if (segStopRef.current) {
+                  try {
+                    ws.close();
+                  } catch {}
+                  return;
+                }
+                const wsMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+                  ? "audio/webm;codecs=opus"
+                  : MediaRecorder.isTypeSupported("audio/webm")
+                  ? "audio/webm"
+                  : "";
+                try {
+                  const wsRec = new MediaRecorder(stream, wsMime ? { mimeType: wsMime } : undefined);
+                  wsRec.addEventListener("dataavailable", (ev) => {
+                    if (ev.data && ev.data.size > 0 && ws.readyState === WebSocket.OPEN) {
+                      ws.send(ev.data);
+                    }
+                  });
+                  wsRec.start(250);
+                  wsMediaRecorderRef.current = wsRec;
+                  setLiveSttBadge("Live WS");
+                } catch {
+                  triggerFallback();
+                }
+              });
+
+              ws.addEventListener("message", (ev) => {
+                try {
+                  const payload = JSON.parse(String(ev.data || "{}"));
+                  const altText = String(
+                    payload?.channel?.alternatives?.[0]?.transcript || ""
+                  ).trim();
+                  if (!altText) return;
+                  if (payload?.is_final) {
+                    wsFinalPartsRef.current.push(altText);
+                    const combined = wsFinalPartsRef.current.join(" ").trim();
+                    meetingTranscriptRef.current = combined;
+                    setLiveTranscript(combined);
+                  } else {
+                    const combined = [...wsFinalPartsRef.current, altText].join(" ").trim();
+                    setLiveTranscript(combined);
+                  }
+                } catch {
+                  // Ignore non-JSON control messages
+                }
+              });
+
+              ws.addEventListener("error", () => triggerFallback());
+              ws.addEventListener("close", () => {
+                if (!segStopRef.current) triggerFallback();
+              });
+              startedViaWs = true;
+            } catch {
+              startedViaWs = false;
+            }
+          }
+        }
+      } catch {
+        // Fallback to fast chunked interim STT below
+      }
+
+      if (!startedViaWs) {
+        setLiveSttBadge(`${Math.round(chunkIntervalMsRef.current / 1000)}s STT`);
+        rekamSegmen(stream);
+      }
     } catch (error: unknown) {
       cleanupRecordingMedia();
       const errName =
@@ -1875,6 +2398,7 @@ export default function AIAgentWorkspace() {
             }}
             className="p-2 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors"
             title={tr("ai.newChat", "Obrolan Baru", "New Chat")}
+            aria-label={tr("ai.newChat", "Obrolan Baru", "New Chat")}
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -1963,6 +2487,7 @@ export default function AIAgentWorkspace() {
                     }}
                     className="text-gray-400 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-1"
                     title={tr("ai.renameSession", "Ganti Nama", "Rename")}
+                    aria-label={tr("ai.renameSession", "Ganti Nama", "Rename")}
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
@@ -1971,6 +2496,7 @@ export default function AIAgentWorkspace() {
                     onClick={(e) => void handleDelete(item.id, e)}
                     className="text-gray-400 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 p-1"
                     title={tr("ai.deleteSession", "Hapus Obrolan", "Delete Chat")}
+                    aria-label={tr("ai.deleteSession", "Hapus Obrolan", "Delete Chat")}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -2009,7 +2535,15 @@ export default function AIAgentWorkspace() {
           dragDepthRef.current = 0;
           setIsDraggingOver(false);
           if (e.dataTransfer?.files?.length) {
-            void handleAttachFiles(e.dataTransfer.files);
+            const dropped = Array.from(e.dataTransfer.files);
+            const audioFiles = dropped.filter(isAudioVideoFile);
+            const docFiles = dropped.filter((f) => !isAudioVideoFile(f));
+            if (audioFiles.length > 0) {
+              void handleUploadAudioFile(audioFiles[0]);
+            }
+            if (docFiles.length > 0) {
+              void handleAttachFiles(docFiles);
+            }
           }
         }}
       >
@@ -2019,12 +2553,12 @@ export default function AIAgentWorkspace() {
             <p className="text-sm font-bold text-blue-800 dark:text-blue-200">
               {tr(
                 "ai.dropFilesPrompt",
-                "Lepas berkas atau gambar di sini untuk dilampirkan",
-                "Drop files or images here to attach"
+                "Lepas dokumen/gambar untuk dilampirkan, atau audio/video untuk langsung jadi Notulen",
+                "Drop docs/images to attach, or audio/video to generate Meeting Notes"
               )}
             </p>
             <p className="text-xs text-blue-600/80 dark:text-slate-400">
-              PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, LOG, PNG, JPG, WEBP
+              MP3, WAV, M4A, MP4, WEBM, OGG • PDF, DOCX, XLSX, PPTX, TXT, PNG, JPG
             </p>
           </div>
         )}
@@ -2034,6 +2568,7 @@ export default function AIAgentWorkspace() {
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
             className="p-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-300 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 shadow-sm transition-colors"
             title={tr("ai.toggleSidebar", "Tutup/Buka Sidebar", "Toggle Sidebar")}
+            aria-label={tr("ai.toggleSidebar", "Tutup/Buka Sidebar", "Toggle Sidebar")}
           >
             {isSidebarOpen ? (
               <PanelLeftClose className="w-5 h-5" />
@@ -2097,6 +2632,162 @@ export default function AIAgentWorkspace() {
                     "Offline Meeting (Mic)"
                   )}
                 </button>
+              </div>
+
+              {/* M-04 & M-08: Pre-Recording Project & MoM Style Selectors */}
+              <div className="mt-5 w-full max-w-lg rounded-2xl border border-gray-200 dark:border-slate-700/80 bg-gray-50/80 dark:bg-slate-800/60 p-3.5 text-left space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="welcome-meeting-project"
+                      className="flex items-center gap-1 text-[11px] font-bold text-gray-600 dark:text-slate-300 mb-1"
+                    >
+                      <FolderKanban className="w-3.5 h-3.5 text-blue-500 dark:text-blue-400" />
+                      {tr("ai.targetProject", "Target Proyek (Opsional)", "Target Project (Optional)")}
+                    </label>
+                    <select
+                      id="welcome-meeting-project"
+                      value={selectedMeetingProjectId}
+                      onChange={(e) => setSelectedMeetingProjectId(e.target.value)}
+                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-xs text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">
+                        {tr("ai.personalProjectOpt", "— Pribadi (Tanpa Proyek) —", "— Personal (No Project) —")}
+                      </option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="welcome-mom-style"
+                      className="flex items-center gap-1 text-[11px] font-bold text-gray-600 dark:text-slate-300 mb-1"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400" />
+                      {tr("ai.momStyleLabel", "Gaya Ringkasan (MoM)", "Summary Style (MoM)")}
+                    </label>
+                    <select
+                      id="welcome-mom-style"
+                      value={selectedMomStyle}
+                      onChange={(e) => setSelectedMomStyle(e.target.value as MomStyle)}
+                      className="w-full rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-xs text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      {MOM_STYLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {lang === "en" ? opt.labelEn : opt.labelId}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* M-05: Drag-and-Drop Audio/Video Upload Dropzone */}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={tr(
+                    "ai.uploadAudioAria",
+                    "Unggah atau seret berkas audio atau video rapat",
+                    "Upload or drag and drop meeting audio or video file"
+                  )}
+                  onClick={() => {
+                    if (!uploadAudioStatus) audioUploadInputRef.current?.click();
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !uploadAudioStatus) {
+                      e.preventDefault();
+                      audioUploadInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsAudioDropActive(true);
+                  }}
+                  onDragLeave={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsAudioDropActive(false);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsAudioDropActive(false);
+                    const file = e.dataTransfer?.files?.[0];
+                    if (file) void handleUploadAudioFile(file);
+                  }}
+                  className={`rounded-xl border-2 border-dashed p-3.5 text-center transition-colors cursor-pointer ${
+                    isAudioDropActive
+                      ? "border-blue-500 bg-blue-50/80 dark:bg-blue-950/40"
+                      : "border-gray-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/60 hover:border-blue-400 dark:hover:border-blue-500"
+                  }`}
+                >
+                  <div className="flex flex-col items-center gap-1.5">
+                    {uploadAudioStatus ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin text-blue-600 dark:text-blue-400" />
+                        <p className="text-xs font-bold text-gray-800 dark:text-slate-100 truncate max-w-full">
+                          {uploadAudioStatus.stage === "uploading"
+                            ? tr("ai.uploadingAudio", "Mengunggah", "Uploading")
+                            : tr("ai.transcribingAudio", "Mentranskrip & meringkas", "Transcribing & summarizing")}{" "}
+                          {uploadAudioStatus.fileName}…
+                        </p>
+                        <div className="w-full max-w-xs h-1.5 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
+                          <div
+                            className="h-full bg-blue-600 dark:bg-blue-400 transition-all duration-300"
+                            style={{ width: `${uploadAudioStatus.progress}%` }}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                        <p className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                          {tr(
+                            "ai.dropAudioPrompt",
+                            "Seret & lepas rekaman rapat atau klik untuk unggah",
+                            "Drag & drop a meeting recording or click to upload"
+                          )}
+                        </p>
+                        <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                          .mp3, .wav, .m4a, .mp4, .webm, .ogg (maks 100 MB)
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {uploadAudioError && (
+                  <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span className="flex-1">{uploadAudioError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setUploadAudioError(null)}
+                      aria-label={tr("common.close", "Tutup", "Close")}
+                      className="p-0.5 rounded hover:bg-red-100 dark:hover:bg-red-900/50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {lastUploadedMeeting && lastUploadedMeeting.meetingId && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+                    <span className="truncate font-semibold">{lastUploadedMeeting.title}</span>
+                    <Link
+                      href={`/dashboard/notes?meetingId=${encodeURIComponent(lastUploadedMeeting.meetingId)}`}
+                      className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+                    >
+                      {tr("ai.openSavedNotulen", "Buka Notulen", "Open Notulen")}
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -2200,7 +2891,28 @@ export default function AIAgentWorkspace() {
                         <p className="text-sm font-bold text-gray-800 dark:text-slate-100 mb-1">
                           {tr("ai.meetingBotLabel", "LockIn Meeting AI", "LockIn Meeting AI")}
                         </p>
-                        <MeetingSummaryCard data={chat.meetingData} lang={lang} tr={tr} />
+                        <MeetingSummaryCard
+                          data={chat.meetingData}
+                          lang={lang}
+                          tr={tr}
+                          onRecordUpdated={(updated) => {
+                            setSessionChats((prev) =>
+                              prev.map((entry) =>
+                                entry.id === chat.id && entry.meetingData
+                                  ? {
+                                      ...entry,
+                                      meetingData: {
+                                        ...entry.meetingData,
+                                        ...updated,
+                                        noteId: updated.noteId ?? entry.meetingData.noteId,
+                                        meetingId: updated.id || entry.meetingData.meetingId,
+                                      },
+                                    }
+                                  : entry
+                              )
+                            );
+                          }}
+                        />
                       </div>
                     </div>
                   )}
@@ -2241,6 +2953,31 @@ export default function AIAgentWorkspace() {
                 </div>
               )}
 
+              {uploadAudioStatus && (
+                <div className="flex gap-4">
+                  <div className="shrink-0 w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center text-white">
+                    <UploadCloud className="w-4 h-4" />
+                  </div>
+                  <div className="flex flex-col gap-2 text-gray-700 dark:text-slate-200 bg-indigo-50/60 dark:bg-indigo-950/40 p-4 rounded-2xl rounded-tl-none border border-indigo-200 dark:border-indigo-800/70 w-full max-w-md text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-600 dark:text-indigo-400 shrink-0" />
+                      <span className="truncate">
+                        {uploadAudioStatus.stage === "uploading"
+                          ? tr("ai.uploadingAudio", "Mengunggah", "Uploading")
+                          : tr("ai.transcribingAudio", "Mentranskrip & meringkas", "Transcribing & summarizing")}{" "}
+                        {uploadAudioStatus.fileName}…
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-indigo-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 dark:bg-indigo-400 transition-all duration-300"
+                        style={{ width: `${uploadAudioStatus.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {isLoadingDeepLink && (
                 <div className="flex gap-4">
                   <div className="shrink-0 w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white">
@@ -2265,110 +3002,361 @@ export default function AIAgentWorkspace() {
         {/* INPUT AREA + LIVE TRANSCRIPT PILL/DRAWER */}
         <div className="px-6 pb-5 pt-6 bg-gradient-to-t from-white via-white to-transparent dark:from-slate-900 dark:via-slate-900 dark:to-transparent absolute bottom-0 left-0 w-full">
           <div className="max-w-3xl mx-auto space-y-2.5">
-            {showTranscriptBar && (
-              <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50/95 dark:bg-slate-800/95 backdrop-blur px-4 py-2.5 shadow-sm flex items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  {isFinalizingTranscript || isSavingMeeting ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                  ) : isRecording ? (
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0 mt-1" />
-                  ) : (
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 mt-1" />
-                  )}
+            {/* M-07: Collapsible Live Q&A ("Tanya AI Tengah Rapat" / Cheat Mode) Drawer */}
+            {isLiveQaOpen && showTranscriptBar && (
+              <div
+                role="region"
+                aria-label={tr("ai.liveQaTitle", "Tanya AI Tengah Rapat", "Ask AI Live During Meeting")}
+                className="rounded-2xl border border-indigo-200 dark:border-indigo-800/80 bg-white/95 dark:bg-slate-900/95 backdrop-blur p-3.5 shadow-lg space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 shrink-0">
+                      <HelpCircle className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-800 dark:text-slate-100 truncate">
+                        {tr("ai.liveQaTitle", "Tanya AI Tengah Rapat", "Live Meeting Q&A Copilot")}
+                      </p>
+                      <p className="text-[10px] text-gray-500 dark:text-slate-400 truncate">
+                        {tr(
+                          "ai.liveQaSub",
+                          "Jawab instan dari transkrip aktif & catatan proyek tanpa menghentikan rekaman",
+                          "Instant answers from live transcript & project notes without stopping recording"
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsLiveQaOpen(false)}
+                    aria-label={tr("ai.closeLiveQa", "Tutup panel Tanya AI", "Close Live Q&A panel")}
+                    className="p-1 rounded-lg text-gray-400 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-600 dark:text-slate-300">
-                      <span>{recordingModeLabel}</span>
-                      {activeMeetingSourceName &&
-                        (recordMode === "online" ||
-                          lastRecordedMode === "online" ||
-                          recordMode === "screen" ||
-                          lastRecordedMode === "screen") && (
-                          <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 font-medium text-gray-500 dark:text-slate-400 max-w-[200px] truncate">
-                            {activeMeetingSourceName}
+                {/* Quick suggestion chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    tr("ai.qaChip1", "Apa poin utama sejauh ini?", "What are the key points so far?"),
+                    tr("ai.qaChip2", "Ada keputusan atau tugas?", "Any decisions or action items?"),
+                    tr("ai.qaChip3", "Rangkum dalam 3 poin singkat", "Summarize in 3 short bullets"),
+                  ].map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={liveQaLoading}
+                      onClick={() => void handleAskLiveQa(chip)}
+                      className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Q&A Answer History */}
+                {liveQaHistory.length > 0 && (
+                  <div className="max-h-48 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                    {liveQaHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`rounded-xl border p-2.5 space-y-1.5 text-xs ${
+                          item.isError
+                            ? "bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/70 text-red-700 dark:text-red-300"
+                            : "bg-gray-50 dark:bg-slate-800/80 border-gray-200 dark:border-slate-700 text-gray-800 dark:text-slate-100"
+                        }`}
+                      >
+                        <p className="font-bold text-indigo-700 dark:text-indigo-300">
+                          Q: {item.question}
+                        </p>
+                        <p className="whitespace-pre-wrap leading-relaxed">{item.answer}</p>
+                        {item.sources.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1 pt-1">
+                            <span className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase">
+                              {tr("ai.sourcesLabel", "Sumber:", "Sources:")}
+                            </span>
+                            {item.sources.map((src, sIdx) => (
+                              <span
+                                key={`${src.kind}-${src.id || sIdx}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300"
+                              >
+                                <span className="uppercase text-[9px] font-bold text-indigo-500 dark:text-indigo-400">
+                                  {src.kind}
+                                </span>
+                                <span className="truncate max-w-[150px]">{src.title}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Question Input */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={liveQaQuestion}
+                    onChange={(e) => setLiveQaQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleAskLiveQa();
+                      }
+                    }}
+                    disabled={liveQaLoading}
+                    placeholder={tr(
+                      "ai.liveQaPlaceholder",
+                      "Tanya sesuatu tentang rapat atau proyek ini...",
+                      "Ask anything about this meeting or project..."
+                    )}
+                    className="flex-1 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-3 py-2 text-xs text-gray-800 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={liveQaLoading || liveQaQuestion.trim().length < 2}
+                    onClick={() => void handleAskLiveQa()}
+                    aria-label={tr("ai.sendLiveQa", "Kirim pertanyaan Live Q&A", "Send Live Q&A question")}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {liveQaLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    {tr("ai.askBtn", "Tanya", "Ask")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {showTranscriptBar && (
+              <div className="rounded-2xl border border-gray-200 dark:border-slate-700 bg-gray-50/95 dark:bg-slate-800/95 backdrop-blur px-4 py-2.5 shadow-sm space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    {isFinalizingTranscript || isSavingMeeting ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                    ) : isRecording ? (
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0 mt-1" />
+                    ) : (
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 mt-1" />
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-600 dark:text-slate-300">
+                        <span>{recordingModeLabel}</span>
+                        {isRecording && liveSttBadge && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
+                            <Zap className="w-2.5 h-2.5" />
+                            {liveSttBadge}
                           </span>
                         )}
-                      {isFinalizingTranscript && (
-                        <span className="text-blue-600 dark:text-blue-400">
-                          •{" "}
-                          {tr(
-                            "ai.finalizingAudio",
-                            "Menyelesaikan segmen akhir…",
-                            "Finalizing final audio…"
+                        {activeMeetingSourceName &&
+                          (recordMode === "online" ||
+                            lastRecordedMode === "online" ||
+                            recordMode === "screen" ||
+                            lastRecordedMode === "screen") && (
+                            <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 font-medium text-gray-500 dark:text-slate-400 max-w-[200px] truncate">
+                              {activeMeetingSourceName}
+                            </span>
                           )}
-                        </span>
-                      )}
-                      {isSavingMeeting && (
-                        <span className="text-blue-600 dark:text-blue-400">
-                          •{" "}
-                          {tr(
-                            "ai.processingMeeting",
-                            "Menyimpan ke Notes & mendeteksi tugas/jadwal…",
-                            "Saving to Notes & detecting tasks/schedules…"
-                          )}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-700 dark:text-slate-200 line-clamp-2 mt-0.5 leading-relaxed">
-                      {liveTranscript ||
-                        tr(
-                          "ai.listeningPlaceholder",
-                          "Mendengarkan suara rapat (transkrip muncul per segmen)…",
-                          "Listening to speech (live transcript appears per segment)…"
+                        {isFinalizingTranscript && (
+                          <span className="text-blue-600 dark:text-blue-400">
+                            •{" "}
+                            {tr(
+                              "ai.finalizingAudio",
+                              "Menyelesaikan segmen akhir…",
+                              "Finalizing final audio…"
+                            )}
+                          </span>
                         )}
-                    </p>
+                        {isSavingMeeting && (
+                          <span className="text-blue-600 dark:text-blue-400">
+                            •{" "}
+                            {tr(
+                              "ai.processingMeeting",
+                              "Menyimpan ke Notes & mendeteksi tugas/jadwal…",
+                              "Saving to Notes & detecting tasks/schedules…"
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-700 dark:text-slate-200 line-clamp-2 mt-0.5 leading-relaxed">
+                        {liveTranscript ||
+                          tr(
+                            "ai.listeningPlaceholder",
+                            "Mendengarkan suara rapat (transkrip muncul per segmen)…",
+                            "Listening to speech (live transcript appears per segment)…"
+                          )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {/* M-07: Live Q&A Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setIsLiveQaOpen((v) => !v)}
+                      aria-expanded={isLiveQaOpen}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                        isLiveQaOpen
+                          ? "bg-indigo-600 text-white border-indigo-600"
+                          : "bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60"
+                      }`}
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                      {tr("ai.liveQaBtn", "Tanya AI", "Ask AI")}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void simpanTranskrip()}
+                      disabled={
+                        isSavingMeeting ||
+                        isFinalizingTranscript ||
+                        (!isRecording && !hasPendingAudio && !(liveTranscript || inputText).trim())
+                      }
+                      title={tr("ai.saveTranscript", "Simpan ke Notes", "Save to Notes")}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 text-white disabled:text-gray-500 dark:disabled:text-slate-400 transition-colors cursor-pointer"
+                    >
+                      {tr("common.save", "Simpan", "Save")}
+                    </button>
+
+                    {isRecording ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleStopRecording()}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer"
+                      >
+                        <StopCircle className="w-3.5 h-3.5" />
+                        {tr("ai.stopBtn", "Stop", "Stop")}
+                      </button>
+                    ) : (
+                      !isFinalizingTranscript &&
+                      !isSavingMeeting && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            meetingTranscriptRef.current = "";
+                            segmentsMapRef.current.clear();
+                            lastFullAudioBlobRef.current = null;
+                            liveBookmarksRef.current = [];
+                            setLiveBookmarks([]);
+                            setHasPendingAudio(false);
+                            setLiveTranscript("");
+                            setLastRecordedMode(null);
+                            setIsLiveQaOpen(false);
+                          }}
+                          aria-label={tr(
+                            "ai.dismissTranscript",
+                            "Tutup pratinjau transkrip",
+                            "Dismiss transcript preview"
+                          )}
+                          className="p-1.5 rounded-lg text-gray-400 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-200/70 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void simpanTranskrip()}
-                    disabled={
-                      isSavingMeeting ||
-                      isFinalizingTranscript ||
-                      (!isRecording && !hasPendingAudio && !(liveTranscript || inputText).trim())
-                    }
-                    title={tr("ai.saveTranscript", "Simpan ke Notes", "Save to Notes")}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 text-white disabled:text-gray-500 dark:disabled:text-slate-400 transition-colors"
+                {/* M-04 & M-08: Compact Project & MoM Style bar during recording/before save */}
+                <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-gray-200/70 dark:border-slate-700/70">
+                  <select
+                    aria-label={tr("ai.targetProject", "Target Proyek", "Target Project")}
+                    value={selectedMeetingProjectId}
+                    onChange={(e) => setSelectedMeetingProjectId(e.target.value)}
+                    className="rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-gray-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
-                    {tr("common.save", "Simpan", "Save")}
-                  </button>
+                    <option value="">
+                      {tr("ai.personalProjectShort", "Proyek: Pribadi", "Project: Personal")}
+                    </option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
 
-                  {isRecording ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleStopRecording()}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition-colors"
-                    >
-                      <StopCircle className="w-3.5 h-3.5" />
-                      {tr("ai.stopBtn", "Stop", "Stop")}
-                    </button>
-                  ) : (
-                    !isFinalizingTranscript &&
-                    !isSavingMeeting && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          meetingTranscriptRef.current = "";
-                          segmentsMapRef.current.clear();
-                          lastFullAudioBlobRef.current = null;
-                          setHasPendingAudio(false);
-                          setLiveTranscript("");
-                          setLastRecordedMode(null);
+                  <select
+                    aria-label={tr("ai.momStyleLabel", "Gaya Ringkasan (MoM)", "Summary Style (MoM)")}
+                    value={selectedMomStyle}
+                    onChange={(e) => setSelectedMomStyle(e.target.value as MomStyle)}
+                    className="rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-2 py-1 text-[11px] font-medium text-gray-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    {MOM_STYLE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        MoM: {lang === "en" ? opt.labelEn : opt.labelId}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* M-06: Live Bookmark Tag Buttons while recording */}
+                  {isRecording && (
+                    <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[220px]">
+                      <input
+                        type="text"
+                        value={bookmarkNoteInput}
+                        onChange={(e) => setBookmarkNoteInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddLiveBookmark("Important");
+                          }
                         }}
-                        aria-label={tr(
-                          "ai.dismissTranscript",
-                          "Tutup pratinjau transkrip",
-                          "Dismiss transcript preview"
-                        )}
-                        className="p-1.5 rounded-lg text-gray-400 dark:text-slate-400 hover:text-gray-700 dark:hover:text-slate-200 hover:bg-gray-200/70 dark:hover:bg-slate-700 transition-colors"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    )
+                        placeholder={tr("ai.bookmarkNotePh", "Catatan momen (opsional)...", "Bookmark note (optional)...")}
+                        className="flex-1 min-w-[120px] rounded-lg bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 px-2 py-1 text-[11px] text-gray-800 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      {LIVE_BOOKMARK_TAGS.map((b) => (
+                        <button
+                          key={b.tag}
+                          type="button"
+                          onClick={() => handleAddLiveBookmark(b.tag)}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                            b.tag === "Decision"
+                              ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
+                              : b.tag === "Action"
+                              ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800/70 hover:bg-blue-100 dark:hover:bg-blue-900/60"
+                              : "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-900/60"
+                          }`}
+                        >
+                          <Bookmark className="w-3 h-3" />
+                          {lang === "en" ? b.labelEn : b.labelId}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
+
+                {/* Live Bookmarks Preview Chips */}
+                {liveBookmarks.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    {liveBookmarks.map((bm) => (
+                      <span
+                        key={bm.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-200"
+                      >
+                        <span className="font-mono text-blue-600 dark:text-blue-400">
+                          [{formatElapsedClock(bm.sec)}]
+                        </span>
+                        <span className="font-bold">{bm.tag}</span>
+                        {bm.note && <span className="truncate max-w-[120px]">— {bm.note}</span>}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLiveBookmark(bm.id)}
+                          aria-label={tr("ai.removeBookmark", "Hapus penanda", "Remove bookmark")}
+                          className="ml-0.5 text-gray-400 hover:text-red-500 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2439,14 +3427,27 @@ export default function AIAgentWorkspace() {
                   e.target.value = "";
                 }}
               />
+              <input
+                ref={audioUploadInputRef}
+                type="file"
+                accept={AUDIO_VIDEO_ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void handleUploadAudioFile(file);
+                  e.target.value = "";
+                }}
+              />
 
-              {/* Satu tombol menu: rekam layar, rapat online, lampirkan berkas */}
+              {/* Satu tombol menu: rekam layar, rapat online, unggah rekaman, lampirkan berkas */}
               <div className="relative" ref={menuAksesRef}>
                 <button
                   type="button"
                   onClick={() => setMenuAkses((v) => !v)}
                   disabled={isProcessing}
                   title={tr("ai.quickAccess", "Akses cepat", "Quick actions")}
+                  aria-label={tr("ai.quickAccess", "Akses cepat", "Quick actions")}
+                  aria-expanded={menuAkses}
                   className="p-2.5 rounded-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
                 >
                   <Plus className="w-5 h-5" />
@@ -2463,6 +3464,23 @@ export default function AIAgentWorkspace() {
                     >
                       <Paperclip className="w-4 h-4 text-gray-500 dark:text-slate-400" />
                       {tr("ai.attachFile", "Lampirkan berkas / gambar", "Attach file / image")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(uploadAudioStatus)}
+                      onClick={() => {
+                        setMenuAkses(false);
+                        setUploadAudioError(null);
+                        setIsUploadModalOpen(true);
+                      }}
+                      className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 flex items-center gap-2.5 transition-colors disabled:opacity-50"
+                    >
+                      <UploadCloud className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                      {tr(
+                        "ai.uploadAudioMenu",
+                        "Unggah Rekaman Audio/Video",
+                        "Upload Audio/Video Recording"
+                      )}
                     </button>
                     <button
                       type="button"
@@ -2536,6 +3554,11 @@ export default function AIAgentWorkspace() {
                     ? tr("ai.stopRecord", "Hentikan Rekaman", "Stop Recording")
                     : tr("ai.recordMic", "Rekam Mic", "Record Mic")
                 }
+                aria-label={
+                  isRecording
+                    ? tr("ai.stopRecord", "Hentikan Rekaman", "Stop Recording")
+                    : tr("ai.recordMic", "Rekam Mic", "Record Mic")
+                }
                 className={`p-2.5 rounded-full transition-colors ${
                   isRecording
                     ? "bg-red-100 dark:bg-red-950/70 text-red-600 dark:text-red-400 ring-2 ring-red-400 dark:ring-red-600"
@@ -2586,6 +3609,195 @@ export default function AIAgentWorkspace() {
           </div>
         </div>
       </div>
+
+      {/* M-05: Audio/Video Meeting Upload Modal */}
+      {isUploadModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr(
+            "ai.uploadAudioModalTitle",
+            "Unggah Rekaman Audio atau Video Rapat",
+            "Upload Meeting Audio or Video Recording"
+          )}
+          onClick={() => {
+            if (!uploadAudioStatus) setIsUploadModalOpen(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300">
+                  <UploadCloud className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
+                    {tr("ai.uploadAudioModalTitle", "Unggah Rekaman Rapat", "Upload Meeting Recording")}
+                  </h3>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    {tr(
+                      "ai.uploadAudioModalSub",
+                      "Otomatis ditranskrip, diringkas, dan dideteksi tugas serta jadwalnya.",
+                      "Automatically transcribed, summarized, with tasks & schedules extracted."
+                    )}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(uploadAudioStatus)}
+                onClick={() => setIsUploadModalOpen(false)}
+                aria-label={tr("common.close", "Tutup", "Close")}
+                className="p-1.5 rounded-lg text-gray-400 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  htmlFor="modal-meeting-project"
+                  className="block text-[11px] font-bold text-gray-600 dark:text-slate-300 mb-1"
+                >
+                  {tr("ai.targetProject", "Target Proyek (Opsional)", "Target Project (Optional)")}
+                </label>
+                <select
+                  id="modal-meeting-project"
+                  value={selectedMeetingProjectId}
+                  onChange={(e) => setSelectedMeetingProjectId(e.target.value)}
+                  disabled={Boolean(uploadAudioStatus)}
+                  className="w-full rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-xs text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                >
+                  <option value="">
+                    {tr("ai.personalProjectOpt", "— Pribadi (Tanpa Proyek) —", "— Personal (No Project) —")}
+                  </option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="modal-mom-style"
+                  className="block text-[11px] font-bold text-gray-600 dark:text-slate-300 mb-1"
+                >
+                  {tr("ai.momStyleLabel", "Gaya Ringkasan (MoM)", "Summary Style (MoM)")}
+                </label>
+                <select
+                  id="modal-mom-style"
+                  value={selectedMomStyle}
+                  onChange={(e) => setSelectedMomStyle(e.target.value as MomStyle)}
+                  disabled={Boolean(uploadAudioStatus)}
+                  className="w-full rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 px-2.5 py-2 text-xs text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500"
+                >
+                  {MOM_STYLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {lang === "en" ? opt.labelEn : opt.labelId}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              aria-label={tr("ai.pickAudioFile", "Pilih berkas audio atau video", "Choose audio or video file")}
+              onClick={() => {
+                if (!uploadAudioStatus) audioUploadInputRef.current?.click();
+              }}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && !uploadAudioStatus) {
+                  e.preventDefault();
+                  audioUploadInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsAudioDropActive(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsAudioDropActive(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsAudioDropActive(false);
+                const file = e.dataTransfer?.files?.[0];
+                if (file) void handleUploadAudioFile(file);
+              }}
+              className={`rounded-2xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
+                isAudioDropActive
+                  ? "border-violet-500 bg-violet-50/80 dark:bg-violet-950/40"
+                  : "border-gray-300 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-800/60 hover:border-violet-400 dark:hover:border-violet-500"
+              }`}
+            >
+              {uploadAudioStatus ? (
+                <div className="space-y-2">
+                  <Loader2 className="w-7 h-7 animate-spin text-violet-600 dark:text-violet-400 mx-auto" />
+                  <p className="text-xs font-bold text-gray-800 dark:text-slate-100">
+                    {uploadAudioStatus.stage === "uploading"
+                      ? tr("ai.uploadingAudio", "Mengunggah", "Uploading")
+                      : tr("ai.transcribingAudio", "Mentranskrip & meringkas", "Transcribing & summarizing")}{" "}
+                    {uploadAudioStatus.fileName}…
+                  </p>
+                  <div className="w-full max-w-xs mx-auto h-2 rounded-full bg-gray-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className="h-full bg-violet-600 dark:bg-violet-400 transition-all duration-300"
+                      style={{ width: `${uploadAudioStatus.progress}%` }}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <UploadCloud className="w-7 h-7 text-violet-600 dark:text-violet-400 mx-auto" />
+                  <p className="text-xs font-bold text-gray-800 dark:text-slate-100">
+                    {tr(
+                      "ai.dropAudioPrompt",
+                      "Seret & lepas rekaman rapat atau klik untuk unggah",
+                      "Drag & drop a meeting recording or click to upload"
+                    )}
+                  </p>
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                    .mp3, .wav, .m4a, .mp4, .webm, .ogg (maks 100 MB)
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {uploadAudioError && (
+              <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{uploadAudioError}</span>
+              </div>
+            )}
+
+            {lastUploadedMeeting && lastUploadedMeeting.meetingId && (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200">
+                <span className="truncate font-semibold">{lastUploadedMeeting.title}</span>
+                <Link
+                  href={`/dashboard/notes?meetingId=${encodeURIComponent(lastUploadedMeeting.meetingId)}`}
+                  onClick={() => setIsUploadModalOpen(false)}
+                  className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 hover:underline shrink-0"
+                >
+                  {tr("ai.openSavedNotulen", "Buka Notulen", "Open Notulen")}
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <MeetingSourcePicker
         open={isSourcePickerOpen}

@@ -13,6 +13,21 @@ import { PayloadTooLargeError } from "@/lib/read-body";
 // Satu sumber prompt & orkestrasi konteks AI untuk semua jalur (pill/voice dan AI Agent/chat),
 // supaya hasilnya konsisten dengan semua fitur LockIn.
 
+export type KonteksMeetingSnippet = {
+  id: string;
+  title: string;
+  date: string;
+  snippet: string;
+  source: "meeting" | "note";
+  score: number;
+};
+
+export type LoadAiUserContextOpts = {
+  lang?: "id" | "en";
+  riwayat?: string;
+  queryHint?: string;
+};
+
 export type Konteks = {
   waktu: string;
   lang?: "id" | "en";
@@ -24,6 +39,7 @@ export type Konteks = {
   keuangan?: { masuk: number; keluar: number; perKategori?: { nama: string; total: number }[] };
   anggotaProject?: string[];
   catatanTerakhir?: string[];
+  rapatRelevan?: KonteksMeetingSnippet[];
   hitung?: { tugasTerbuka?: number; acaraMendatang?: number; masukBulanIni?: number; keluarBulanIni?: number };
 };
 
@@ -125,6 +141,15 @@ export function bangunPrompt(teks: string, k: Konteks) {
     .join("\n");
 
   const sanitizedUserText = teks.replace(/"""/g, "'''").replace(/"/g, "'");
+  const relevantContextLines = (k.rapatRelevan || [])
+    .slice(0, 5)
+    .map((m) => {
+      const safeTitle = m.title.replace(/"""/g, "'''");
+      const safeSnippet = m.snippet.replace(/"""/g, "'''");
+      const tag = m.source === "meeting" ? "Meeting" : "Note";
+      return `- [${m.date} · ${tag}] ${safeTitle}: ${safeSnippet}`;
+    })
+    .join("\n");
 
   return `You are "LockIn AI", a helpful conversational productivity assistant (like Siri / Gemini) integrated with the LockIn app. You can BOTH hold natural helpful conversations AND convert explicit user action requests into structured JSON items.
 
@@ -147,6 +172,8 @@ Exact counts (USE THESE exact numbers when asked for totals, do NOT recount manu
 - expense this month: ${k.hitung?.keluarBulanIni ?? 0}
 Expenses by category: ${(k.keuangan?.perKategori || []).map((x) => x.nama + " " + x.total).join(" · ") || "none"}
 Recent notes: ${(k.catatanTerakhir || []).join(" · ") || "none"}
+Relevant historical meetings & notes (Konteks rapat & catatan terkait):
+${relevantContextLines || "- none"}
 
 [KEMAMPUAN APLIKASI — answer using these facts when asked about LockIn features]
 - Dynamic Island / Pill (Ctrl+Space): voice or quick text commands -> tasks, schedules, finance records, saving targets, and conversational Q&A.
@@ -191,14 +218,335 @@ User message:
 """${sanitizedUserText}"""`;
 }
 
+const RAG_STOPWORDS = new Set([
+  "yang", "dan", "atau", "dengan", "untuk", "dari", "pada", "dalam", "ini", "itu",
+  "ada", "apa", "apakah", "kapan", "siapa", "dimana", "bagaimana", "gimana", "kenapa",
+  "mengapa", "bisa", "tolong", "coba", "saya", "aku", "kamu", "kita", "kami", "mereka",
+  "the", "and", "for", "with", "from", "into", "this", "that", "these", "those",
+  "what", "when", "where", "who", "why", "how", "are", "was", "were", "have", "has",
+  "had", "can", "could", "would", "should", "please", "about", "tell", "show",
+]);
+
+const RAG_MEETING_MARKER_RE = /<!--\s*lockin-meeting:([a-zA-Z0-9_-]+)\s*-->/g;
+const RAG_DATA_IMAGE_RE = /!\[[^\]]*\]\(data:image\/[^)]+\)/g;
+
+function tokenizeRagQuery(queryHint: string): string[] {
+  const clean = String(queryHint || "").toLowerCase().trim();
+  if (!clean) return [];
+  const matches = clean.match(/[\p{L}\p{N}]+/gu) || [];
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const raw of matches) {
+    if (raw.length < 2 || RAG_STOPWORDS.has(raw) || seen.has(raw)) continue;
+    seen.add(raw);
+    tokens.push(raw);
+  }
+  // Prefer longer, more specific tokens first for DB pre-filtering.
+  return tokens.sort((a, b) => b.length - a.length).slice(0, 16);
+}
+
+function cleanRagText(raw: string | null | undefined): string {
+  return String(raw || "")
+    .replace(RAG_MEETING_MARKER_RE, " ")
+    .replace(RAG_DATA_IMAGE_RE, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extractMatchingSnippet(
+  primary: string,
+  secondary: string,
+  tokens: string[],
+  maxLen = 300,
+): string {
+  const cleanPrimary = cleanRagText(primary);
+  const cleanSecondary = cleanRagText(secondary);
+
+  const pickWindow = (source: string, budget: number): string => {
+    if (!source) return "";
+    if (source.length <= budget) return source;
+    const lower = source.toLowerCase();
+    let bestIdx = -1;
+    for (const tok of tokens) {
+      const idx = lower.indexOf(tok);
+      if (idx >= 0 && (bestIdx < 0 || idx < bestIdx)) {
+        bestIdx = idx;
+      }
+    }
+    if (bestIdx < 0) return `${source.slice(0, budget - 1).trimEnd()}…`;
+    const start = Math.max(0, bestIdx - Math.floor(budget * 0.3));
+    const end = Math.min(source.length, start + budget);
+    const prefix = start > 0 ? "…" : "";
+    const suffix = end < source.length ? "…" : "";
+    return `${prefix}${source.slice(start, end).trim()}${suffix}`;
+  };
+
+  if (!cleanPrimary && !cleanSecondary) return "";
+  if (!cleanPrimary) return pickWindow(cleanSecondary, maxLen);
+  if (!cleanSecondary || tokens.length === 0) return pickWindow(cleanPrimary, maxLen);
+
+  const primaryLower = cleanPrimary.toLowerCase();
+  const secondaryLower = cleanSecondary.toLowerCase();
+  const missedInPrimary = tokens.filter(
+    (t) => !primaryLower.includes(t) && secondaryLower.includes(t),
+  );
+
+  if (missedInPrimary.length === 0) {
+    return pickWindow(cleanPrimary, maxLen);
+  }
+
+  const head = pickWindow(cleanPrimary, Math.floor(maxLen * 0.55));
+  const tail = pickWindow(cleanSecondary, Math.floor(maxLen * 0.42));
+  const combined = [head, tail].filter(Boolean).join(" | ");
+  return combined.length <= maxLen ? combined : `${combined.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function scoreFields(
+  fields: Array<{ text: string; weight: number }>,
+  tokens: string[],
+  phraseLower: string,
+  createdAt: Date,
+): number {
+  const ageDays = Math.max(0, (Date.now() - createdAt.getTime()) / (24 * 60 * 60 * 1000));
+  const recencyBoost = 0.25 / (1 + ageDays / 30);
+
+  if (tokens.length === 0) {
+    return recencyBoost;
+  }
+
+  let score = 0;
+  const matchedTokens = new Set<string>();
+
+  for (const field of fields) {
+    if (!field.text) continue;
+    const lower = field.text.toLowerCase();
+    if (phraseLower.length >= 4 && lower.includes(phraseLower)) {
+      score += field.weight * 1.5;
+    }
+    for (const tok of tokens) {
+      if (lower.includes(tok)) {
+        matchedTokens.add(tok);
+        score += field.weight;
+      }
+    }
+  }
+
+  if (matchedTokens.size === 0) return 0;
+  // Bonus when multiple distinct query keywords match the same record.
+  const coverageBonus = matchedTokens.size > 1 ? matchedTokens.size * 1.5 : 0;
+  return Number((score + coverageBonus + recencyBoost).toFixed(3));
+}
+
+/**
+ * Searches across all accessible user Meeting and Note records using tokenized keyword
+ * relevance matching against title, summaryMarkdown, transcriptText, and content,
+ * returning bounded historical snippets with date and title.
+ */
+export async function searchRelevantMeetingContext(
+  userId: string,
+  queryHint?: string,
+  opts: { maxItems?: number; maxTotalChars?: number } = {},
+): Promise<KonteksMeetingSnippet[]> {
+  const maxItems = Math.max(1, Math.min(10, opts.maxItems ?? 5));
+  const maxTotalChars = Math.max(400, Math.min(4000, opts.maxTotalChars ?? 1800));
+  const cleanHint = String(queryHint || "").trim();
+  const tokens = tokenizeRagQuery(cleanHint);
+  const phraseLower = cleanHint.toLowerCase().replace(/\s+/g, " ");
+
+  const accessScope = {
+    OR: [
+      { userId },
+      { project: { ownerId: userId } },
+      { project: { members: { some: { userId } } } },
+    ],
+  };
+
+  const prefilterTokens = tokens.slice(0, 10);
+  const meetingWhere =
+    prefilterTokens.length > 0
+      ? {
+          AND: [
+            accessScope,
+            {
+              OR: prefilterTokens.flatMap((tok) => [
+                { title: { contains: tok, mode: "insensitive" as const } },
+                { summaryMarkdown: { contains: tok, mode: "insensitive" as const } },
+                { transcriptText: { contains: tok, mode: "insensitive" as const } },
+              ]),
+            },
+          ],
+        }
+      : accessScope;
+
+  const noteWhere =
+    prefilterTokens.length > 0
+      ? {
+          AND: [
+            accessScope,
+            {
+              OR: prefilterTokens.flatMap((tok) => [
+                { title: { contains: tok, mode: "insensitive" as const } },
+                { aiSummary: { contains: tok, mode: "insensitive" as const } },
+                { content: { contains: tok, mode: "insensitive" as const } },
+              ]),
+            },
+          ],
+        }
+      : accessScope;
+
+  const candidateLimit = prefilterTokens.length > 0 ? 50 : 4;
+
+  let [meetings, notes] = await Promise.all([
+    prisma.meeting.findMany({
+      where: meetingWhere,
+      orderBy: { createdAt: "desc" },
+      take: candidateLimit,
+      select: {
+        id: true,
+        noteId: true,
+        title: true,
+        summaryMarkdown: true,
+        transcriptText: true,
+        createdAt: true,
+      },
+    }),
+    prisma.note.findMany({
+      where: noteWhere,
+      orderBy: { createdAt: "desc" },
+      take: candidateLimit,
+      select: {
+        id: true,
+        title: true,
+        aiSummary: true,
+        content: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  // If tokenized search matched nothing, fall back to the 3 most recent meetings so context remains helpful.
+  if (prefilterTokens.length > 0 && meetings.length === 0 && notes.length === 0) {
+    [meetings, notes] = await Promise.all([
+      prisma.meeting.findMany({
+        where: accessScope,
+        orderBy: { createdAt: "desc" },
+        take: 3,
+        select: {
+          id: true,
+          noteId: true,
+          title: true,
+          summaryMarkdown: true,
+          transcriptText: true,
+          createdAt: true,
+        },
+      }),
+      Promise.resolve([]),
+    ]);
+  }
+
+  const linkedNoteIds = new Set(
+    meetings.map((m) => m.noteId).filter((id): id is string => Boolean(id)),
+  );
+  const seenMeetingIds = new Set<string>(meetings.map((m) => m.id));
+  const candidates: KonteksMeetingSnippet[] = [];
+
+  for (const m of meetings) {
+    const score = scoreFields(
+      [
+        { text: m.title, weight: 5 },
+        { text: m.summaryMarkdown || "", weight: 3 },
+        { text: m.transcriptText, weight: 1.5 },
+      ],
+      tokens,
+      phraseLower,
+      m.createdAt,
+    );
+    if (tokens.length > 0 && score === 0) continue;
+
+    const snippet = extractMatchingSnippet(
+      m.summaryMarkdown || "",
+      m.transcriptText || "",
+      tokens,
+      300,
+    );
+    if (!snippet) continue;
+
+    candidates.push({
+      id: m.id,
+      title: m.title.trim().slice(0, 100) || "Meeting",
+      date: formatLocalYmd(m.createdAt),
+      snippet,
+      source: "meeting",
+      score,
+    });
+  }
+
+  for (const n of notes) {
+    if (linkedNoteIds.has(n.id)) continue;
+    const rawContent = n.content || "";
+    const markerMatch = /<!--\s*lockin-meeting:([a-zA-Z0-9_-]+)\s*-->/.exec(rawContent);
+    if (markerMatch && seenMeetingIds.has(markerMatch[1])) continue;
+
+    const score = scoreFields(
+      [
+        { text: n.title, weight: 4.5 },
+        { text: n.aiSummary || "", weight: 2.5 },
+        { text: cleanRagText(rawContent), weight: 1.5 },
+      ],
+      tokens,
+      phraseLower,
+      n.createdAt,
+    );
+    if (tokens.length > 0 && score === 0) continue;
+
+    const snippet = extractMatchingSnippet(n.aiSummary || "", rawContent, tokens, 280);
+    if (!snippet) continue;
+
+    candidates.push({
+      id: n.id,
+      title: n.title.trim().slice(0, 100) || "Note",
+      date: formatLocalYmd(n.createdAt),
+      snippet,
+      source: "note",
+      score,
+    });
+  }
+
+  candidates.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date));
+
+  const bounded: KonteksMeetingSnippet[] = [];
+  let usedChars = 0;
+  for (const item of candidates) {
+    if (bounded.length >= maxItems) break;
+    const itemCost = item.title.length + item.date.length + item.snippet.length + 24;
+    if (bounded.length > 0 && usedChars + itemCost > maxTotalChars) break;
+    usedChars += itemCost;
+    bounded.push(item);
+  }
+
+  return bounded;
+}
+
 /**
  * Loads scoped user context (open tasks, upcoming events, project collaborators only,
- * finances, and recent notes) using Asia/Jakarta day & month boundaries.
+ * finances, recent notes, and cross-meeting RAG snippets) using Asia/Jakarta day & month boundaries.
  */
 export async function loadAiUserContext(
   userId: string,
-  opts: { lang?: "id" | "en"; riwayat?: string } = {},
+  optsOrQueryHint: LoadAiUserContextOpts | string = {},
+  queryHintArg?: string,
 ): Promise<Konteks> {
+  const opts: LoadAiUserContextOpts =
+    typeof optsOrQueryHint === "string"
+      ? { queryHint: optsOrQueryHint }
+      : optsOrQueryHint || {};
+  const effectiveQueryHint =
+    typeof queryHintArg === "string"
+      ? queryHintArg
+      : typeof opts.queryHint === "string"
+        ? opts.queryHint
+        : "";
+
   const now = new Date();
   const { startOfDay, startOfMonth } = getJakartaDayBounds(now);
   const accessScope = {
@@ -221,6 +569,7 @@ export async function loadAiUserContext(
     tugasTerbukaN,
     acaraN,
     catatan,
+    rapatRelevan,
   ] = await Promise.all([
     prisma.task.findMany({
       where: {
@@ -277,6 +626,7 @@ export async function loadAiUserContext(
       take: 3,
       select: { title: true },
     }),
+    searchRelevantMeetingContext(userId, effectiveQueryHint).catch(() => []),
   ]);
 
   // Privacy: ONLY collaborators from projects the user owns or joined (never unrelated users).
@@ -327,6 +677,7 @@ export async function loadAiUserContext(
     },
     anggotaProject: Array.from(collabNames.values()).slice(0, 15),
     catatanTerakhir: catatan.map((n) => n.title),
+    rapatRelevan,
     ...(opts.riwayat ? { riwayat: opts.riwayat } : {}),
   };
 }

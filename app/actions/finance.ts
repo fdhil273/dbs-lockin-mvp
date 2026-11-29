@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireProjectEditor } from "@/lib/project-access";
+import { assertProjectAccess, isUuid, requireProjectEditor } from "@/lib/project-access";
 import { getSessionUserId } from "@/lib/session";
 import { revalidatePath } from "next/cache";
 
@@ -74,7 +74,15 @@ export async function editFinance(
   const lama = await prisma.finance.findFirst({ where: { id, userId }, select: { id: true } });
   if (!lama) return { error: "transaksi tidak ditemukan" };
 
-  const data: any = {};
+  const data: {
+    type?: string;
+    amount?: number;
+    description?: string | null;
+    kategori?: string | null;
+    akun?: string | null;
+    projectId?: string | null;
+    date?: Date;
+  } = {};
   if (isi.type === "IN" || isi.type === "OUT") data.type = isi.type;
   if (isi.amount !== undefined) {
     const n = Math.round(Number(isi.amount));
@@ -131,4 +139,70 @@ export async function deleteFinanceTarget(id: string) {
   const r = await prisma.financeTarget.deleteMany({ where: { id, userId } });
   revalidatePath("/dashboard/keuangan");
   return { success: r.count > 0 };
+}
+
+export async function getProjectProfitability(projectId: string) {
+  await uid();
+  if (!isUuid(projectId)) throw new Error("Project tidak valid.");
+  await assertProjectAccess(projectId);
+
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: {
+      id: true,
+      name: true,
+      budgetAmount: true,
+      hourlyRate: true,
+      status: true,
+      color: true,
+    },
+  });
+  if (!project) throw new Error("Project tidak ditemukan.");
+
+  const [financeSums, recentItems, timeAgg] = await Promise.all([
+    prisma.finance.groupBy({
+      by: ["type"],
+      where: { projectId },
+      _sum: { amount: true },
+    }),
+    prisma.finance.findMany({
+      where: { projectId },
+      orderBy: { date: "desc" },
+      take: 50,
+      include: { user: { select: { id: true, name: true } } },
+    }),
+    prisma.timeEntry.aggregate({
+      where: { projectId },
+      _sum: { durationSec: true },
+    }),
+  ]);
+
+  let totalIncome = 0;
+  let totalExpense = 0;
+  for (const row of financeSums) {
+    if (row.type === "IN") totalIncome += row._sum.amount ?? 0;
+    else if (row.type === "OUT") totalExpense += row._sum.amount ?? 0;
+  }
+
+  const netCashflow = totalIncome - totalExpense;
+  const totalDurationSec = timeAgg._sum.durationSec ?? 0;
+  const loggedHours = Number((totalDurationSec / 3600).toFixed(2));
+  const laborCost = Math.round(loggedHours * project.hourlyRate);
+  const budgetRemaining = project.budgetAmount - totalExpense - laborCost;
+
+  return {
+    projectId: project.id,
+    projectName: project.name,
+    budgetAmount: project.budgetAmount,
+    hourlyRate: project.hourlyRate,
+    totalIncome,
+    totalExpense,
+    netCashflow,
+    totalDurationSec,
+    loggedHours,
+    laborCost,
+    budgetRemaining,
+    netProfit: netCashflow - laborCost,
+    recentItems,
+  };
 }

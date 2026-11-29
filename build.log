@@ -1,0 +1,76 @@
+▲ Next.js 16.4.6 (webpack)
+- Environments: .env.local, .env
+✓ Running next.config.ts took 171ms
+- Experiments (use with caution):
+  · serverActions
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 12.1s
+  Running TypeScript ...
+  Finished TypeScript in 8.7s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/39) ...
+  Generating static pages using 11 workers (9/39) 
+  Generating static pages using 11 workers (19/39) 
+  Generating static pages using 11 workers (29/39) 
+✓ Generating static pages using 11 workers (39/39) in 1049ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/ai/berkas
+├ ƒ /api/ai/uji
+├ ƒ /api/file/[...path]
+├ ƒ /api/finance/struk
+├ ƒ /api/google/auth
+├ ƒ /api/google/callback
+├ ƒ /api/google/disconnect
+├ ƒ /api/google/token
+├ ƒ /api/invites/[token]
+├ ƒ /api/island
+├ ƒ /api/jadwal/gcal
+├ ƒ /api/mcp
+├ ƒ /api/meeting
+├ ƒ /api/meeting/[id]
+├ ƒ /api/meeting/live-qa
+├ ƒ /api/notes/img
+├ ƒ /api/pill/create
+├ ƒ /api/pill/month
+├ ƒ /api/pill/notif
+├ ƒ /api/pill/task
+├ ƒ /api/prefs
+├ ƒ /api/projects/[id]/export
+├ ƒ /api/projects/[id]/stream
+├ ƒ /api/projects/[id]/upload
+├ ƒ /api/projects/[id]/workspace
+├ ƒ /api/quick-add
+├ ƒ /api/reminders/run
+├ ƒ /api/stt
+├ ƒ /api/time-entries
+├ ƒ /api/triage
+├ ƒ /api/versi
+├ ƒ /api/webhooks
+├ ƒ /dashboard
+├ ƒ /dashboard/ai-agent
+├ ƒ /dashboard/jadwal
+├ ƒ /dashboard/keuangan
+├ ƒ /dashboard/notes
+├ ƒ /dashboard/notifikasi
+├ ƒ /dashboard/pengaturan-ai
+├ ƒ /dashboard/project
+├ ƒ /dashboard/project/[id]
+├ ƒ /dashboard/settings
+├ ƒ /dashboard/task
+├ ○ /icon.png
+├ ○ /login
+├ ○ /onboarding
+├ ○ /register
+├ ƒ /share/meeting/[token]
+└ ƒ /share/project/[token]
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

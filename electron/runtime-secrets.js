@@ -9,6 +9,11 @@ const SERVER_ENV_KEYS = [
   "GEMINI_MODEL",
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_REDIRECT_URI",
+  "GOOGLE_TOKEN_SECRET",
+  "NEXT_PUBLIC_GOOGLE_API_KEY",
 ];
 
 function getElectronRefs() {
@@ -166,7 +171,7 @@ function createRuntimeSecrets({ sharedDir, isPackaged, safeStorage, rootDir } = 
     const devEnv = packaged ? {} : readDotEnvFile(devEnvPath);
     const sharedEnv = readDotEnvFile(sharedEnvPath);
     const procEnv = {};
-    for (const key of [...SERVER_ENV_KEYS, "NEXT_PUBLIC_DEEPGRAM_API_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) {
+    for (const key of [...SERVER_ENV_KEYS, "NEXT_PUBLIC_DEEPGRAM_API_KEY"]) {
       if (process.env[key] && String(process.env[key]).trim()) {
         procEnv[key] = String(process.env[key]).trim();
       }

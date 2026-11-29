@@ -73,6 +73,28 @@ function runIslandMain() {
     );
   }
 
+  function isTrustedPillSender(e) {
+    const frameUrl = e && e.senderFrame && typeof e.senderFrame.url === "string" ? e.senderFrame.url : "";
+    return isExactPillUrl(frameUrl);
+  }
+
+  const VALID_MOM_STYLES = new Set(["formal", "executive", "standup", "lecture", "brief"]);
+  function normalizeMomStyle(raw) {
+    const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+    return VALID_MOM_STYLES.has(clean) ? clean : "formal";
+  }
+
+  function getSttOptions() {
+    const provider = String((prefs && prefs.sttProvider) || env("STT_PROVIDER") || "").trim();
+    const baseUrl = String((prefs && prefs.sttBaseUrl) || env("STT_BASE_URL") || "").trim();
+    const model = String((prefs && prefs.sttModel) || env("STT_MODEL") || "whisper-1").trim();
+    return {
+      sttProvider: provider || undefined,
+      sttBaseUrl: baseUrl || undefined,
+      sttModel: model || "whisper-1",
+    };
+  }
+
   function protectSecret(plainText) {
     try {
       if (safeStorage && typeof safeStorage.isEncryptionAvailable === "function" && safeStorage.isEncryptionAvailable()) {
@@ -111,8 +133,12 @@ function runIslandMain() {
   let viewAktif = "agent";
   let capsuleMode = "normal"; // normal | idle | musik | rekam | osd | toast
   let hovering = false;
+  let pillBusy = false;
   let ignoreNow = true;
   let hoverOpenTimer = null;
+  let sysNotifSeeded = false;
+  const seenSysNotifIds = new Set();
+  let recentSysNotifs = [];
   let hiddenByUser = false;
   let hiddenBySetting = false;
   let pillAktifCache = true;
@@ -120,6 +146,7 @@ function runIslandMain() {
   let timerIstirahat = null;
   let pickedMeetingSourceId = null;
   let pickedMeetingSourceAt = 0;
+  let activeMeetingSourceId = null;
   let lastSharedPrefsStr = "";
   let lastLocalPillToggleAt = 0;
 
@@ -129,8 +156,8 @@ function runIslandMain() {
     besar: [562, 326],
   };
   const JENDELA_MARGIN = 40;
-  const TINGGI = { kalender: 275, agent: 230, meeting: 190, kontrol: 217, musik: 295 };
-  const KAPSUL_W = { idle: 78, normal: 207, musik: 326, rekam: 326, osd: 326, toast: 295 };
+  const TINGGI = { kalender: 275, agent: 252, meeting: 238, kontrol: 217, musik: 295 };
+  const KAPSUL_W = { idle: 78, normal: 207, musik: 356, rekam: 326, osd: 326, toast: 295 };
   const SHELL_CLASSES = new Set([
     "Progman",
     "WorkerW",
@@ -282,7 +309,8 @@ function runIslandMain() {
       const s = Math.min(1.5, Math.max(0.75, Number(prefs.scale) || 1));
       return [Math.round(wBase * s), Math.round((TINGGI[viewAktif] || 275) * rasio * s)];
     }
-    if (capsuleMode === "osd" || capsuleMode === "musik" || capsuleMode === "rekam") return [326, 42];
+    if (capsuleMode === "musik") return [356, 44];
+    if (capsuleMode === "osd" || capsuleMode === "rekam") return [326, 42];
     if (capsuleMode === "toast") return [295, 53];
     if (capsuleMode === "idle") return [78, 21];
     return [207, 27];
@@ -474,6 +502,24 @@ function runIslandMain() {
             });
             continue;
           }
+          if (msg.event === "pointerdown") {
+            if (expanded && !pillBusy && pillWindow && !pillWindow.isDestroyed() && pillWindow.isVisible()) {
+              const pt = screen.getCursorScreenPoint();
+              const b = pillWindow.getBounds();
+              const [iw, ih] = kotakKapsul();
+              const left = b.x + Math.round((b.width - iw) / 2);
+              const top = b.y + 4;
+              const clickedInside =
+                pt.x >= left - 8 &&
+                pt.x <= left + iw + 8 &&
+                pt.y >= top - 6 &&
+                pt.y <= top + ih + 8;
+              if (!clickedInside) {
+                setExpanded(false);
+              }
+            }
+            continue;
+          }
           if (msg.id && daemonPending.has(msg.id)) {
             const { resolve, timer } = daemonPending.get(msg.id);
             clearTimeout(timer);
@@ -588,6 +634,15 @@ function runIslandMain() {
 
     pillWindow.on("closed", () => {
       pillWindow = null;
+    });
+
+    pillWindow.on("blur", () => {
+      setTimeout(() => {
+        if (!pillWindow || pillWindow.isDestroyed()) return;
+        if (expanded && !pillBusy && !pillWindow.isFocused()) {
+          setExpanded(false);
+        }
+      }, 80);
     });
 
     if (!global.__lockinKursor) {
@@ -853,6 +908,10 @@ function runIslandMain() {
     hovering = !!over;
   });
 
+  ipcMain.on("pill:busy", (_e, busy) => {
+    pillBusy = !!busy;
+  });
+
   ipcMain.on("pill:remind", () => {
     if (!pillWindow || pillWindow.isDestroyed() || expanded) return;
     setExpanded(true);
@@ -933,8 +992,7 @@ function runIslandMain() {
   });
 
   ipcMain.handle("pill:aksi", async (e, aksi, nilai, opts) => {
-    const senderUrl = (e && e.senderFrame && e.senderFrame.url) || (e && e.sender && e.sender.getURL && e.sender.getURL()) || "";
-    if (!isExactPillUrl(senderUrl)) {
+    if (!isTrustedPillSender(e)) {
       return { ok: false, alasan: "unauthorized" };
     }
     if ((aksi === "kunci" || aksi === "wifi" || aksi === "bt") && !(opts && opts.confirm === true)) {
@@ -1036,11 +1094,224 @@ Write-Output 'OK'`;
     }
   });
 
-  ipcMain.handle("meeting:pick", (_e, sourceId) => {
+  ipcMain.handle("meeting:pick", (e, sourceId) => {
+    if (!isTrustedPillSender(e)) {
+      return { ok: false, error: "unauthorized" };
+    }
     const id = typeof sourceId === "string" && sourceId.trim() ? sourceId.trim() : null;
     pickedMeetingSourceId = id;
     pickedMeetingSourceAt = id ? Date.now() : 0;
+    activeMeetingSourceId = id;
     return { ok: !!id };
+  });
+
+  // ---- M-06: In-Meeting Slide Capture (1280x720, <= 2 MB) ----
+  const MAX_SLIDE_DATAURL_LEN = 2 * 1024 * 1024;
+  ipcMain.handle("pill:capture-slide", async (e, sourceId) => {
+    if (!isTrustedPillSender(e)) {
+      return { ok: false, error: "unauthorized" };
+    }
+    try {
+      const requestedId =
+        typeof sourceId === "string" && sourceId.trim()
+          ? sourceId.trim()
+          : activeMeetingSourceId;
+      const sources = await desktopCapturer.getSources({
+        types: ["window", "screen"],
+        thumbnailSize: { width: 1280, height: 720 },
+      });
+      if (!Array.isArray(sources) || sources.length === 0) {
+        return { ok: false, error: "no_sources" };
+      }
+      const chosen =
+        (requestedId && sources.find((s) => s.id === requestedId)) ||
+        sources.find((s) => s.id.startsWith("screen:")) ||
+        sources[0];
+
+      if (!chosen || !chosen.thumbnail || chosen.thumbnail.isEmpty()) {
+        return { ok: false, error: "empty_thumbnail" };
+      }
+
+      let img = chosen.thumbnail;
+      let jpgBuf = img.toJPEG(82);
+      let dataUrl = "data:image/jpeg;base64," + jpgBuf.toString("base64");
+      if (dataUrl.length > MAX_SLIDE_DATAURL_LEN) {
+        jpgBuf = img.toJPEG(62);
+        dataUrl = "data:image/jpeg;base64," + jpgBuf.toString("base64");
+      }
+      if (dataUrl.length > MAX_SLIDE_DATAURL_LEN) {
+        img = img.resize({ width: 960, height: 540 });
+        jpgBuf = img.toJPEG(65);
+        dataUrl = "data:image/jpeg;base64," + jpgBuf.toString("base64");
+      }
+      if (dataUrl.length > MAX_SLIDE_DATAURL_LEN) {
+        return { ok: false, error: "image_too_large" };
+      }
+
+      return {
+        ok: true,
+        dataUrl,
+        sourceName: chosen.name || "",
+      };
+    } catch (err) {
+      log("pill:capture-slide gagal: " + (err && err.message ? err.message : err));
+      return { ok: false, error: "capture_failed" };
+    }
+  });
+
+  // ---- M-07: Live Meeting Q&A ("Tanya AI") ----
+  ipcMain.handle("pill:live-qa", async (e, payload) => {
+    if (!isTrustedPillSender(e)) {
+      return { ok: false, error: "unauthorized", answer: "", sources: [] };
+    }
+    try {
+      const question = typeof payload?.question === "string" ? payload.question.trim().slice(0, 1000) : "";
+      if (question.length < 2) {
+        return { ok: false, error: "pertanyaan terlalu pendek", answer: "", sources: [] };
+      }
+      const liveTranscript =
+        typeof payload?.liveTranscript === "string" ? payload.liveTranscript.trim().slice(-16000) : "";
+      const projectId =
+        typeof payload?.projectId === "string" && payload.projectId.trim()
+          ? payload.projectId.trim()
+          : undefined;
+      const lang = payload?.lang === "en" ? "en" : payload?.lang === "id" ? "id" : prefs.lang === "id" ? "id" : "en";
+
+      const ck = await cookieHeader();
+      if (!ck) {
+        return {
+          ok: false,
+          error: lang === "en" ? "Sign in on Main App to use Live Q&A." : "Login di App utama untuk memakai Tanya AI.",
+          answer: "",
+          sources: [],
+        };
+      }
+
+      const r = await apiJalan(
+        "/api/meeting/live-qa",
+        {
+          method: "POST",
+          body: JSON.stringify({ question, liveTranscript, projectId, lang }),
+        },
+        35000
+      );
+      if (!r.ok) {
+        return {
+          ok: false,
+          error: r.data?.error || "Live Q&A gagal (" + r.status + ")",
+          answer: "",
+          sources: [],
+        };
+      }
+      return {
+        ok: true,
+        answer: String(r.data?.answer || "").trim(),
+        sources: Array.isArray(r.data?.sources) ? r.data.sources : [],
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: String((err && err.message) || err || "Live Q&A gagal"),
+        answer: "",
+        sources: [],
+      };
+    }
+  });
+
+  // ---- PM-05: Focus Timer sync to PostgreSQL (/api/time-entries) ----
+  ipcMain.handle("pill:focus-timer", async (e, payload) => {
+    if (!isTrustedPillSender(e)) {
+      return { ok: false, error: "unauthorized" };
+    }
+    try {
+      const action = typeof payload?.action === "string" ? payload.action.trim().toLowerCase() : "log";
+      const taskId = typeof payload?.taskId === "string" && payload.taskId.trim() ? payload.taskId.trim() : undefined;
+      const projectId =
+        typeof payload?.projectId === "string" && payload.projectId.trim() ? payload.projectId.trim() : undefined;
+      const durationSec = Math.round(Number(payload?.durationSec) || 0);
+      const note = typeof payload?.note === "string" && payload.note.trim() ? payload.note.trim().slice(0, 500) : undefined;
+      const entryId = typeof payload?.id === "string" && payload.id.trim() ? payload.id.trim() : undefined;
+
+      const ck = await cookieHeader();
+      if (!ck) {
+        if ((action === "stop" || action === "log") && durationSec > 0) {
+          localStore.queuePendingOp("focus-timer", { taskId, projectId, durationSec, note });
+          return { ok: true, offline: true, queued: true, durationSec };
+        }
+        return { ok: true, offline: true };
+      }
+
+      if (action === "status") {
+        const r = await apiJalan("/api/time-entries", {}, 8000);
+        if (r.ok) return { ok: true, ...r.data };
+        return { ok: false, error: r.data?.error || "HTTP " + r.status };
+      }
+
+      if (action === "start") {
+        const r = await apiJalan(
+          "/api/time-entries",
+          {
+            method: "POST",
+            body: JSON.stringify({ action: "start", taskId, projectId, note }),
+          },
+          10000
+        );
+        if (r.ok) return { ok: true, ...r.data };
+        return { ok: false, error: r.data?.error || "HTTP " + r.status };
+      }
+
+      if (action === "stop") {
+        const r = await apiJalan(
+          "/api/time-entries",
+          {
+            method: "PATCH",
+            body: JSON.stringify({ ...(entryId ? { id: entryId } : {}), ...(note !== undefined ? { note } : {}) }),
+          },
+          10000
+        );
+        if (r.ok) return { ok: true, ...r.data };
+        if (r.status === 404 && durationSec > 0) {
+          const rLog = await apiJalan(
+            "/api/time-entries",
+            {
+              method: "POST",
+              body: JSON.stringify({ durationSec, taskId, projectId, note }),
+            },
+            10000
+          );
+          if (rLog.ok) return { ok: true, ...rLog.data, durationSec };
+          return { ok: false, error: rLog.data?.error || "HTTP " + rLog.status };
+        }
+        return { ok: false, error: r.data?.error || "HTTP " + r.status };
+      }
+
+      if (durationSec <= 0) {
+        return { ok: false, error: "durationSec harus > 0" };
+      }
+      const r = await apiJalan(
+        "/api/time-entries",
+        {
+          method: "POST",
+          body: JSON.stringify({ durationSec, taskId, projectId, note }),
+        },
+        10000
+      );
+      if (r.ok) return { ok: true, ...r.data, durationSec };
+      return { ok: false, error: r.data?.error || "HTTP " + r.status };
+    } catch (err) {
+      const durationSec = Math.round(Number(payload?.durationSec) || 0);
+      const action = typeof payload?.action === "string" ? payload.action.trim().toLowerCase() : "log";
+      if ((action === "stop" || action === "log") && durationSec > 0) {
+        localStore.queuePendingOp("focus-timer", {
+          taskId: payload?.taskId || undefined,
+          projectId: payload?.projectId || undefined,
+          durationSec,
+          note: payload?.note || undefined,
+        });
+        return { ok: true, offline: true, queued: true, durationSec };
+      }
+      return { ok: false, error: String((err && err.message) || err) };
+    }
   });
 
   function pushGcalCreatedItems(createdEvents = [], createdTasks = []) {
@@ -1083,7 +1354,10 @@ Write-Output 'OK'`;
     return out;
   }
 
-  async function postMeetingMultipart(ck, { buf, fileName, meetingId, transcript, segments, duration, sourceTitle, mode, lang }) {
+  async function postMeetingMultipart(
+    ck,
+    { buf, fileName, meetingId, transcript, segments, duration, sourceTitle, mode, lang, projectId, momStyle }
+  ) {
     const form = new FormData();
     if (buf && buf.length > 0) {
       form.append("audio", new Blob([buf], { type: "audio/webm" }), fileName || `${meetingId}.webm`);
@@ -1095,6 +1369,10 @@ Write-Output 'OK'`;
     if (sourceTitle) form.append("sourceTitle", sourceTitle);
     form.append("mode", mode === "online" ? "online" : "offline");
     form.append("lang", lang === "en" ? "en" : "id");
+    form.append("momStyle", normalizeMomStyle(momStyle));
+    if (typeof projectId === "string" && projectId.trim()) {
+      form.append("projectId", projectId.trim());
+    }
     form.append("autoCreate", "true");
 
     const r = await fetch(APP_URL + "/api/meeting", {
@@ -1106,6 +1384,53 @@ Write-Output 'OK'`;
     });
     const data = await r.json().catch(() => ({}));
     return { ok: r.ok, status: r.status, data };
+  }
+
+  function sanitizeHighlightsInput(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    return rawList
+      .slice(0, 50)
+      .map((h) => {
+        if (!h || typeof h !== "object") return null;
+        const sec = Number.isFinite(Number(h.sec)) && Number(h.sec) >= 0 ? Math.round(Number(h.sec) * 1000) / 1000 : 0;
+        const tag = typeof h.tag === "string" && h.tag.trim() ? h.tag.trim().slice(0, 40) : "Highlight";
+        const note = typeof h.note === "string" ? h.note.trim().slice(0, 500) : "";
+        const imageDataUrl =
+          typeof h.imageDataUrl === "string" &&
+          h.imageDataUrl.startsWith("data:image/") &&
+          h.imageDataUrl.length <= MAX_SLIDE_DATAURL_LEN
+            ? h.imageDataUrl
+            : undefined;
+        return { sec, tag, note, ...(imageDataUrl ? { imageDataUrl } : {}) };
+      })
+      .filter(Boolean);
+  }
+
+  async function uploadMeetingHighlights(targetMeetingId, highlights = []) {
+    if (!targetMeetingId || !Array.isArray(highlights) || highlights.length === 0) return 0;
+    let uploaded = 0;
+    for (const hl of highlights) {
+      try {
+        const patchRes = await apiJalan(
+          "/api/meeting/" + encodeURIComponent(targetMeetingId),
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              action: "add_highlight",
+              sec: hl.sec,
+              tag: hl.tag,
+              note: hl.note,
+              ...(hl.imageDataUrl ? { imageDataUrl: hl.imageDataUrl } : {}),
+            }),
+          },
+          20000
+        );
+        if (patchRes.ok) uploaded++;
+      } catch (err) {
+        log("PATCH highlight gagal (" + targetMeetingId + "): " + (err && err.message ? err.message : err));
+      }
+    }
+    return uploaded;
   }
 
   async function syncPendingOps() {
@@ -1194,9 +1519,36 @@ Write-Output 'OK'`;
                 sourceTitle: p.sourceTitle || "",
                 mode: p.mode || "offline",
                 lang: p.lang || "id",
+                projectId: p.projectId || undefined,
+                momStyle: p.momStyle || "formal",
               });
             } else {
-              res = await apiJalan("/api/meeting", { method: "POST", body: JSON.stringify(p) }, 60000);
+              const { highlights: _hl, ...restPayload } = p;
+              res = await apiJalan("/api/meeting", { method: "POST", body: JSON.stringify(restPayload) }, 60000);
+            }
+            if (res && res.ok && Array.isArray(p.highlights) && p.highlights.length > 0) {
+              const createdMid = res.data?.meetingId || res.data?.id || p.meetingId;
+              await uploadMeetingHighlights(createdMid, sanitizeHighlightsInput(p.highlights));
+            }
+          } else if (op.kind === "focus-timer") {
+            const fp = op.payload || {};
+            if (Number(fp.durationSec) > 0) {
+              res = await apiJalan(
+                "/api/time-entries",
+                {
+                  method: "POST",
+                  body: JSON.stringify({
+                    durationSec: Math.round(Number(fp.durationSec)),
+                    taskId: fp.taskId || undefined,
+                    projectId: fp.projectId || undefined,
+                    note: fp.note || undefined,
+                  }),
+                },
+                10000
+              );
+            } else {
+              localStore.markSynced(op.id, { skippedZeroDuration: true });
+              continue;
             }
           } else {
             localStore.markSynced(op.id, { skippedUnknown: true });
@@ -1241,7 +1593,7 @@ Write-Output 'OK'`;
       const dgLang = prefs.lang === "id" ? "multi" : "en";
       const dgKey = env("DEEPGRAM_API_KEY") || env("NEXT_PUBLIC_DEEPGRAM_API_KEY");
       const geminiKey = env("GEMINI_API_KEY");
-      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey);
+      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey, getSttOptions());
       const transcript = (stt.transcript || "").trim();
       if (!transcript) {
         try { fs.writeFileSync(path.join(app.getPath("temp"), "lockin-last.webm"), buf); } catch {}
@@ -1274,7 +1626,10 @@ Write-Output 'OK'`;
     }
   });
 
-  ipcMain.handle("pill:meeting", async (_e, data, meta) => {
+  ipcMain.handle("pill:meeting", async (e, data, meta) => {
+    if (!isTrustedPillSender(e)) {
+      return { ok: false, error: "unauthorized" };
+    }
     try {
       const buf = Buffer.from(data);
       if (buf.length < 4000) return { error: "rekaman terlalu pendek" };
@@ -1282,10 +1637,14 @@ Write-Output 'OK'`;
       const dgLang = meta?.lang && ["id", "en", "multi"].includes(meta.lang) ? meta.lang : "multi";
       const mode = meta?.mode === "online" ? "online" : "offline";
       const sourceTitle = typeof meta?.sourceTitle === "string" ? meta.sourceTitle : "";
+      const projectId =
+        typeof meta?.projectId === "string" && meta.projectId.trim() ? meta.projectId.trim() : undefined;
+      const momStyle = normalizeMomStyle(meta?.momStyle);
+      const highlights = sanitizeHighlightsInput(meta?.highlights);
       const dgKey = env("DEEPGRAM_API_KEY") || env("NEXT_PUBLIC_DEEPGRAM_API_KEY");
       const geminiKey = env("GEMINI_API_KEY");
 
-      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey);
+      const stt = await transcribeDetailed(buf, dgLang, dgKey, geminiKey, getSttOptions());
       const transcript = (stt.transcript || "").trim();
       if (!transcript || transcript.length < 15) return { error: "suara tidak terbaca, coba lagi" };
 
@@ -1303,18 +1662,29 @@ Write-Output 'OK'`;
             sourceTitle,
             mode,
             lang: reqLang,
+            projectId,
+            momStyle,
           });
           if (r.ok) {
+            const finalMeetingId = r.data.meetingId || r.data.id || meetingId;
+            let uploadedHighlights = 0;
+            if (highlights.length > 0) {
+              uploadedHighlights = await uploadMeetingHighlights(finalMeetingId, highlights);
+            }
+            activeMeetingSourceId = null;
             const createdEvents = Array.isArray(r.data?.createdEvents) ? r.data.createdEvents : [];
             const createdTasks = Array.isArray(r.data?.createdTasks) ? r.data.createdTasks : [];
             pushGcalCreatedItems(createdEvents, createdTasks);
             return {
               noteId: r.data.noteId,
-              meetingId: r.data.meetingId || r.data.id || meetingId,
+              meetingId: finalMeetingId,
               title: r.data.title,
               summary: r.data.summary,
               transcript: r.data.transcript || transcript,
               mode: r.data.mode || mode,
+              momStyle: r.data.momStyle || momStyle,
+              projectId: r.data.projectId ?? projectId ?? null,
+              highlightsCount: uploadedHighlights,
               duration: r.data.duration ?? stt.duration,
               audioUrl: r.data.audioUrl || "",
               segments: Array.isArray(r.data.segments) ? r.data.segments : stt.segments,
@@ -1328,6 +1698,7 @@ Write-Output 'OK'`;
         } catch {}
       }
 
+      activeMeetingSourceId = null;
       const localRes = await localStore.saveStandaloneMeeting({
         audioBuf: buf,
         audioExt: "webm",
@@ -1339,18 +1710,36 @@ Write-Output 'OK'`;
         lang: reqLang,
         geminiKey: env("GEMINI_API_KEY"),
         meetingId,
+        projectId: projectId || null,
+        momStyle,
+        highlights,
       });
       pushGcalCreatedItems(localRes.createdEvents, localRes.createdTasks);
-      return localRes;
-    } catch (e) {
-      return { error: String((e && e.message) || e) };
+      return { ...localRes, highlightsCount: highlights.length };
+    } catch (err) {
+      return { error: String((err && err.message) || err) };
     }
   });
+
+  function readSyncedProjectsFallback() {
+    try {
+      if (fs.existsSync(SHARED_PREFS_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(SHARED_PREFS_PATH, "utf8"));
+        if (Array.isArray(raw?.projects)) {
+          return raw.projects
+            .filter((p) => p && typeof p.id === "string" && typeof p.name === "string")
+            .map((p) => ({ id: p.id, name: p.name, color: p.color || "#6ecbd1" }));
+        }
+      }
+    } catch {}
+    return [];
+  }
 
   ipcMain.handle("island:data", async () => {
     const hariIni = formatLocalDate(new Date());
     const localToday = localStore.getLocalItemsForToday(hariIni);
     const pendingSyncCount = localStore.getPendingOps().length;
+    const syncedProjects = readSyncedProjectsFallback();
     const ck = await cookieHeader();
 
     if (ck) {
@@ -1368,6 +1757,42 @@ Write-Output 'OK'`;
           data.overdueCount = Math.max(Number(data.overdueCount || 0), data.overdue.length);
           data.noDate = mergeUniqueById(data.noDate || [], localToday.noDate);
           data.pendingSyncCount = pendingSyncCount;
+
+          const projectMap = new Map();
+          for (const p of [...(Array.isArray(data.projects) ? data.projects : []), ...syncedProjects]) {
+            if (p && typeof p.id === "string" && typeof p.name === "string" && !projectMap.has(p.id)) {
+              projectMap.set(p.id, { id: p.id, name: p.name, color: p.color || "#6ecbd1" });
+            }
+          }
+
+          try {
+            const tr = await apiJalan("/api/time-entries", {}, 3500);
+            if (tr.ok && tr.data) {
+              data.focusTimer = {
+                todayFocusSec: Number(tr.data.todayFocusSec) || 0,
+                weekFocusSec: Number(tr.data.weekFocusSec) || 0,
+                activeElapsedSec: Number(tr.data.activeElapsedSec) || 0,
+                activeTimer: tr.data.activeTimer || null,
+              };
+              const teProjects = [];
+              if (tr.data.activeTimer && tr.data.activeTimer.project) {
+                teProjects.push(tr.data.activeTimer.project);
+              }
+              if (Array.isArray(tr.data.recentEntries)) {
+                for (const ent of tr.data.recentEntries) {
+                  if (ent && ent.project) teProjects.push(ent.project);
+                }
+              }
+              for (const p of teProjects) {
+                if (p && typeof p.id === "string" && typeof p.name === "string" && !projectMap.has(p.id)) {
+                  projectMap.set(p.id, { id: p.id, name: p.name, color: p.color || "#6ecbd1" });
+                }
+              }
+            }
+          } catch {}
+
+          data.projects = Array.from(projectMap.values());
+
           try {
             const tglRef = formatLocalDate(data?.now ? new Date(data.now) : new Date());
             const g = await getGcal().ambilDataBulanGabungan(tglRef.slice(0, 7), false);
@@ -1396,6 +1821,7 @@ Write-Output 'OK'`;
       overdue: localToday.overdue,
       overdueCount: localToday.overdue.length,
       noDate: localToday.noDate,
+      projects: syncedProjects,
       gcal: gcalStatus,
       pendingSyncCount,
       offline: true,
@@ -1461,15 +1887,26 @@ Write-Output 'OK'`;
   });
 
   ipcMain.handle("pill:notif", async (_e, tandai) => {
+    let remote = { rows: [], belum: 0, offline: true };
     try {
       if (tandai) {
         await apiJalan("/api/pill/notif", { method: "POST", body: "{}" }, 5000);
+        recentSysNotifs = recentSysNotifs.map((n) => ({ ...n, read: true }));
       }
       const r = await apiJalan("/api/pill/notif", {}, 5000);
-      return r.ok ? r.data : { error: r.data?.error || "gagal (" + r.status + ")" };
-    } catch {
-      return { rows: [], belum: 0, offline: true };
+      if (r.ok && r.data) {
+        remote = r.data;
+      }
+    } catch {}
+
+    const remoteRows = Array.isArray(remote.rows) ? remote.rows : [];
+    const mergedRows = [...recentSysNotifs, ...remoteRows].slice(0, 30);
+    const sysUnread = recentSysNotifs.filter((n) => !n.read).length;
+    const belum = Number(remote.belum || 0) + sysUnread;
+    if (mergedRows.length > 0 || !remote.offline) {
+      return { ok: true, rows: mergedRows, belum, offline: false };
     }
+    return { rows: [], belum: 0, offline: true };
   });
 
   ipcMain.handle("pill:task", async (_e, isi) => {
@@ -1867,6 +2304,54 @@ Write-Output 'OK'`;
       intervals.push(setInterval(cekPillAktif, 20000));
       setTimeout(() => { syncPendingOps().catch(() => {}); }, 4000);
       intervals.push(setInterval(() => { syncPendingOps().catch(() => {}); }, 20000));
+      intervals.push(
+        setInterval(async () => {
+          try {
+            const d = await callDaemon({ op: "notifs" }, 2500);
+            if (!d || !d.ok || !Array.isArray(d.items)) return;
+            if (!sysNotifSeeded) {
+              for (const it of d.items) {
+                seenSysNotifIds.add(it.id);
+              }
+              recentSysNotifs = [...d.items]
+                .reverse()
+                .filter((it) => !/lockin/i.test(String(it.app || "")))
+                .slice(0, 15)
+                .map((it) => ({
+                  id: "sys-" + it.id,
+                  title: it.app ? (it.title ? `${it.app} · ${it.title}` : it.app) : it.title || "Notification",
+                  body: it.body || "",
+                  read: true,
+                  system: true,
+                  ts: it.ts || Date.now(),
+                }));
+              sysNotifSeeded = true;
+              return;
+            }
+            for (const it of d.items) {
+              if (seenSysNotifIds.has(it.id)) continue;
+              seenSysNotifIds.add(it.id);
+              if (/lockin/i.test(String(it.app || ""))) continue;
+              const toastItem = {
+                id: "sys-" + it.id,
+                title: it.app ? (it.title ? `${it.app} · ${it.title}` : it.app) : it.title || "Notification",
+                body: it.body || "",
+                read: false,
+                system: true,
+                ts: it.ts || Date.now(),
+              };
+              recentSysNotifs = [toastItem, ...recentSysNotifs].slice(0, 20);
+              if (pillWindow && !pillWindow.isDestroyed() && !expanded) {
+                sendPill("pill:toast", {
+                  title: toastItem.title,
+                  body: toastItem.body || it.title || "",
+                  time: "",
+                });
+              }
+            }
+          } catch {}
+        }, 3500)
+      );
       intervals.push(
         setInterval(async () => {
           try {

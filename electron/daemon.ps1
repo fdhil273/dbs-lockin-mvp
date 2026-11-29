@@ -92,6 +92,9 @@ public static class LockInNative {
   [DllImport("user32.dll")]
   static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
+  [DllImport("user32.dll")]
+  static extern short GetAsyncKeyState(int vKey);
+
   [StructLayout(LayoutKind.Sequential)]
   public struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -209,6 +212,22 @@ public static class LockInNative {
         _volCbKeepAlive = cb;
       }
     } catch { }
+
+    var tClick = new Thread(() => {
+      try {
+        bool wasDown = false;
+        while (_osdStarted) {
+          Thread.Sleep(55);
+          bool down = ((GetAsyncKeyState(0x01) & 0x8000) != 0) || ((GetAsyncKeyState(0x02) & 0x8000) != 0);
+          if (down && !wasDown) {
+            WriteLine("{\"event\":\"pointerdown\"}");
+          }
+          wasDown = down;
+        }
+      } catch { }
+    });
+    tClick.IsBackground = true;
+    tClick.Start();
 
     var t = new Thread(() => {
       try {
@@ -331,6 +350,10 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime | Out-Null
 [Windows.Storage.Streams.IRandomAccessStreamWithContentType, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
 [Windows.Storage.Streams.IRandomAccessStream, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
 [Windows.Devices.Radios.Radio, Windows.Foundation, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.NotificationKinds, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.UserNotification, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.UI.Notifications.KnownNotificationBindings, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
 
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
   $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
@@ -628,6 +651,51 @@ function Set-RadioState($kind, $turnOn) {
   }
 }
 
+function Read-SystemNotifications {
+  try {
+    $listener = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+    if (-not $listener) { return @{ ok = $false; access = "Unavailable"; items = @() } }
+    $access = [string]$listener.GetAccessStatus()
+    if ($access -ne "Allowed") {
+      return @{ ok = $true; access = $access; items = @() }
+    }
+    $opN = $listener.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)
+    $tType = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
+    $task = $asTaskGeneric.MakeGenericMethod($tType).Invoke($null, @($opN))
+    $task.Wait(2000) | Out-Null
+    $raw = @($task.Result)
+    $out = @()
+    $start = [Math]::Max(0, $raw.Length - 15)
+    for ($i = $start; $i -lt $raw.Length; $i++) {
+      $n = $raw[$i]
+      if (-not $n) { continue }
+      $appName = try { [string]$n.AppInfo.DisplayInfo.DisplayName } catch { "Windows" }
+      if (-not $appName) { $appName = "Windows" }
+      $title = ""
+      $body = ""
+      try {
+        $binding = $n.Notification.Visual.GetBinding([Windows.UI.Notifications.KnownNotificationBindings]::ToastGeneric)
+        if ($binding) {
+          $texts = @($binding.GetTextElements() | ForEach-Object { [string]$_.Text })
+          if ($texts.Length -gt 0) { $title = $texts[0] }
+          if ($texts.Length -gt 1) { $body = ($texts[1..($texts.Length - 1)] -join " ").Trim() }
+        }
+      } catch { }
+      $ts = try { [int64]$n.CreationTime.ToUnixTimeMilliseconds() } catch { 0 }
+      $out += @{
+        id = [uint32]$n.Id
+        app = $appName
+        title = $title
+        body = $body
+        ts = $ts
+      }
+    }
+    return @{ ok = $true; access = "Allowed"; items = $out }
+  } catch {
+    return @{ ok = $false; access = "Error"; items = @(); err = $_.Exception.Message }
+  }
+}
+
 # Aktifkan pemantau volume & kecerahan OSD (background thread + CoreAudio COM callback)
 [LockInNative]::InitOsdWatchers()
 
@@ -711,6 +779,9 @@ try {
         "kunci" {
           Start-Process "rundll32.exe" -ArgumentList "user32.dll,LockWorkStation" | Out-Null
           $res = @{ ok = $true }
+        }
+        "notifs" {
+          $res = Read-SystemNotifications
         }
       }
       $out = @{ id = $reqId; data = $res } | ConvertTo-Json -Compress -Depth 5

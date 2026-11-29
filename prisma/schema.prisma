@@ -21,6 +21,9 @@ model User {
   aiProvider    String          @default("gemini")
   aiBaseUrl     String?         @default("http://127.0.0.1:8080")
   aiModel       String?         @default("local")
+  sttProvider   String          @default("deepgram") // "deepgram" | "gemini" | "lokal"
+  sttBaseUrl    String?         // BYO Local Whisper server, mis. http://127.0.0.1:8081
+  sttModel      String?         @default("whisper-1")
   password      String          
   projectsOwned Project[]       @relation("ProjectOwner")
   memberships   ProjectMember[]
@@ -30,20 +33,47 @@ model User {
   attachments   Attachment[]    // (BARU) File yang user ini upload
   finances      Finance[]
   financeTargets FinanceTarget[]
-  notifications Notification[]
-  assignedTasks Task[]         @relation("Ditugaskan")
+  notifications    Notification[]
+  assignedTasks    Task[]                  @relation("Ditugaskan")
+  googleConnection GoogleConnection?
+  workspaceLinks   ProjectWorkspaceLink[]  @relation("WorkspaceLinkCreator")
+  meetings         Meeting[]
+  taskComments     TaskComment[]
+  activityLogs     ActivityLog[]
+  timeEntries      TimeEntry[]
+  usageLedgers     UsageLedger[]
+  webhooks         WebhookEndpoint[]
+  apiTokens        ApiToken[]
+  invitesSent      ProjectInvite[]         @relation("ProjectInviter")
 }
 
 model Project {
-  id          String          @id @default(uuid())
-  name        String
-  ownerId     String
-  owner       User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
-  members     ProjectMember[]
-  tasks       Task[]
-  notes       Note[]
-  attachments Attachment[] // (BARU) File lampiran project
-  createdAt   DateTime        @default(now())
+  id             String                 @id @default(uuid())
+  name           String
+  description    String?
+  status         String                 @default("ACTIVE") // ACTIVE | ON_HOLD | COMPLETED | ARCHIVED
+  color          String                 @default("#2563EB")
+  archivedAt     DateTime?
+  budgetAmount   Int                    @default(0)
+  hourlyRate     Int                    @default(0)
+  shareToken     String?                @unique
+  shareEnabled   Boolean                @default(false)
+  ownerId        String
+  owner          User                   @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members        ProjectMember[]
+  tasks          Task[]
+  notes          Note[]
+  attachments    Attachment[] // (BARU) File lampiran project
+  workspaceLinks ProjectWorkspaceLink[]
+  stages         ProjectStage[]
+  milestones     ProjectMilestone[]
+  meetings       Meeting[]
+  activityLogs   ActivityLog[]
+  invites        ProjectInvite[]
+  rules          ProjectRule[]
+  linkedTasks    TaskProjectLink[]
+  timeEntries    TimeEntry[]
+  createdAt      DateTime               @default(now())
 }
 
 model ProjectMember {
@@ -60,33 +90,59 @@ model ProjectMember {
 }
 
 model Task {
-  id          String    @id @default(uuid())
-  title       String
-  quadrant    String    // Q1, Q2, Q3, Q4 (Dipakai untuk Category)
-  status      String    @default("TODO")
+  id               String    @id @default(uuid())
+  title            String
+  quadrant         String    // Q1, Q2, Q3, Q4 (Dipakai untuk Category)
+  status           String    @default("TODO")
+  workflowState    String    @default("TODO") // TODO | IN_PROGRESS | WAITING | IN_REVIEW | DONE
   
-  type        String    @default("TASK") // (BARU) Pemisah antara Tugas dan Acara
+  type             String    @default("TASK") // (BARU) Pemisah antara Tugas dan Acara
   
-  dueDate     DateTime? // form "From"
-  endDate     DateTime? // form "To"
-  note        String?   // form "Note"
+  startDate        DateTime?
+  dueDate          DateTime? // form "From"
+  endDate          DateTime? // form "To"
+  note             String?   // form "Note"
+  recurrenceRule   String?   // NONE | DAILY | WEEKLY | MONTHLY
+  estimatedMinutes Int       @default(0)
+  position         Int       @default(0)
+  customFieldsJson String?
 
-  completedAt DateTime? // Untuk grafik tren produktivitas di Dashboard
+  completedAt      DateTime? // Untuk grafik tren produktivitas di Dashboard
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   
-  projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId        String?
+  project          Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  stageId          String?
+  stage            ProjectStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
+
+  milestoneId      String?
+  milestone        ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+
+  parentId         String?
+  parent           Task?     @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks         Task[]    @relation("TaskSubtasks")
 
   // Penugasan ke anggota project (kosong = belum ditugaskan)
-  assigneeId  String?
-  assignee    User?     @relation("Ditugaskan", fields: [assigneeId], references: [id], onDelete: SetNull)
+  assigneeId       String?
+  assignee         User?     @relation("Ditugaskan", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  checklistItems   TaskChecklistItem[]
+  comments         TaskComment[]
+  blockedBy        TaskDependency[]  @relation("BlockedTask")
+  blocking         TaskDependency[]  @relation("BlockingTask")
+  timeEntries      TimeEntry[]
+  extraProjects    TaskProjectLink[]
 
   @@index([assigneeId])
+  @@index([projectId, workflowState])
+  @@index([parentId])
+  @@index([stageId])
 }
 
 model Note {
@@ -171,3 +227,248 @@ model Notification {
 
   @@index([userId, read])
 }
+
+// ===== Koneksi & Link Google Workspace =====
+model GoogleConnection {
+  id                    String   @id @default(uuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  googleEmail           String
+  encryptedRefreshToken String
+  scopes                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model ProjectWorkspaceLink {
+  id             String   @id @default(uuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  addedById      String
+  addedBy        User     @relation("WorkspaceLinkCreator", fields: [addedById], references: [id], onDelete: Cascade)
+  kind           String   @default("DRIVE") // DRIVE | DOCS | SHEETS | SLIDES
+  driveFileId    String
+  name           String
+  mimeType       String
+  webViewLink    String
+  previewUrl     String
+  iconUrl        String?
+  sizeBytes      Int      @default(0)
+  isSharedAnyone Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@unique([projectId, driveFileId])
+  @@index([projectId, createdAt])
+}
+
+// ===== Manajemen Proyek Dual-Axis, Kolaborasi & Otomasi =====
+model ProjectStage {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("#64748B")
+  order     Int      @default(0)
+  isDone    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  tasks     Task[]
+
+  @@index([projectId, order])
+}
+
+model ProjectMilestone {
+  id          String    @id @default(uuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  dueDate     DateTime?
+  status      String    @default("OPEN")
+  createdAt   DateTime  @default(now())
+  tasks       Task[]
+
+  @@index([projectId, dueDate])
+}
+
+model TaskChecklistItem {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([taskId, order])
+}
+
+model TaskDependency {
+  id             String   @id @default(uuid())
+  blockingTaskId String
+  blockingTask   Task     @relation("BlockingTask", fields: [blockingTaskId], references: [id], onDelete: Cascade)
+  blockedTaskId  String
+  blockedTask    Task     @relation("BlockedTask", fields: [blockedTaskId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+
+  @@unique([blockingTaskId, blockedTaskId])
+}
+
+model TaskProjectLink {
+  id        String   @id @default(uuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, projectId])
+}
+
+model TaskComment {
+  id           String   @id @default(uuid())
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body         String
+  mentionsJson String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([taskId, createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId    String?
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+model TimeEntry {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskId      String?
+  task        Task?     @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  startedAt   DateTime  @default(now())
+  endedAt     DateTime?
+  durationSec Int       @default(0)
+  note        String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, startedAt])
+  @@index([projectId, startedAt])
+}
+
+model ProjectInvite {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  email       String
+  role        String   @default("EDITOR")
+  token       String   @unique
+  invitedById String
+  invitedBy   User     @relation("ProjectInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  status      String   @default("PENDING")
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, email])
+}
+
+model ProjectRule {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  triggerType String
+  actionType  String
+  configJson  String?
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, enabled])
+}
+
+// ===== Rapat & Transkrip Persisten =====
+model Meeting {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId         String?
+  project           Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  noteId            String?
+  title             String
+  summaryMarkdown   String?
+  momStyle          String   @default("formal")
+  transcriptText    String
+  segmentsJson      String
+  speakerLabelsJson String?
+  highlightsJson    String?
+  occupancyJson     String?
+  audioPath         String?
+  audioMime         String?
+  durationSec       Float    @default(0)
+  language          String   @default("multi")
+  sourceTitle       String?
+  shareToken        String?  @unique
+  shareEnabled      Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([projectId, createdAt])
+}
+
+// ===== Usage Ledger, Webhook & API Token =====
+model UsageLedger {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category      String
+  provider      String
+  units         Int
+  isLocalExempt Boolean  @default(false)
+  metaJson      String?
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, category])
+}
+
+model WebhookEndpoint {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url        String
+  secret     String
+  eventsJson String
+  enabled    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, enabled])
+}
+
+model ApiToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  scopes     String    @default("read,write")
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+

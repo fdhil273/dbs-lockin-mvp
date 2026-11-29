@@ -48,7 +48,7 @@ const bocor = [];
 if (fs.existsSync(outEnv)) {
   const envText = fs.readFileSync(outEnv, "utf8");
   const secretRe =
-    /^(?:export\s+)?(SESSION_SECRET|DATABASE_URL|DIRECT_URL|GEMINI_API_KEY|DEEPGRAM_API_KEY|NEXT_PUBLIC_DEEPGRAM_API_KEY|OPENROUTER_API_KEY)\s*=\s*["']?([^"'\r\n]*)["']?\s*$/gm;
+    /^(?:export\s+)?(SESSION_SECRET|DATABASE_URL|DIRECT_URL|GEMINI_API_KEY|DEEPGRAM_API_KEY|NEXT_PUBLIC_DEEPGRAM_API_KEY|OPENROUTER_API_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_TOKEN_SECRET)\s*=\s*["']?([^"'\r\n]*)["']?\s*$/gm;
   for (const m of envText.matchAll(secretRe)) {
     if (m[2] && m[2].trim().length > 0) {
       bocor.push(`pack-next/.env masih memuat nilai untuk ${m[1]}`);

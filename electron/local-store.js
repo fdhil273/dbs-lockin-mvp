@@ -293,14 +293,167 @@ async function transcribeWithGemini(buf, dgLang, geminiKey) {
   };
 }
 
+const LOCALHOST_WHISPER_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
 /**
- * Calls Deepgram nova-3 first; if Deepgram key is missing or fails/returns empty
- * and geminiKey is provided, falls back to Gemini multimodal audio transcription.
+ * Validates that a local Whisper base URL targets localhost / loopback ONLY
+ * to prevent SSRF against LAN, private subnets, or cloud metadata endpoints.
  */
-async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "", geminiKey = "") {
+function validateLocalWhisperUrl(rawUrl) {
+  const clean = String(rawUrl || "").trim().replace(/\/+$/, "");
+  if (!clean) throw new Error("URL Local Whisper kosong");
+  if (clean.length > 300) throw new Error("URL Local Whisper terlalu panjang");
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new Error("URL Local Whisper tidak valid");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("URL Local Whisper harus http:// atau https://");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URL Local Whisper tidak boleh memuat kredensial");
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!LOCALHOST_WHISPER_HOSTS.has(host)) {
+    throw new Error("Local Whisper hanya diizinkan pada localhost / 127.0.0.1 / ::1");
+  }
+  return clean;
+}
+
+function parseWhisperSpeaker(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return Math.floor(raw);
+  if (typeof raw === "string") {
+    const m = /(\d+)$/.exec(raw.trim());
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/**
+ * Calls a user-configured localhost OpenAI-compatible Whisper server (`/v1/audio/transcriptions`)
+ * with strict localhost-only SSRF validation and redirect blocking.
+ */
+async function transcribeWithLocalWhisper(buf, dgLang, localBaseUrl, localModel = "whisper-1") {
+  const validBase = validateLocalWhisperUrl(localBaseUrl);
+  const baseParsed = new URL(validBase);
+  const targetUrl = new URL(validBase + "/v1/audio/transcriptions");
+  if (targetUrl.origin !== baseParsed.origin || targetUrl.username || targetUrl.password) {
+    throw new Error("Endpoint Local Whisper tidak valid");
+  }
+
+  const form = new FormData();
+  const audioBlob = new Blob([Buffer.isBuffer(buf) ? new Uint8Array(buf) : buf], {
+    type: "audio/webm",
+  });
+  form.append("file", audioBlob, "audio.webm");
+  form.append("model", String(localModel || "whisper-1").trim() || "whisper-1");
+  form.append("response_format", "verbose_json");
+  if (dgLang === "id" || dgLang === "en") {
+    form.append("language", dgLang);
+  }
+
+  const res = await fetch(targetUrl.toString(), {
+    method: "POST",
+    body: form,
+    redirect: "error",
+    signal: AbortSignal.timeout(90000),
+  });
+  if (!res.ok) throw new Error("Local Whisper HTTP " + res.status);
+
+  const json = await res.json();
+  const rawText = typeof json?.text === "string" ? json.text.trim() : "";
+  const metaDur =
+    typeof json?.duration === "number" && Number.isFinite(json.duration) && json.duration > 0
+      ? roundTime(json.duration)
+      : 0;
+  const topWords = Array.isArray(json?.words) ? json.words : [];
+  const rawSegs = Array.isArray(json?.segments) ? json.segments : [];
+
+  let segments = [];
+  if (rawSegs.length > 0) {
+    segments = rawSegs
+      .map((seg, idx) => {
+        if (!seg || typeof seg !== "object") return null;
+        const segText = String(seg.text || "").trim();
+        const sStart = roundTime(seg.start ?? 0);
+        const sEnd = roundTime(Math.max(sStart, Number(seg.end ?? sStart)));
+        const segWordsRaw =
+          Array.isArray(seg.words) && seg.words.length > 0
+            ? seg.words
+            : topWords.filter((wd) => {
+                const ws = Number(wd?.start ?? wd?.s ?? -1);
+                return ws >= sStart - 0.05 && ws <= sEnd + 0.05;
+              });
+        const words = mapWordList(segWordsRaw);
+        const text = segText || words.map((w) => w.w).join(" ").trim();
+        if (!text) return null;
+        return {
+          id: idx + 1,
+          speaker: parseWhisperSpeaker(seg.speaker),
+          start: words.length ? Math.min(sStart, words[0].s) : sStart,
+          end: words.length ? Math.max(sEnd, words[words.length - 1].e) : sEnd,
+          text,
+          words,
+        };
+      })
+      .filter(Boolean);
+  } else if (topWords.length > 0) {
+    segments = groupWordsIntoSegments(
+      topWords.map((wd) => ({
+        word: wd?.word ?? wd?.w,
+        start: wd?.start ?? wd?.s ?? 0,
+        end: wd?.end ?? wd?.e ?? 0,
+        speaker: parseWhisperSpeaker(wd?.speaker),
+      }))
+    );
+  } else if (rawText) {
+    segments = buildFallbackSegments(rawText, metaDur);
+  }
+
+  const maxSegEnd = segments.reduce((m, s) => Math.max(m, Number(s.end) || 0), 0);
+  const duration = roundTime(metaDur || maxSegEnd || 0);
+  const transcript = rawText || segments.map((s) => s.text).join(" ").trim();
+
+  return {
+    transcript,
+    duration,
+    segments,
+    provider: "lokal",
+  };
+}
+
+/**
+ * Calls Local Whisper first when `sttProvider === "lokal"`, otherwise Deepgram nova-3 first;
+ * falls back cleanly to Deepgram / Gemini multimodal audio transcription when available.
+ */
+async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "", geminiKey = "", opts = {}) {
   const dKey = String(deepgramKey || "").trim();
   const gKey = String(geminiKey || "").trim();
-  if (!dKey && !gKey) throw new Error("kunci Deepgram & Gemini kosong");
+  const rawProvider = String(opts?.sttProvider || process.env.STT_PROVIDER || "").trim().toLowerCase();
+  const useLocal = rawProvider === "lokal" || rawProvider === "local" || rawProvider === "whisper";
+  const localUrl = String(opts?.sttBaseUrl || process.env.STT_BASE_URL || "").trim();
+  const localModel = String(opts?.sttModel || process.env.STT_MODEL || "whisper-1").trim() || "whisper-1";
+  const allowFallback = opts?.allowFallback !== false;
+
+  if (!useLocal && !dKey && !gKey) throw new Error("kunci Deepgram & Gemini kosong");
+
+  let localErr = null;
+  if (useLocal) {
+    if (!localUrl) {
+      localErr = new Error("URL Local Whisper belum diatur");
+      if (!allowFallback || (!dKey && !gKey)) throw localErr;
+    } else {
+      try {
+        const localRes = await transcribeWithLocalWhisper(buf, dgLang, localUrl, localModel);
+        if (localRes && localRes.transcript) return localRes;
+      } catch (err) {
+        localErr = err;
+        if (!allowFallback || (!dKey && !gKey)) throw err;
+      }
+    }
+  }
 
   let dgErr = null;
   if (dKey) {
@@ -318,11 +471,13 @@ async function transcribeDetailed(buf, dgLang = "multi", deepgramKey = "", gemin
       if (gmResult) return gmResult;
     } catch (err) {
       if (dgErr) throw dgErr;
+      if (localErr) throw localErr;
       throw err;
     }
   }
 
   if (dgErr) throw dgErr;
+  if (localErr) throw localErr;
   return { transcript: "", duration: 0, segments: [] };
 }
 
@@ -768,39 +923,149 @@ async function callGeminiJson(prompt, geminiKey, timeoutMs = 8000) {
   return parseJsonObjectSafe(text);
 }
 
-function extractMeetingDeterministic(transcript, { sourceTitle = "", lang = "id", now = new Date() } = {}) {
+const VALID_MOM_STYLES = new Set(["formal", "executive", "standup", "lecture", "brief"]);
+
+function normalizeMomStyleLocal(raw) {
+  const clean = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return VALID_MOM_STYLES.has(clean) ? clean : "formal";
+}
+
+/**
+ * Splits a transcript of arbitrary length into overlapping ~10,000-char chunks
+ * along paragraph/sentence boundaries (zero hard truncation cap).
+ */
+function splitTranscriptChunks(text, targetChars = 10000, overlapChars = 500) {
+  const clean = String(text || "").trim();
+  if (!clean) return [];
+  if (clean.length <= targetChars) return [clean];
+
+  const chunks = [];
+  let cursor = 0;
+  while (cursor < clean.length) {
+    const idealEnd = Math.min(clean.length, cursor + targetChars);
+    let splitEnd = idealEnd;
+
+    if (idealEnd < clean.length) {
+      const minBound = cursor + Math.floor(targetChars * 0.65);
+      const newlineIdx = clean.lastIndexOf("\n", idealEnd);
+      if (newlineIdx >= minBound) {
+        splitEnd = newlineIdx + 1;
+      } else {
+        const sentenceIdx = Math.max(
+          clean.lastIndexOf(". ", idealEnd),
+          clean.lastIndexOf("? ", idealEnd),
+          clean.lastIndexOf("! ", idealEnd)
+        );
+        if (sentenceIdx >= minBound) {
+          splitEnd = sentenceIdx + 2;
+        } else {
+          const spaceIdx = clean.lastIndexOf(" ", idealEnd);
+          if (spaceIdx >= minBound) splitEnd = spaceIdx + 1;
+        }
+      }
+    }
+
+    const slice = clean.slice(cursor, splitEnd).trim();
+    if (slice) chunks.push(slice);
+    if (splitEnd >= clean.length) break;
+
+    let nextCursor = Math.max(cursor + 1, splitEnd - overlapChars);
+    const nextBreak = clean.indexOf("\n", nextCursor);
+    if (nextBreak > nextCursor && nextBreak < splitEnd) {
+      nextCursor = nextBreak + 1;
+    } else {
+      const nextSpace = clean.indexOf(" ", nextCursor);
+      if (nextSpace > nextCursor && nextSpace - nextCursor < 80) {
+        nextCursor = nextSpace + 1;
+      }
+    }
+    cursor = nextCursor;
+  }
+  return chunks;
+}
+
+function dedupeItemsByTitle(items, limit) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const key = String(item?.title || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+function extractMeetingDeterministic(
+  transcript,
+  { sourceTitle = "", lang = "id", now = new Date(), momStyle = "formal" } = {}
+) {
   const clean = String(transcript || "").trim();
-  const sentences = clean
-    .split(/(?<=[.!?])\s+|\r?\n+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 4);
+  const style = normalizeMomStyleLocal(momStyle);
+  const chunks = splitTranscriptChunks(clean, 10000, 500);
+  const effectiveChunks = chunks.length ? chunks : clean ? [clean] : [];
 
-  const tasks = [];
-  const events = [];
+  const allTasks = [];
+  const allEvents = [];
+  const keyPointCandidates = [];
+  const decisionCandidates = [];
+  const introSentences = [];
 
-  for (const s of sentences) {
-    const looksTask =
-      /\b(tugas|task|todo|tolong|harus|perlu|akan|kerjakan|selesaikan|kirim|buat|siapkan|follow[\s-]?up|action|need to|will|must|please|send|finish|prepare|review|fix|Q[1-4])\b/i.test(
-        s
-      );
-    const dt = extractDateTimeFromText(s, now);
-    const looksEvent =
-      /\b(rapat|meeting|jadwal|schedule|sync|call|demo|presentasi|interview|ketemu|pertemuan)\b/i.test(s) &&
-      (dt.hasDate || dt.hasTime);
+  for (const chunk of effectiveChunks) {
+    const sentences = chunk
+      .split(/(?<=[.!?])\s+|\r?\n+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 4);
 
-    if (looksEvent && events.length < 6) {
-      events.push({
-        title: cleanParsedTitle(s) || s.slice(0, 90),
-        dueDate: dt.dueDate || formatJakartaDateTime(now),
-      });
-    } else if (looksTask && tasks.length < 10) {
-      tasks.push({
-        title: cleanParsedTitle(s) || s.slice(0, 90),
-        quadrant: detectQuadrant(s, false, dt.hasDate),
-        dueDate: dt.dueDate,
-      });
+    if (sentences.length > 0 && introSentences.length < 3) {
+      introSentences.push(sentences[0]);
+    }
+    if (sentences.length > 0) {
+      keyPointCandidates.push(sentences[0]);
+      if (sentences.length > 2) {
+        keyPointCandidates.push(sentences[Math.floor(sentences.length / 2)]);
+      }
+    }
+
+    for (const s of sentences) {
+      const looksDecision =
+        /\b(sepakat|disepakati|diputuskan|keputusan|final|setuju|disetujui|approved|decided|agreed|decision|confirmed)\b/i.test(
+          s
+        );
+      if (looksDecision && decisionCandidates.length < 10) {
+        decisionCandidates.push(s);
+      }
+
+      const looksTask =
+        /\b(tugas|task|todo|tolong|harus|perlu|akan|kerjakan|selesaikan|kirim|buat|siapkan|follow[\s-]?up|action|need to|will|must|please|send|finish|prepare|review|fix|Q[1-4])\b/i.test(
+          s
+        );
+      const dt = extractDateTimeFromText(s, now);
+      const looksEvent =
+        /\b(rapat|meeting|jadwal|schedule|sync|call|demo|presentasi|interview|ketemu|pertemuan)\b/i.test(s) &&
+        (dt.hasDate || dt.hasTime);
+
+      if (looksEvent) {
+        allEvents.push({
+          title: cleanParsedTitle(s) || s.slice(0, 90),
+          dueDate: dt.dueDate || formatJakartaDateTime(now),
+        });
+      } else if (looksTask) {
+        allTasks.push({
+          title: cleanParsedTitle(s) || s.slice(0, 90),
+          quadrant: detectQuadrant(s, false, dt.hasDate),
+          dueDate: dt.dueDate,
+        });
+      }
     }
   }
+
+  const tasks = dedupeItemsByTitle(allTasks, 25);
+  const events = dedupeItemsByTitle(allEvents, 15);
 
   const stamp = now.toLocaleString(lang === "en" ? "en-US" : "id-ID", {
     timeZone: JAKARTA_TZ,
@@ -816,13 +1081,40 @@ function extractMeetingDeterministic(transcript, { sourceTitle = "", lang = "id"
       : `${lang === "en" ? "Meeting" : "Rapat"} ${stamp}`
   ).slice(0, 120);
 
-  const bullets = sentences.slice(0, 5).map((s) => `- ${s}`);
-  const summary =
-    lang === "en"
-      ? `## Summary\n${sentences.slice(0, 2).join(" ") || clean.slice(0, 260)}\n\n## Key Points\n${bullets.join("\n") || "- Recorded locally"}\n\n## Decisions\n- Saved locally for sync`
-      : `## Ringkasan\n${sentences.slice(0, 2).join(" ") || clean.slice(0, 260)}\n\n## Poin Penting\n${bullets.join("\n") || "- Tersimpan secara lokal"}\n\n## Keputusan\n- Menunggu sinkronisasi ke aplikasi utama`;
+  const uniquePoints = [...new Set(keyPointCandidates)].slice(0, style === "brief" ? 4 : 8);
+  const uniqueDecisions = [...new Set(decisionCandidates)].slice(0, 6);
+  const lead = introSentences.slice(0, 2).join(" ") || clean.slice(0, 280);
+  const bullets = uniquePoints.map((s) => `- ${s}`);
+  const decBullets = uniqueDecisions.map((s) => `- ${s}`);
 
-  return { title, summary, tasks, events };
+  let summary = "";
+  if (lang === "en") {
+    if (style === "brief") {
+      summary = `## TL;DR\n${lead}\n\n## Takeaways\n${bullets.slice(0, 4).join("\n") || "- Recorded locally"}`;
+    } else if (style === "executive") {
+      summary = `## Executive Summary\n${lead}\n\n## Impact & Risks\n${bullets.slice(0, 5).join("\n") || "- Recorded locally"}\n\n## Key Decisions\n${decBullets.join("\n") || "- Saved locally for sync"}`;
+    } else if (style === "standup") {
+      summary = `## Done / Progress\n${bullets.slice(0, 4).join("\n") || "- Recorded locally"}\n\n## Next Up\n${tasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "- Pending follow-up"}\n\n## Blockers\n- None noted offline`;
+    } else if (style === "lecture") {
+      summary = `## Main Topics\n${lead}\n\n## Key Concepts & Notes\n${bullets.join("\n") || "- Recorded locally"}\n\n## Study Tasks & Open Questions\n${tasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "- Review full transcript"}`;
+    } else {
+      summary = `## Summary\n${lead}\n\n## Key Points\n${bullets.join("\n") || "- Recorded locally"}\n\n## Decisions\n${decBullets.join("\n") || "- Saved locally for sync"}`;
+    }
+  } else {
+    if (style === "brief") {
+      summary = `## TL;DR\n${lead}\n\n## Intisari\n${bullets.slice(0, 4).join("\n") || "- Tersimpan secara lokal"}`;
+    } else if (style === "executive") {
+      summary = `## Ringkasan Eksekutif\n${lead}\n\n## Dampak & Risiko\n${bullets.slice(0, 5).join("\n") || "- Tersimpan secara lokal"}\n\n## Keputusan Kunci\n${decBullets.join("\n") || "- Menunggu sinkronisasi ke aplikasi utama"}`;
+    } else if (style === "standup") {
+      summary = `## Selesai / Kemajuan\n${bullets.slice(0, 4).join("\n") || "- Tersimpan secara lokal"}\n\n## Rencana Berikutnya\n${tasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "- Menunggu tindak lanjut"}\n\n## Hambatan (Blockers)\n- Belum ada hambatan tercatat`;
+    } else if (style === "lecture") {
+      summary = `## Topik Utama\n${lead}\n\n## Konsep & Penjelasan Penting\n${bullets.join("\n") || "- Tersimpan secara lokal"}\n\n## Pertanyaan / Tugas Belajar\n${tasks.slice(0, 5).map((t) => `- ${t.title}`).join("\n") || "- Tinjau ulang transkrip penuh"}`;
+    } else {
+      summary = `## Ringkasan\n${lead}\n\n## Poin Penting\n${bullets.join("\n") || "- Tersimpan secara lokal"}\n\n## Keputusan\n${decBullets.join("\n") || "- Menunggu sinkronisasi ke aplikasi utama"}`;
+    }
+  }
+
+  return { title, summary, tasks, events, chunkCount: effectiveChunks.length };
 }
 
 function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
@@ -1088,6 +1380,9 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
     lang = "id",
     geminiKey = "",
     meetingId = null,
+    projectId = null,
+    momStyle = "formal",
+    highlights = [],
   } = {}) {
     ensureDirs();
     const id = sanitizeMeetingId(meetingId) || crypto.randomUUID();
@@ -1095,6 +1390,18 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
     const cleanTranscript = String(transcript || "").trim();
     const normMode = mode === "online" ? "online" : "offline";
     const normLang = lang === "en" ? "en" : "id";
+    const normStyle = normalizeMomStyleLocal(momStyle);
+    const cleanProjectId = typeof projectId === "string" && projectId.trim() ? projectId.trim() : null;
+    const cleanHighlights = Array.isArray(highlights)
+      ? highlights.slice(0, 50).map((h) => ({
+          sec: roundTime(h?.sec || 0),
+          tag: String(h?.tag || "Highlight").trim().slice(0, 40) || "Highlight",
+          note: String(h?.note || "").trim().slice(0, 500),
+          ...(typeof h?.imageDataUrl === "string" && h.imageDataUrl.startsWith("data:image/")
+            ? { imageDataUrl: h.imageDataUrl }
+            : {}),
+        }))
+      : [];
     const now = new Date();
 
     let hasAudio = false;
@@ -1124,21 +1431,76 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
 
     let aiResult = null;
     if (geminiKey && cleanTranscript.length >= 15) {
-      const prompt = [
-        normLang === "en"
-          ? `Analyze this meeting transcript. Current Asia/Jakarta time: ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`
-          : `Analisis transkrip rapat ini. Waktu sekarang (Asia/Jakarta): ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`,
-        sourceTitle ? `Source: ${sourceTitle}` : "",
-        "Return ONLY valid JSON:",
-        '{ "title": "...", "summaryMarkdown": "## Ringkasan\\n...\\n\\n## Poin Penting\\n- ...", "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
-        `Transcript:\n${cleanTranscript.slice(0, 12000)}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      try {
-        aiResult = await callGeminiJson(prompt, geminiKey, 8000);
-      } catch {
-        aiResult = null;
+      const transcriptChunks = splitTranscriptChunks(cleanTranscript, 10000, 500);
+      if (transcriptChunks.length <= 1) {
+        const prompt = [
+          normLang === "en"
+            ? `Analyze this meeting transcript (MoM style: ${normStyle}). Current Asia/Jakarta time: ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`
+            : `Analisis transkrip rapat ini (gaya MoM: ${normStyle}). Waktu sekarang (Asia/Jakarta): ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`,
+          sourceTitle ? `Source: ${sourceTitle}` : "",
+          "Return ONLY valid JSON:",
+          '{ "title": "...", "summaryMarkdown": "## Ringkasan\\n...\\n\\n## Poin Penting\\n- ...", "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
+          `Transcript:\n${cleanTranscript}`,
+        ]
+          .filter(Boolean)
+          .join("\n");
+        try {
+          aiResult = await callGeminiJson(prompt, geminiKey, 12000);
+        } catch {
+          aiResult = null;
+        }
+      } else {
+        // Offline Map-Reduce chunked summarization without any 12,000-char cap
+        const mapParts = [];
+        for (let i = 0; i < transcriptChunks.length; i++) {
+          const mapPrompt = [
+            normLang === "en"
+              ? `Analyze segment ${i + 1} of ${transcriptChunks.length} of this meeting. Current Asia/Jakarta time: ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`
+              : `Analisis potongan ${i + 1} dari ${transcriptChunks.length} transkrip rapat ini. Waktu sekarang (Asia/Jakarta): ${formatJakartaDateTime(now)} (${formatLocalYmd(now)}).`,
+            "Return ONLY valid JSON:",
+            '{ "sectionSummary": "...", "keyPoints": ["..."], "decisions": ["..."], "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
+            `Segment:\n${transcriptChunks[i]}`,
+          ].join("\n");
+          try {
+            const part = await callGeminiJson(mapPrompt, geminiKey, 12000);
+            if (part) mapParts.push({ part: i + 1, ...part });
+          } catch {}
+        }
+
+        if (mapParts.length > 0) {
+          const reducePrompt = [
+            normLang === "en"
+              ? `Synthesize these ${mapParts.length} meeting segment analyses into one unified MoM (style: ${normStyle}).`
+              : `Gabungkan ${mapParts.length} analisis potongan rapat berikut menjadi satu notulen utuh (gaya: ${normStyle}).`,
+            sourceTitle ? `Source: ${sourceTitle}` : "",
+            "Return ONLY valid JSON:",
+            '{ "title": "...", "summaryMarkdown": "## Ringkasan\\n...\\n\\n## Poin Penting\\n- ...", "tasks": [ { "title": "...", "quadrant": "Q1|Q2|Q3|Q4", "dueDate": "YYYY-MM-DDTHH:mm:00+07:00" | null } ], "events": [ { "title": "...", "date": "YYYY-MM-DDTHH:mm:00+07:00" } ] }',
+            `Segments JSON:\n${JSON.stringify(mapParts)}`,
+          ]
+            .filter(Boolean)
+            .join("\n");
+          try {
+            aiResult = await callGeminiJson(reducePrompt, geminiKey, 15000);
+          } catch {
+            aiResult = null;
+          }
+          if (!aiResult) {
+            aiResult = {
+              summaryMarkdown: mapParts
+                .map((p) => String(p.sectionSummary || "").trim())
+                .filter(Boolean)
+                .join("\n\n"),
+              tasks: dedupeItemsByTitle(
+                mapParts.flatMap((p) => (Array.isArray(p.tasks) ? p.tasks : [])),
+                25
+              ),
+              events: dedupeItemsByTitle(
+                mapParts.flatMap((p) => (Array.isArray(p.events) ? p.events : [])),
+                15
+              ),
+            };
+          }
+        }
       }
     }
 
@@ -1146,6 +1508,7 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       sourceTitle,
       lang: normLang,
       now,
+      momStyle: normStyle,
     });
 
     const title =
@@ -1165,7 +1528,7 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
     const createdEvents = [];
     const localItemIds = [];
 
-    for (const t of rawTasks.slice(0, 15)) {
+    for (const t of rawTasks.slice(0, 25)) {
       const tTitle = String(t?.title || "").trim().slice(0, 200);
       if (!tTitle) continue;
       const item = normalizeItemInput({
@@ -1184,7 +1547,7 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       });
     }
 
-    for (const ev of rawEvents.slice(0, 10)) {
+    for (const ev of rawEvents.slice(0, 15)) {
       const eTitle = String(ev?.title || "").trim().slice(0, 200);
       if (!eTitle) continue;
       const item = normalizeItemInput({
@@ -1207,12 +1570,15 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       title,
       sourceTitle: String(sourceTitle || "").trim(),
       mode: normMode,
+      momStyle: normStyle,
+      projectId: cleanProjectId,
       createdAt: now.toISOString(),
       duration: computedDur,
       audioUrl: hasAudio ? `/api/file/meetings/${id}.${ext}` : "",
       summary,
       transcript: cleanTranscript,
       segments: normalizedSegments,
+      highlights: cleanHighlights,
       createdTasks,
       createdEvents,
     };
@@ -1225,6 +1591,8 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
       title: record.title,
       sourceTitle: record.sourceTitle,
       mode: record.mode,
+      momStyle: record.momStyle,
+      projectId: record.projectId,
       createdAt: record.createdAt,
       duration: record.duration,
       audioUrl: record.audioUrl,
@@ -1246,6 +1614,9 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
         sourceTitle: record.sourceTitle || undefined,
         mode: record.mode,
         lang: normLang,
+        momStyle: normStyle,
+        projectId: cleanProjectId || undefined,
+        highlights: cleanHighlights.length > 0 ? cleanHighlights : undefined,
         autoCreate: true,
       },
       localItemIds,
@@ -1500,6 +1871,10 @@ function createLocalStore({ sharedDir, protect = null, unprotect = null }) {
 module.exports = {
   createLocalStore,
   transcribeDetailed,
+  transcribeWithLocalWhisper,
+  validateLocalWhisperUrl,
+  splitTranscriptChunks,
+  extractMeetingDeterministic,
   buildFallbackSegments,
   parseVoiceDeterministic,
   formatLocalYmd,

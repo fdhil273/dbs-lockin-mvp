@@ -32,8 +32,8 @@
   }
 
   body.mode-sedang { --pw: 475px; --ph: 275px; --ps: 1; }
-  body.mode-sedang[data-view="agent"]   { --ph: 230px; }
-  body.mode-sedang[data-view="meeting"] { --ph: 190px; }
+  body.mode-sedang[data-view="agent"]   { --ph: 252px; }
+  body.mode-sedang[data-view="meeting"] { --ph: 238px; }
   body.mode-sedang[data-view="kontrol"] { --ph: 217px; }
   body.mode-sedang[data-view="musik"]   { --ph: 295px; }
   body.mode-sedang.setelan,
@@ -45,8 +45,8 @@
   body.mode-sedang.ov-picker { --ph: 275px; }
 
   body.mode-kecil { --pw: 424px; --ph: 246px; --ps: 0.892; }
-  body.mode-kecil[data-view="agent"]   { --ph: 205px; }
-  body.mode-kecil[data-view="meeting"] { --ph: 170px; }
+  body.mode-kecil[data-view="agent"]   { --ph: 225px; }
+  body.mode-kecil[data-view="meeting"] { --ph: 212px; }
   body.mode-kecil[data-view="kontrol"] { --ph: 194px; }
   body.mode-kecil[data-view="musik"]   { --ph: 264px; }
   body.mode-kecil.setelan,
@@ -58,8 +58,8 @@
   body.mode-kecil.ov-picker { --ph: 246px; }
 
   body.mode-besar { --pw: 562px; --ph: 326px; --ps: 1.184; }
-  body.mode-besar[data-view="agent"]   { --ph: 272px; }
-  body.mode-besar[data-view="meeting"] { --ph: 225px; }
+  body.mode-besar[data-view="agent"]   { --ph: 298px; }
+  body.mode-besar[data-view="meeting"] { --ph: 282px; }
   body.mode-besar[data-view="kontrol"] { --ph: 257px; }
   body.mode-besar[data-view="musik"]   { --ph: 349px; }
   body.mode-besar.setelan,
@@ -236,9 +236,9 @@
     padding: 0 13px 0 8px;
   }
   body.music:not(.open):not(.rec):not(.toast):not(.osd) .island {
-    width: 326px;
-    height: 42px;
-    border-radius: 21px;
+    width: 356px;
+    height: 44px;
+    border-radius: 22px;
   }
   body.music:not(.open):not(.rec):not(.toast):not(.osd) .cap { display: none; }
   body.music:not(.open):not(.rec):not(.toast):not(.osd) .miniMusik { display: flex; }
@@ -412,8 +412,8 @@
   body.open .miniRekam .eqRed i { animation: none; }
 
   .miniMusik .sampul {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     border-radius: 6px;
     flex: none;
     background: linear-gradient(135deg, #273d47 0%, #162129 60%, #3d2420 100%);
@@ -429,15 +429,15 @@
     inset: 0;
     display: grid;
     place-items: center;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     color: rgba(255, 255, 255, .9);
   }
   .miniMusik .judul {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: 14.5px;
+    font-weight: 700;
     color: #f8f8f8;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -540,8 +540,8 @@
     transform-origin: top left;
     transform: scale(var(--ps));
   }
-  body[data-view="agent"] .panel   { height: 226px; }
-  body[data-view="meeting"] .panel { height: 186px; }
+  body[data-view="agent"] .panel   { height: 248px; }
+  body[data-view="meeting"] .panel { height: 234px; }
   body[data-view="kontrol"] .panel { height: 213px; }
   body[data-view="musik"] .panel   { height: 291px; }
   body.setelan .panel,
@@ -1266,6 +1266,110 @@
     flex: none;
   }
 
+  /* Focus Timer Widget (PM-05) */
+  .focusBar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 25px;
+    padding: 0 7px;
+    border-radius: 9px;
+    background: #0f1314;
+    border: 1px solid #233033;
+    flex: none;
+  }
+  .focusBar.running {
+    border-color: #3d7a80;
+    background: #102023;
+  }
+  .focusModeBtn {
+    border: 1px solid #2b3a3d;
+    background: #141d1f;
+    color: #9de6ec;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: none;
+  }
+  .focusModeBtn:hover { border-color: #4d797c; color: #fff; }
+  .focusTime {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #f4fafb;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    flex: none;
+  }
+  .focusBar.running .focusTime { color: #76e9ef; }
+  .focusToday {
+    flex: 1;
+    min-width: 0;
+    font-size: 9.5px;
+    color: #8f9ea1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .focusToday.ok { color: #5ce6b0; }
+  .focusToggleBtn {
+    border: 1px solid #355f63;
+    background: #183236;
+    color: #a5f0f5;
+    border-radius: 99px;
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    cursor: pointer;
+    flex: none;
+    white-space: nowrap;
+  }
+  .focusToggleBtn:hover { background: #21454a; color: #fff; }
+  .focusToggleBtn.running {
+    border-color: rgba(255, 86, 98, .55);
+    background: #3a1218;
+    color: #ff98a2;
+  }
+  .focusToggleBtn.running:hover { background: #4d1720; color: #fff; }
+  .focusPresetMenu {
+    position: absolute;
+    left: 0;
+    top: 28px;
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 5px;
+    border-radius: 9px;
+    background: #141414;
+    border: 1px solid #355f63;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .62);
+    z-index: 16;
+  }
+  body.focus-open .focusPresetMenu { display: flex; }
+  .focusPresetMenu button {
+    border: 1px solid #2b2b2b;
+    background: #1b1b1b;
+    color: #cfcfcf;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2.5px 7px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .focusPresetMenu button.on,
+  .focusPresetMenu button:hover {
+    background: var(--fg-act);
+    border-color: var(--fg-actline);
+    color: #e9fafb;
+  }
+
   .ai {
     height: 26px;
     flex: none;
@@ -1411,11 +1515,36 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .view-meeting .mOptsRow {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    top: 29px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .mOptSel {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+    border-radius: 8px;
+    background: #121212;
+    border: 1px solid #2c2c2c;
+    color: #e5eef0;
+    font: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 0 7px;
+    cursor: pointer;
+  }
+  .mOptSel:focus { outline: none; border-color: #4d797c; }
   .view-meeting .kartu {
     position: absolute;
-    top: 31px;
+    top: 60px;
     width: 210px;
-    height: 106px;
+    height: 118px;
     border-radius: 16px;
     background: linear-gradient(180deg, #1d1d1d 0%, #111111 60%, #0b0b0b 100%);
     border: 1px solid #2d2d2d;
@@ -1550,6 +1679,93 @@
     font-weight: 700;
     color: #ff8590;
     font-variant-numeric: tabular-nums;
+  }
+  .msMomentBadge {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    border-radius: 99px;
+    background: #142a2d;
+    border: 1px solid #355f63;
+    color: #8de4ea;
+    white-space: nowrap;
+    flex: none;
+  }
+  .msToolsRow {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+    margin-top: 6px;
+  }
+  .msToolsRow.on { display: flex; }
+  .msToolBtn {
+    border: 1px solid #2b2b2b;
+    background: #161616;
+    color: #d0d8da;
+    border-radius: 7px;
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 3px 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color .14s ease, background .14s ease, color .14s ease;
+  }
+  .msToolBtn:hover { border-color: #4d797c; background: #192d30; color: #fff; }
+  .msToolBtn.slide {
+    border-color: #355f63;
+    background: #112427;
+    color: #9de6ec;
+  }
+  .msToolBtn.qa {
+    margin-left: auto;
+    border-color: #4d6782;
+    background: #122031;
+    color: #9dc8ff;
+  }
+  .msToolBtn.qa.on {
+    border-color: #76b6ff;
+    background: #1b3452;
+    color: #ffffff;
+  }
+  .msToolBtn:disabled { opacity: .55; cursor: default; }
+  .msQaDrawer {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid #222;
+  }
+  .msQaDrawer.on { display: flex; }
+  .msQaRow {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .msQaRow .inp {
+    background: #141414;
+    border: 1px solid #2e2e2e;
+    border-radius: 8px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+  .msQaRow .inp:focus { border-color: #4d797c; }
+  .msQaAns {
+    font-size: 10px;
+    line-height: 1.35;
+    color: #dde8ea;
+    max-height: 54px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msQaAns .qaSrc {
+    display: block;
+    margin-top: 2px;
+    font-size: 9px;
+    color: #7ec8ce;
   }
   .msCloseBtn {
     width: 20px;
@@ -1962,7 +2178,7 @@
     gap: 2px;
   }
   .mJudul {
-    font-size: 14.5px;
+    font-size: 16.5px;
     font-weight: 700;
     color: #ffffff;
     white-space: nowrap;
@@ -1971,7 +2187,7 @@
     letter-spacing: -0.01em;
   }
   .mArtis {
-    font-size: 11.5px;
+    font-size: 13px;
     font-weight: 500;
     color: rgba(255, 255, 255, .66);
     white-space: nowrap;
@@ -2010,7 +2226,7 @@
   }
   .mLyricLine {
     width: 100%;
-    font-size: 13px;
+    font-size: 14.5px;
     font-weight: 500;
     color: rgba(255, 255, 255, .42);
     white-space: nowrap;
@@ -2019,7 +2235,7 @@
     line-height: 1.25;
   }
   .mLyricLine.aktif {
-    font-size: 16px;
+    font-size: 17.5px;
     font-weight: 700;
     color: #ffffff;
     white-space: normal;
@@ -2028,7 +2244,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
     line-height: 1.28;
-    max-height: 42px;
+    max-height: 46px;
   }
 
   /* Area bawah sesuai referensi gambar: [Shuffle] [Prev] [Pause Putih Bulat] [Next] [Repeat] + Progress Bar Penuh */
@@ -2718,6 +2934,18 @@
               <span class="offlinePill" id="agentOfflinePill" style="display:none"></span>
             </div>
 
+            <div class="focusBar" id="focusBar">
+              <button class="focusModeBtn" id="btnFocusMode" type="button" title="Mode Fokus">🍅 25m</button>
+              <span class="focusTime" id="focusDisplay">25:00</span>
+              <span class="focusToday" id="focusTodayBadge"></span>
+              <button class="focusToggleBtn" id="btnFocusToggle" type="button">Mulai</button>
+              <div class="focusPresetMenu" id="focusPresetMenu">
+                <button type="button" data-focus-preset="pomo25" class="on" id="fpPomo25">25m</button>
+                <button type="button" data-focus-preset="pomo50" id="fpPomo50">50m</button>
+                <button type="button" data-focus-preset="stopwatch" id="fpStopwatch">Stopwatch</button>
+              </div>
+            </div>
+
             <div class="hasil idleHint" id="hasil"></div>
 
             <div class="ai">
@@ -2727,10 +2955,22 @@
           </div>
         </div>
 
-        <!-- ============ 7. Tampilan Meeting (475x190) ============ -->
+        <!-- ============ 7. Tampilan Meeting (475x238) ============ -->
         <div class="view view-meeting" id="viewMeeting">
           <div class="meetingChooser" id="meetingChooser">
             <div class="mTitle" id="mTitle">Rekam &amp; Notulen Rapat</div>
+            <div class="mOptsRow">
+              <select class="mOptSel" id="meetingProjectSelect" title="Proyek Rapat">
+                <option value="">Personal</option>
+              </select>
+              <select class="mOptSel" id="meetingStyleSelect" title="Gaya MoM">
+                <option value="formal" id="optMomFormal">Formal</option>
+                <option value="executive" id="optMomExecutive">Executive</option>
+                <option value="standup" id="optMomStandup">Standup</option>
+                <option value="lecture" id="optMomLecture">Lecture</option>
+                <option value="brief" id="optMomBrief">Brief</option>
+              </select>
+            </div>
             <button class="kartu" id="kartuOnline" type="button">
               <div class="kartuTop">
                 <span class="kartuIco online">
@@ -2766,6 +3006,7 @@
                 <span class="msSource" id="msSource">Google Meet</span>
               </div>
               <div class="msHeadRight">
+                <span class="msMomentBadge" id="msMomentBadge" style="display:none">0</span>
                 <span class="offlinePill" id="msOfflinePill" style="display:none"></span>
                 <span class="msTimer" id="msTimer">0:00</span>
                 <button class="msCloseBtn" id="btnMeetingReset" type="button" title="Kembali" style="display:none">✕</button>
@@ -2777,6 +3018,20 @@
                 <span class="msRecDot"></span>
                 <span class="agentWave msWave" id="meetingWave"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></span>
                 <span class="msRecText" id="msRecText">Merekam suara rapat…</span>
+              </div>
+              <div class="msToolsRow" id="msToolsRow">
+                <button class="msToolBtn" type="button" data-hl-tag="Decision" id="btnTagDecision">Decision</button>
+                <button class="msToolBtn" type="button" data-hl-tag="Action" id="btnTagAction">Action</button>
+                <button class="msToolBtn" type="button" data-hl-tag="Important" id="btnTagImportant">Important</button>
+                <button class="msToolBtn slide" type="button" id="btnCaptureSlide">📷 Slide</button>
+                <button class="msToolBtn qa" type="button" id="btnLiveQaToggle">Tanya AI</button>
+              </div>
+              <div class="msQaDrawer" id="msQaDrawer">
+                <div class="msQaRow">
+                  <input class="inp" id="liveQaInput" placeholder="Tanya AI tentang rapat ini…" autocomplete="off" />
+                  <button class="kirim" id="liveQaSend" type="button">Kirim</button>
+                </div>
+                <div class="msQaAns" id="liveQaAns"></div>
               </div>
               <div class="msResBox" id="msResBox" style="display:none">
                 <div class="msResTitle" id="msResTitle">—</div>
@@ -3129,7 +3384,7 @@
             <div class="gcalCard">
               <div class="gcHead">
                 <b id="gcalIcsTitle">Agenda Pribadi Instan (.ics)</b>
-                <span>Settings → Secret address in iCal</span>
+                <span id="gcalIcsHint">Settings → Secret address in iCal</span>
               </div>
               <div class="gcRow">
                 <input class="inp" id="inGcalIcs" placeholder="Tempel link rahasia https://calendar.google.com/calendar/ical/.../basic.ics" autocomplete="off" />
@@ -3228,10 +3483,15 @@
   let agentHoldMode = false, agentStarting = false, stopPendingAfterStart = false;
   let meetingUiState = "idle", meetingLastResult = null, meetingLastError = "";
   let meetingModeAktif = "online", meetingSourceAktif = "";
+  let meetingProjects = [], selectedMeetingProjectId = "", selectedMomStyle = "formal";
+  let meetingHighlights = [], activeMeetingSourceId = "";
+  let liveQaOpen = false, liveQaAsking = false, slideCapturing = false;
+  let focusMode = "pomo25", focusTargetSec = 1500, focusRunning = false;
+  let focusStartTs = 0, focusTimerInt = null, focusEntryId = "", focusTodaySec = 0, focusFlashMsg = "";
 
   const I18N = {
     id: {
-      navAgent: "Agent", navMeeting: "Meeting", navKalender: "Kalender", navMusik: "Music", navKontrol: "Kontrol",
+      navAgent: "Agent", navMeeting: "Meeting", navKalender: "Kalender", navMusik: "Musik", navKontrol: "Kontrol",
       prevTabTitle: "Fitur sebelumnya (←)", nextTabTitle: "Fitur berikutnya (→)", settingsTitle: "Setelan",
       prevMonth: "Bulan sebelumnya", nextMonth: "Bulan berikutnya",
       today: "Hari ini", noSchedule: "Tidak ada Jadwal.", schedulePrefix: "Jadwal: ",
@@ -3248,7 +3508,10 @@
       gcalSyncTitle: "Sinkronkan ulang sekarang", closeTitle: "Tutup",
       gcalPubTitle: "Kalender Publik Resmi", gcalNasLabel: "Nasional RI", gcalIntlLabel: "🌐 Internasional",
       gcalIcsTitle: "Agenda Pribadi Instan (.ics)",
+      gcalIcsHint: "Setelan → Alamat rahasia iCal",
       gcalIcsPh: "Tempel link rahasia https://calendar.google.com/calendar/ical/.../basic.ics",
+      gcalCidPh: "Google Client ID (.apps.googleusercontent.com)",
+      gcalSecPh: "Client Secret",
       save: "Simpan", gcalOauthTitle: "Sinkron 2-Arah (OAuth 2.0)",
       gcalNotLoggedIn: "Belum login", gcalConnected: "Terhubung",
       gcalSignIn: "Login Google", gcalSwitchAcct: "Ganti Akun", gcalDisconnect: "Putus",
@@ -3329,7 +3592,25 @@
       lblCapture: "Rekaman", capShow: "tampil", capHide: "sembunyi",
       lblLang: "Bahasa", lblHotkey: "Hotkey", lblScaleTitle: "Skala", lblLirikTitle: "Geser lirik",
       lblAksi: "Aksi", actClose: "tutup panel", actDash: "buka dashboard",
-      actSnooze: "istirahat 10m", actHide: "sembunyikan", actQuit: "keluar"
+      actSnooze: "istirahat 10m", actHide: "sembunyikan", actQuit: "keluar",
+      projectPersonal: "Proyek: Pribadi", projectSelectTitle: "Pilih proyek rapat (opsional)",
+      momStyleTitle: "Pilih gaya notulen (MoM)",
+      momFormal: "MoM: Formal", momExecutive: "MoM: Eksekutif", momStandup: "MoM: Standup",
+      momLecture: "MoM: Kuliah", momBrief: "MoM: Ringkas",
+      tagDecision: "Decision", tagAction: "Action", tagImportant: "Important",
+      captureSlideBtn: "📷 Slide", captureSlideBusy: "Menangkap…",
+      captureSlideOk: "Slide ditangkap ({n} momen)", captureSlideFail: "Gagal menangkap slide",
+      momentAdded: "Momen {tag} ditandai ({t})", momentsBadge: "{n} Momen",
+      liveQaBtn: "Tanya AI", liveQaPh: "Tanya AI soal rapat ini…",
+      liveQaLoading: "Menjawab dari konteks rapat…", liveQaEmpty: "Ketik pertanyaan minimal 2 huruf.",
+      liveQaSources: "Sumber: ",
+      focusTitle: "Timer Fokus (Pomodoro / Stopwatch)",
+      focusPomo25: "🍅 25m", focusPomo50: "🍅 50m", focusStopwatch: "⏱ SW",
+      focusPreset25: "25m", focusPreset50: "50m", focusPresetSw: "Stopwatch",
+      focusStart: "Mulai", focusStop: "Stop",
+      focusSaved: "Tersimpan +{m}", focusOfflineQueued: "Antre sinkron +{m}",
+      focusTodayPrefix: "Hari ini ", focusDoneToastTitle: "Sesi Fokus Selesai",
+      focusDoneToastBody: "Waktu fokus telah dicatat ke LockIn."
     },
     en: {
       navAgent: "Agent", navMeeting: "Meeting", navKalender: "Calendar", navMusik: "Music", navKontrol: "Control",
@@ -3349,7 +3630,10 @@
       gcalSyncTitle: "Sync now", closeTitle: "Close",
       gcalPubTitle: "Public Holiday Feeds", gcalNasLabel: "Indonesia", gcalIntlLabel: "🌐 International",
       gcalIcsTitle: "Instant Private Feed (.ics)",
+      gcalIcsHint: "Settings → Secret address in iCal",
       gcalIcsPh: "Paste secret iCal URL https://calendar.google.com/calendar/ical/.../basic.ics",
+      gcalCidPh: "Google Client ID (.apps.googleusercontent.com)",
+      gcalSecPh: "Client Secret",
       save: "Save", gcalOauthTitle: "2-Way Sync (OAuth 2.0)",
       gcalNotLoggedIn: "Not signed in", gcalConnected: "Connected",
       gcalSignIn: "Sign in", gcalSwitchAcct: "Switch Account", gcalDisconnect: "Disconnect",
@@ -3430,7 +3714,25 @@
       lblCapture: "Capture", capShow: "show", capHide: "hide",
       lblLang: "Language", lblHotkey: "Hotkey", lblScaleTitle: "Scale", lblLirikTitle: "Lyrics offset",
       lblAksi: "Actions", actClose: "close panel", actDash: "open dashboard",
-      actSnooze: "pause 10m", actHide: "hide", actQuit: "quit"
+      actSnooze: "pause 10m", actHide: "hide", actQuit: "quit",
+      projectPersonal: "Project: Personal", projectSelectTitle: "Select meeting project (optional)",
+      momStyleTitle: "Select MoM summary style",
+      momFormal: "MoM: Formal", momExecutive: "MoM: Executive", momStandup: "MoM: Standup",
+      momLecture: "MoM: Lecture", momBrief: "MoM: Brief",
+      tagDecision: "Decision", tagAction: "Action", tagImportant: "Important",
+      captureSlideBtn: "📷 Slide", captureSlideBusy: "Capturing…",
+      captureSlideOk: "Slide captured ({n} moments)", captureSlideFail: "Failed to capture slide",
+      momentAdded: "Marked {tag} ({t})", momentsBadge: "{n} Moments",
+      liveQaBtn: "Ask AI", liveQaPh: "Ask AI about this meeting…",
+      liveQaLoading: "Answering from meeting context…", liveQaEmpty: "Enter at least 2 characters.",
+      liveQaSources: "Sources: ",
+      focusTitle: "Focus Timer (Pomodoro / Stopwatch)",
+      focusPomo25: "🍅 25m", focusPomo50: "🍅 50m", focusStopwatch: "⏱ SW",
+      focusPreset25: "25m", focusPreset50: "50m", focusPresetSw: "Stopwatch",
+      focusStart: "Start", focusStop: "Stop",
+      focusSaved: "Logged +{m}", focusOfflineQueued: "Queued +{m}",
+      focusTodayPrefix: "Today ", focusDoneToastTitle: "Focus Session Done",
+      focusDoneToastBody: "Focus time has been synced to LockIn."
     }
   };
 
@@ -3680,6 +3982,23 @@
 
     // Meeting & Picker
     if ($("mTitle")) $("mTitle").textContent = tPill("meetingTitle");
+    if ($("meetingProjectSelect")) {
+      $("meetingProjectSelect").title = tPill("projectSelectTitle");
+      if (typeof renderMeetingProjects === "function") renderMeetingProjects();
+    }
+    if ($("meetingStyleSelect")) $("meetingStyleSelect").title = tPill("momStyleTitle");
+    if ($("optMomFormal")) $("optMomFormal").textContent = tPill("momFormal");
+    if ($("optMomExecutive")) $("optMomExecutive").textContent = tPill("momExecutive");
+    if ($("optMomStandup")) $("optMomStandup").textContent = tPill("momStandup");
+    if ($("optMomLecture")) $("optMomLecture").textContent = tPill("momLecture");
+    if ($("optMomBrief")) $("optMomBrief").textContent = tPill("momBrief");
+    if ($("btnTagDecision")) $("btnTagDecision").textContent = tPill("tagDecision");
+    if ($("btnTagAction")) $("btnTagAction").textContent = tPill("tagAction");
+    if ($("btnTagImportant")) $("btnTagImportant").textContent = tPill("tagImportant");
+    if ($("btnCaptureSlide") && !slideCapturing) $("btnCaptureSlide").textContent = tPill("captureSlideBtn");
+    if ($("btnLiveQaToggle")) $("btnLiveQaToggle").textContent = tPill("liveQaBtn");
+    if ($("liveQaInput")) $("liveQaInput").placeholder = tPill("liveQaPh");
+    if ($("liveQaSend")) $("liveQaSend").textContent = tPill("send");
     if ($("kartuOnlineBadge")) $("kartuOnlineBadge").textContent = tPill("onlineBadge");
     if ($("kartuOnlineLabel")) $("kartuOnlineLabel").textContent = tPill("online");
     if ($("kartuOnlineDesc")) $("kartuOnlineDesc").textContent = tPill("onlineDesc");
@@ -3689,6 +4008,13 @@
     if ($("pickerTitle")) $("pickerTitle").textContent = tPill("pickerTitle");
     if ($("btnPickerRefresh")) $("btnPickerRefresh").title = tPill("pickerRefreshTitle");
     if ($("pickerNote")) $("pickerNote").textContent = window.lockin.getMeetingSources ? tPill("pickerHint") : tPill("pickerUnavailable");
+
+    // Focus Timer
+    if ($("btnFocusMode")) $("btnFocusMode").title = tPill("focusTitle");
+    if ($("fpPomo25")) $("fpPomo25").textContent = tPill("focusPreset25");
+    if ($("fpPomo50")) $("fpPomo50").textContent = tPill("focusPreset50");
+    if ($("fpStopwatch")) $("fpStopwatch").textContent = tPill("focusPresetSw");
+    if (typeof renderFocusUi === "function") renderFocusUi();
 
     if (typeof renderAgentUi === "function") renderAgentUi();
     if (typeof renderMeetingUi === "function") renderMeetingUi();
@@ -3749,7 +4075,10 @@
     if ($("togGcalNasTxt")) $("togGcalNasTxt").textContent = tPill("gcalNasLabel");
     if ($("togGcalIntlTxt")) $("togGcalIntlTxt").textContent = tPill("gcalIntlLabel");
     if ($("gcalIcsTitle")) $("gcalIcsTitle").textContent = tPill("gcalIcsTitle");
+    if ($("gcalIcsHint")) $("gcalIcsHint").textContent = tPill("gcalIcsHint");
     if ($("inGcalIcs")) $("inGcalIcs").placeholder = tPill("gcalIcsPh");
+    if ($("inGcalCid")) $("inGcalCid").placeholder = tPill("gcalCidPh");
+    if ($("inGcalSec") && !(gcalState && gcalState.hasClientSecret)) $("inGcalSec").placeholder = tPill("gcalSecPh");
     if ($("btnSimpanIcs")) $("btnSimpanIcs").textContent = tPill("save");
     if ($("gcalOauthTitle")) $("gcalOauthTitle").textContent = tPill("gcalOauthTitle");
     if ($("btnGcalLogout")) $("btnGcalLogout").textContent = tPill("gcalDisconnect");
@@ -3816,7 +4145,7 @@
   async function simpanPrefs(isi) { P = { ...P, ...isi }; terapkan(P); await window.lockin.setPrefs(isi); }
 
   function tutupOverlay() {
-    document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "ov-rapat", "ov-gcal", "ov-picker", "setelan");
+    document.body.classList.remove("ov-notif", "ov-buat", "ov-bulan", "ov-rapat", "ov-gcal", "ov-picker", "setelan", "focus-open");
     $("tambahWrap").classList.remove("openQ");
     if (typeof tutupKonfirmasiKontrol === "function") tutupKonfirmasiKontrol();
     if (window.lockin.view) window.lockin.view(document.body.dataset.view || "agent");
@@ -3843,6 +4172,13 @@
     }
     isOfflineMode = !!d.offline;
     data = d;
+    if (Array.isArray(d.projects)) {
+      meetingProjects = d.projects;
+      if (typeof renderMeetingProjects === "function") renderMeetingProjects();
+    }
+    if (d.focusTimer && typeof hydrateFocusFromServer === "function") {
+      hydrateFocusFromServer(d.focusTimer);
+    }
     if (typeof renderAgentUi === "function" && agentUiState === "idle") renderAgentUi();
     if (!hariTerpilih) hariTerpilih = kunciHari(new Date());
     if (!calYM) await muatKalender(hariTerpilih.slice(0, 7));
@@ -4400,6 +4736,7 @@
         } catch {}
         if (!pickedOk) return;
         pickedMeetingSourceConfirmed = true;
+        activeMeetingSourceId = String(src.id || "");
         selectedMeetingTitle = String(src.name || "");
         tutupOverlay();
         mulaiRekam("rapat-online");
@@ -5181,6 +5518,43 @@
     hasil.textContent = tPill("agentPromptIdle");
   }
 
+  function renderMeetingProjects() {
+    const sel = $("meetingProjectSelect");
+    if (!sel) return;
+    const prevVal = selectedMeetingProjectId || sel.value || "";
+    const opts = ['<option value="">' + esc(tPill("projectPersonal")) + "</option>"];
+    for (const p of meetingProjects) {
+      if (!p || !p.id || !p.name) continue;
+      opts.push('<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>");
+    }
+    sel.innerHTML = opts.join("");
+    if (prevVal && meetingProjects.some((p) => p.id === prevVal)) {
+      sel.value = prevVal;
+      selectedMeetingProjectId = prevVal;
+    } else {
+      sel.value = "";
+      selectedMeetingProjectId = "";
+    }
+  }
+  if ($("meetingProjectSelect")) {
+    $("meetingProjectSelect").addEventListener("change", (e) => {
+      selectedMeetingProjectId = String(e.target.value || "").trim();
+    });
+  }
+  if ($("meetingStyleSelect")) {
+    $("meetingStyleSelect").addEventListener("change", (e) => {
+      selectedMomStyle = String(e.target.value || "formal").trim() || "formal";
+    });
+  }
+
+  function updateMomentBadge() {
+    const badge = $("msMomentBadge");
+    if (!badge) return;
+    const n = meetingHighlights.length;
+    badge.style.display = n > 0 && meetingUiState === "recording" ? "" : "none";
+    if (n > 0) badge.textContent = tPill("momentsBadge", { n });
+  }
+
   function renderMeetingUi() {
     const chooser = $("meetingChooser");
     const stage = $("meetingStage");
@@ -5189,6 +5563,9 @@
     if (meetingUiState === "idle") {
       chooser.style.display = "";
       stage.style.display = "none";
+      liveQaOpen = false;
+      document.body.classList.remove("live-qa-open");
+      updateMomentBadge();
       return;
     }
 
@@ -5202,6 +5579,9 @@
     const resetBtn = $("btnMeetingReset");
     const recBox = $("msRecBox");
     const recTxt = $("msRecText");
+    const toolsRow = $("msToolsRow");
+    const qaDrawer = $("msQaDrawer");
+    const qaToggle = $("btnLiveQaToggle");
     const resBox = $("msResBox");
     const resTitle = $("msResTitle");
     const resStats = $("msResStats");
@@ -5224,6 +5604,11 @@
       if (resetBtn) resetBtn.style.display = "none";
       if (recBox) { recBox.style.display = "flex"; recBox.className = "msRecBox"; }
       if (recTxt) recTxt.textContent = tPill("meetingRecActive");
+      if (toolsRow) toolsRow.classList.add("on");
+      if (qaDrawer) qaDrawer.classList.toggle("on", liveQaOpen);
+      if (qaToggle) qaToggle.classList.toggle("on", liveQaOpen);
+      document.body.classList.toggle("live-qa-open", liveQaOpen);
+      updateMomentBadge();
       if (resBox) resBox.style.display = "none";
       if (footHint) footHint.textContent = isOnline ? tPill("meetingRecHint") : tPill("meetingMicHint");
       if (btnCancel) { btnCancel.style.display = ""; btnCancel.textContent = tPill("cancel"); }
@@ -5231,6 +5616,13 @@
       if (btnPlay) btnPlay.style.display = "none";
       return;
     }
+
+    if (toolsRow) toolsRow.classList.remove("on");
+    if (qaDrawer) qaDrawer.classList.remove("on");
+    if (qaToggle) qaToggle.classList.remove("on");
+    liveQaOpen = false;
+    document.body.classList.remove("live-qa-open");
+    updateMomentBadge();
 
     if (meetingUiState === "processing") {
       if (offPill) offPill.style.display = "none";
@@ -5287,10 +5679,12 @@
 
       const nTasks = Array.isArray(r.createdTasks) ? r.createdTasks.length : 0;
       const nEvents = Array.isArray(r.createdEvents) ? r.createdEvents.length : 0;
+      const nHl = Number(r.highlightsCount) || (Array.isArray(r.highlights) ? r.highlights.length : 0);
       const statParts = [];
       if (nTasks > 0) statParts.push("+" + nTasks + " " + tPill(nTasks === 1 ? "taskSingular" : "tasksAuto"));
       if (nEvents > 0) statParts.push("+" + nEvents + " " + tPill(nEvents === 1 ? "eventSingular" : "eventsAuto"));
-      if (!nTasks && !nEvents) statParts.push(tPill("noTasksDetected"));
+      if (nHl > 0) statParts.push(tPill("momentsBadge", { n: nHl }));
+      if (!statParts.length) statParts.push(tPill("noTasksDetected"));
       if (resStats) resStats.textContent = statParts.join(" · ");
 
       const rawSummary = String(r.summary || r.transcript || "");
@@ -5352,6 +5746,10 @@
       meetingModeAktif = jenis === "rapat-online" ? "online" : "offline";
       meetingSourceAktif = selectedMeetingTitle || "";
       meetingLastError = "";
+      meetingHighlights = [];
+      liveQaOpen = false;
+      if ($("liveQaAns")) $("liveQaAns").textContent = "";
+      if ($("liveQaInput")) $("liveQaInput").value = "";
       if (document.body.dataset.view !== "meeting") aktifView("meeting");
     } else {
       agentStarting = true;
@@ -5463,7 +5861,12 @@
       selectedMeetingTitle = "";
 
       if (isMeeting) {
+        const capturedHighlights = meetingHighlights.slice();
+        meetingHighlights = [];
+        liveQaOpen = false;
+        document.body.classList.remove("live-qa-open");
         if (wasCancelled || !bytes) {
+          activeMeetingSourceId = "";
           meetingUiState = "idle";
           meetingLastResult = null;
           meetingLastError = "";
@@ -5478,8 +5881,12 @@
           const r = await window.lockin.meeting(bytes, {
             sourceTitle: srcTitle || undefined,
             mode: modeUsed,
-            lang: P.lang === "id" ? "id" : "en"
+            lang: P.lang === "id" ? "id" : "en",
+            projectId: selectedMeetingProjectId || undefined,
+            momStyle: selectedMomStyle || "formal",
+            highlights: capturedHighlights
           });
+          activeMeetingSourceId = "";
           if (!r || r.error) {
             meetingUiState = "error";
             meetingLastError = (r && r.error) || tPill("saveFailed");
@@ -5493,6 +5900,7 @@
           await muatKalender(calYM || undefined);
           muatHari();
         } catch (e) {
+          activeMeetingSourceId = "";
           meetingUiState = "error";
           meetingLastError = (e && e.message) || tPill("saveFailed");
           renderMeetingUi();
@@ -5657,10 +6065,349 @@
     if (document.body.classList.contains("ov-picker")) muatSumberRapat();
   });
 
+  // ==================== MEETING V2: TANDAI MOMEN, TANGKAP SLIDE & TANYA AI ====================
+  document.querySelectorAll("[data-hl-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (meetingUiState !== "recording") return;
+      const tag = btn.dataset.hlTag || "Important";
+      const sec = Math.max(0, Math.round((Date.now() - recMulaiTs) / 1000));
+      meetingHighlights.push({ sec, tag, note: "" });
+      updateMomentBadge();
+      if ($("msFootHint")) {
+        $("msFootHint").textContent = tPill("momentAdded", { tag, t: fmtDetik(sec) });
+      }
+    });
+  });
+
+  if ($("btnCaptureSlide")) {
+    $("btnCaptureSlide").addEventListener("click", async () => {
+      if (meetingUiState !== "recording" || slideCapturing || !window.lockin.captureSlide) return;
+      slideCapturing = true;
+      $("btnCaptureSlide").disabled = true;
+      $("btnCaptureSlide").textContent = tPill("captureSlideBusy");
+      try {
+        const res = await window.lockin.captureSlide(activeMeetingSourceId || undefined);
+        if (res && res.ok && res.dataUrl) {
+          const sec = Math.max(0, Math.round((Date.now() - recMulaiTs) / 1000));
+          meetingHighlights.push({
+            sec,
+            tag: "Slide",
+            note: res.sourceName ? String(res.sourceName).slice(0, 120) : "",
+            imageDataUrl: res.dataUrl
+          });
+          updateMomentBadge();
+          if ($("msFootHint")) {
+            $("msFootHint").textContent = tPill("captureSlideOk", { n: meetingHighlights.length });
+          }
+        } else if ($("msFootHint")) {
+          $("msFootHint").textContent = tPill("captureSlideFail");
+        }
+      } catch {
+        if ($("msFootHint")) $("msFootHint").textContent = tPill("captureSlideFail");
+      } finally {
+        slideCapturing = false;
+        if ($("btnCaptureSlide")) {
+          $("btnCaptureSlide").disabled = false;
+          $("btnCaptureSlide").textContent = tPill("captureSlideBtn");
+        }
+      }
+    });
+  }
+
+  if ($("btnLiveQaToggle")) {
+    $("btnLiveQaToggle").addEventListener("click", () => {
+      if (meetingUiState !== "recording") return;
+      liveQaOpen = !liveQaOpen;
+      if ($("msQaDrawer")) $("msQaDrawer").classList.toggle("on", liveQaOpen);
+      $("btnLiveQaToggle").classList.toggle("on", liveQaOpen);
+      document.body.classList.toggle("live-qa-open", liveQaOpen);
+      syncBusyState();
+      if (liveQaOpen && $("liveQaInput")) $("liveQaInput").focus();
+    });
+  }
+
+  async function kirimLiveQa() {
+    const inp = $("liveQaInput");
+    const ans = $("liveQaAns");
+    if (!inp || !ans || liveQaAsking || !window.lockin.askLiveQa) return;
+    const question = inp.value.trim();
+    if (question.length < 2) {
+      ans.innerHTML = '<span class="err">' + esc(tPill("liveQaEmpty")) + "</span>";
+      return;
+    }
+    liveQaAsking = true;
+    syncBusyState();
+    if ($("liveQaSend")) $("liveQaSend").disabled = true;
+    ans.textContent = tPill("liveQaLoading");
+    try {
+      const liveTranscript = meetingHighlights
+        .map((h) => "[" + fmtDetik(h.sec) + "] [" + h.tag + "]" + (h.note ? " " + h.note : ""))
+        .join("\n");
+      const r = await window.lockin.askLiveQa({
+        question,
+        liveTranscript,
+        projectId: selectedMeetingProjectId || undefined,
+        lang: P.lang === "id" ? "id" : "en"
+      });
+      if (!r || !r.ok) {
+        ans.innerHTML = '<span class="err">' + esc((r && r.error) || tPill("failed")) + "</span>";
+        return;
+      }
+      inp.value = "";
+      const srcTitles = Array.isArray(r.sources)
+        ? r.sources.map((s) => s && s.title).filter(Boolean).slice(0, 3)
+        : [];
+      ans.innerHTML =
+        esc(r.answer || "") +
+        (srcTitles.length ? '<span class="qaSrc">' + esc(tPill("liveQaSources") + srcTitles.join(" · ")) + "</span>" : "");
+    } catch (err) {
+      ans.innerHTML = '<span class="err">' + esc((err && err.message) || tPill("failed")) + "</span>";
+    } finally {
+      liveQaAsking = false;
+      if ($("liveQaSend")) $("liveQaSend").disabled = false;
+      syncBusyState();
+      resetIdleCloseTimer();
+    }
+  }
+  if ($("liveQaSend")) $("liveQaSend").addEventListener("click", kirimLiveQa);
+  if ($("liveQaInput")) $("liveQaInput").addEventListener("keydown", (e) => { if (e.key === "Enter") kirimLiveQa(); });
+
+  // ==================== FOCUS TIMER (PM-05: POMODORO 25M / 50M / STOPWATCH) ====================
+  function fmtFocusShort(sec) {
+    const tot = Math.max(0, Math.floor(Number(sec) || 0));
+    if (tot < 60) return tot + "s";
+    const h = Math.floor(tot / 3600);
+    const m = Math.floor((tot % 3600) / 60);
+    return h > 0 ? h + "h " + m + "m" : m + "m";
+  }
+
+  function renderFocusUi() {
+    const bar = $("focusBar");
+    const modeBtn = $("btnFocusMode");
+    const disp = $("focusDisplay");
+    const todayEl = $("focusTodayBadge");
+    const togBtn = $("btnFocusToggle");
+    if (!bar || !disp || !togBtn) return;
+
+    bar.classList.toggle("running", focusRunning);
+    if (modeBtn) {
+      modeBtn.textContent =
+        focusMode === "pomo50" ? tPill("focusPomo50") :
+        focusMode === "stopwatch" ? tPill("focusStopwatch") :
+        tPill("focusPomo25");
+    }
+    document.querySelectorAll("#focusPresetMenu button").forEach((b) => {
+      b.classList.toggle("on", b.dataset.focusPreset === focusMode);
+    });
+
+    const elapsed = focusRunning ? Math.max(0, Math.floor((Date.now() - focusStartTs) / 1000)) : 0;
+    if (focusMode === "stopwatch") {
+      disp.textContent = fmtDetik(elapsed);
+    } else {
+      const rem = Math.max(0, focusTargetSec - elapsed);
+      disp.textContent = fmtDetik(rem);
+    }
+
+    if (todayEl) {
+      if (focusFlashMsg) {
+        todayEl.textContent = focusFlashMsg;
+        todayEl.classList.add("ok");
+      } else if (focusTodaySec > 0) {
+        todayEl.textContent = tPill("focusTodayPrefix") + fmtFocusShort(focusTodaySec + elapsed);
+        todayEl.classList.remove("ok");
+      } else {
+        todayEl.textContent = "";
+        todayEl.classList.remove("ok");
+      }
+    }
+
+    togBtn.classList.toggle("running", focusRunning);
+    togBtn.textContent = focusRunning ? tPill("focusStop") : tPill("focusStart");
+  }
+
+  function hydrateFocusFromServer(ft) {
+    if (!ft) return;
+    if (typeof ft.todayFocusSec === "number") focusTodaySec = Math.max(0, Math.floor(ft.todayFocusSec));
+    if (ft.activeTimer && ft.activeTimer.id && !focusRunning) {
+      focusEntryId = ft.activeTimer.id;
+      const startedMs = new Date(ft.activeTimer.startedAt).getTime();
+      focusStartTs = Number.isFinite(startedMs) ? startedMs : Date.now() - (Number(ft.activeElapsedSec) || 0) * 1000;
+      const noteStr = String(ft.activeTimer.note || "").toLowerCase();
+      if (noteStr.includes("50m")) { focusMode = "pomo50"; focusTargetSec = 3000; }
+      else if (noteStr.includes("pomodoro") || noteStr.includes("25m")) { focusMode = "pomo25"; focusTargetSec = 1500; }
+      else { focusMode = "stopwatch"; focusTargetSec = 0; }
+      focusRunning = true;
+      clearInterval(focusTimerInt);
+      focusTimerInt = setInterval(tickFocusTimer, 1000);
+    }
+    renderFocusUi();
+  }
+
+  async function stopFocusTimer(autoCompleted = false) {
+    if (!focusRunning) return;
+    focusRunning = false;
+    clearInterval(focusTimerInt);
+    focusTimerInt = null;
+    const elapsed = Math.max(1, Math.round((Date.now() - focusStartTs) / 1000));
+    const entryIdToStop = focusEntryId;
+    focusEntryId = "";
+    const note =
+      focusMode === "pomo50" ? "Pomodoro 50m (Dynamic Island)" :
+      focusMode === "pomo25" ? "Pomodoro 25m (Dynamic Island)" :
+      "Focus Stopwatch (Dynamic Island)";
+
+    renderFocusUi();
+    if (window.lockin.logFocusTime) {
+      try {
+        const res = await window.lockin.logFocusTime({
+          action: "stop",
+          id: entryIdToStop || undefined,
+          durationSec: elapsed,
+          projectId: selectedMeetingProjectId || undefined,
+          note
+        });
+        focusTodaySec += elapsed;
+        focusFlashMsg = res && res.offline
+          ? tPill("focusOfflineQueued", { m: fmtFocusShort(elapsed) })
+          : tPill("focusSaved", { m: fmtFocusShort(elapsed) });
+        renderFocusUi();
+        setTimeout(() => { focusFlashMsg = ""; renderFocusUi(); }, 4000);
+      } catch {}
+    }
+    if (autoCompleted) {
+      tampilkanToastNotif(tPill("focusDoneToastTitle"), tPill("focusDoneToastBody"), tPill("now"));
+    }
+  }
+
+  function tickFocusTimer() {
+    if (!focusRunning) return;
+    const elapsed = Math.max(0, Math.floor((Date.now() - focusStartTs) / 1000));
+    if (focusMode !== "stopwatch" && elapsed >= focusTargetSec) {
+      stopFocusTimer(true);
+      return;
+    }
+    renderFocusUi();
+  }
+
+  async function startFocusTimer() {
+    if (focusRunning) return;
+    document.body.classList.remove("focus-open");
+    focusRunning = true;
+    focusStartTs = Date.now();
+    focusFlashMsg = "";
+    clearInterval(focusTimerInt);
+    focusTimerInt = setInterval(tickFocusTimer, 1000);
+    renderFocusUi();
+
+    if (window.lockin.logFocusTime) {
+      const note =
+        focusMode === "pomo50" ? "Pomodoro 50m (Dynamic Island)" :
+        focusMode === "pomo25" ? "Pomodoro 25m (Dynamic Island)" :
+        "Focus Stopwatch (Dynamic Island)";
+      try {
+        const res = await window.lockin.logFocusTime({
+          action: "start",
+          projectId: selectedMeetingProjectId || undefined,
+          note
+        });
+        if (res && res.activeTimer && res.activeTimer.id) {
+          focusEntryId = res.activeTimer.id;
+        }
+      } catch {}
+    }
+  }
+
+  if ($("btnFocusMode")) {
+    $("btnFocusMode").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (focusRunning) return;
+      document.body.classList.toggle("focus-open");
+      syncBusyState();
+    });
+  }
+  document.querySelectorAll("#focusPresetMenu button").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (focusRunning) return;
+      focusMode = b.dataset.focusPreset || "pomo25";
+      focusTargetSec = focusMode === "pomo50" ? 3000 : focusMode === "pomo25" ? 1500 : 0;
+      document.body.classList.remove("focus-open");
+      renderFocusUi();
+      syncBusyState();
+    });
+  });
+  document.addEventListener("click", (e) => {
+    if (document.body.classList.contains("focus-open") && !e.target.closest("#focusBar")) {
+      document.body.classList.remove("focus-open");
+      syncBusyState();
+    }
+  });
+  if ($("btnFocusToggle")) {
+    $("btnFocusToggle").addEventListener("click", () => {
+      if (focusRunning) stopFocusTimer(false);
+      else startFocusTimer();
+    });
+  }
+
+  let aiAsking = false;
+  let lastBusySent = null;
+  let idleCloseTimer = null;
+  const IDLE_CLOSE_MS = 7000;
+
+  function isIslandBusy() {
+    if (aiAsking || liveQaAsking || document.body.classList.contains("rec")) return true;
+    if (/ov-picker|ov-gcal|ov-buat|ov-notif|ov-bulan|ov-rapat|setelan|focus-open|live-qa-open/.test(document.body.className)) return true;
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
+      return true;
+    }
+    return false;
+  }
+
+  function syncBusyState() {
+    const busy = isIslandBusy();
+    if (busy !== lastBusySent) {
+      lastBusySent = busy;
+      if (window.lockin.setBusy) window.lockin.setBusy(busy);
+    }
+  }
+
+  function resetIdleCloseTimer() {
+    clearTimeout(idleCloseTimer);
+    if (!document.body.classList.contains("open")) return;
+    idleCloseTimer = setTimeout(() => {
+      if (!document.body.classList.contains("open")) return;
+      if (isIslandBusy()) {
+        resetIdleCloseTimer();
+        return;
+      }
+      tutupOverlay();
+      window.lockin.toggle(false);
+    }, IDLE_CLOSE_MS);
+  }
+
+  new MutationObserver(() => {
+    syncBusyState();
+    resetIdleCloseTimer();
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+
+  ["pointermove", "pointerdown", "keydown", "wheel", "input", "focusin", "focusout"].forEach((evt) => {
+    document.addEventListener(
+      evt,
+      () => {
+        syncBusyState();
+        resetIdleCloseTimer();
+      },
+      { passive: true },
+    );
+  });
+
   async function kirimTeksAi() {
     const teks = $("aiText").value.trim();
     if (!teks || agentUiState === "processing") return;
     agentUiState = "processing";
+    aiAsking = true;
+    syncBusyState();
     agentLastError = "";
     renderAgentUi();
     try {
@@ -5682,6 +6429,10 @@
       agentUiState = "error";
       agentLastError = (e && e.message) || tPill("saveFailed");
       renderAgentUi();
+    } finally {
+      aiAsking = false;
+      syncBusyState();
+      resetIdleCloseTimer();
     }
   }
   $("aiKirim").addEventListener("click", kirimTeksAi);
@@ -5706,7 +6457,7 @@
       osdTimer = null;
       document.body.classList.remove("toast", "idle-mini", "osd");
       clearTimeout(idleMiniTimer);
-      tellHover(true);
+      tellHover(island.matches(":hover"));
       const curView = document.body.dataset.view || "agent";
       document.body.dataset.view = curView;
       document.querySelectorAll(".nav .navi").forEach((b) => b.classList.toggle("on", b.dataset.nav === curView));
@@ -5719,7 +6470,12 @@
       muatSysInfo();
       renderTickMusik(true);
       langkahEkspresiMata();
+      syncBusyState();
+      resetIdleCloseTimer();
     } else {
+      clearTimeout(idleCloseTimer);
+      tellHover(false);
+      syncBusyState();
       tutupOverlay();
       jadwalkanIdleMini();
     }
