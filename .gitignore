@@ -59,3 +59,7 @@ electron/login_probe.js
 
 # contoh env boleh masuk (tanpa nilai asli)
 !.env.example
+
+# kredensial & skrip probe lokal
+docs/submission/vercel-env.txt
+*.cjs

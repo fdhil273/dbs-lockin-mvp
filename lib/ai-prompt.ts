@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { getGeminiApiKey, getGeminiModel } from "@/lib/ai-config";
+import { getGeminiApiKey, getGeminiModelChain } from "@/lib/ai-config";
 import { fetchAiAman } from "@/lib/ai-url";
 import {
   formatJakartaDateTime,
@@ -724,12 +724,23 @@ export async function invokeAiJson(
   if (!apiKey) throw new Error("GEMINI_API_KEY kosong");
 
   const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({
-    model: getGeminiModel(),
-    generationConfig: { responseMimeType: "application/json" },
-  });
-  const result = await model.generateContent(prompt);
-  return result.response.text();
+  // Coba model utama, lalu cadangan — Gemini kerap 503/404 sesaat.
+  let lastErr = null;
+  for (const namaModel of getGeminiModelChain()) {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: namaModel,
+        generationConfig: { responseMimeType: "application/json" },
+      });
+      const result = await model.generateContent(prompt);
+      return result.response.text();
+    } catch (err) {
+      lastErr = err;
+      const pesan = err instanceof Error ? err.message : String(err);
+      console.warn("[ai] model " + namaModel + " gagal: " + pesan.slice(0, 120));
+    }
+  }
+  throw lastErr || new Error("Semua model Gemini gagal");
 }
 
 export function stripMarkdownCodeFences(raw: string): string {
