@@ -1,0 +1,22 @@
+cookie terpasang: a988cd72-3948-43e5-a3cd-…
+01-login /login -> 2160x1425
+02-dashboard /dashboard GAGAL: ERR_FAILED (-2) loading 'http://127.0.0.1:3001/dashboard'
+
+--- run 2 ---
+cookie ok
+02-dashboard /dashboard [load] url=http://127.0.0.1:3001/dashboard -> 2160x1425
+  loadURL reject: ERR_FAILED (-2) loading 'http://127.0.0.1:3001/dashboard/task'
+01-login /login url=http://127.0.0.1:3001/login 2160x1425
+02-dashboard /dashboard url=http://127.0.0.1:3001/dashboard 2160x1425
+03-task /dashboard/task url=http://127.0.0.1:3001/dashboard/task 2160x1425
+04-jadwal /dashboard/jadwal url=http://127.0.0.1:3001/dashboard/jadwal 2160x1425
+05-ai-agent /dashboard/ai-agent url=http://127.0.0.1:3001/dashboard/ai-agent 2160x1425
+06-project /dashboard/project url=http://127.0.0.1:3001/dashboard/project 2160x1425
+07-project-detail /dashboard/project/db190eb5-f3fe-4a15-b2c6-52cd23593c68 url=http://127.0.0.1:3001/dashboard/project/db190eb5-f3fe-4a15-b2c6-52cd23593c68 2160x1425
+08-keuangan /dashboard/keuangan url=http://127.0.0.1:3001/dashboard/keuangan 2160x1425
+09-notes /dashboard/notes url=http://127.0.0.1:3001/dashboard/notes 2160x1425
+10-notifikasi /dashboard/notifikasi url=http://127.0.0.1:3001/dashboard/notifikasi 2160x1425
+11-pengaturan-ai /dashboard/pengaturan-ai url=http://127.0.0.1:3001/dashboard/pengaturan-ai 2160x1425
+12-settings /dashboard/settings url=http://127.0.0.1:3001/dashboard/settings 2160x1425
+13-onboarding /onboarding url=http://127.0.0.1:3001/onboarding 2160x1425
+14-register /register url=http://127.0.0.1:3001/register 2160x1425
