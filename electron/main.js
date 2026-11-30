@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage, shell, dialog } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -254,6 +254,32 @@ function startMainApp() {
         } catch {}
 
         const runtimeEnv = runtimeSecrets.getServerEnvOverrides();
+        const dbUrl = String(runtimeEnv.DATABASE_URL || process.env.DATABASE_URL || "").trim();
+        if (!dbUrl) {
+          // Instalasi baru tidak membawa kredensial DB (sengaja, lihat
+          // prepare-standalone.js). Tanpa ini halaman cuma menampilkan
+          // "server error" tanpa petunjuk.
+          log("DATABASE_URL kosong: berkas runtime .env belum ada");
+          try {
+            dialog.showErrorBox(
+              "Database belum dikonfigurasi",
+              [
+                "LockIn butuh koneksi database untuk berjalan.",
+                "",
+                "Buat berkas ini di komputer ini:",
+                path.join(SHARED_DIR, ".env"),
+                "",
+                "Isi minimal:",
+                'DATABASE_URL="postgresql://..."',
+                'DIRECT_URL="postgresql://..."',
+                "",
+                "Cara cepat: salin berkas .env dari komputer yang LockIn-nya sudah jalan",
+                "(%APPDATA%\\lockin-mvp\\.env), lalu buka ulang aplikasi.",
+              ].join("\n")
+            );
+          } catch {}
+        }
+
         serverProc = spawn(process.execPath, [path.join(dir, "server.js")], {
           cwd: dir,
           env: {
