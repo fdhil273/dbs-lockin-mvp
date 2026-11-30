@@ -140,6 +140,10 @@ export default function PillSetting() {
     }
   };
 
+  // Di web biasa tidak ada bridge Electron: kartu setelan pill/island tidak
+  // relevan, dan menampilkannya membuat toggle yang tidak bereaksi apa pun.
+  if (!hasElectron) return null;
+
   return (
     <div className="mt-6 bg-white dark:bg-[#182235] rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-6">
       <div className="flex items-start justify-between gap-6">

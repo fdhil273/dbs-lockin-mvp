@@ -837,6 +837,12 @@ export default function AIAgentWorkspace() {
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [recordMode, setRecordMode] = useState<RecordingMode | null>(null);
+  // Fitur yang butuh Electron (loopback audio sistem / pemilih jendela) tidak
+  // ditampilkan di web biasa — jangan biarkan tombolnya gagal tanpa penjelasan.
+  const [isDesktopApp, setIsDesktopApp] = useState(false);
+  useEffect(() => {
+    setIsDesktopApp(typeof window !== "undefined" && Boolean(window.lockinApp));
+  }, []);
   const [lastRecordedMode, setLastRecordedMode] = useState<RecordingMode | null>(null);
   const [liveTranscript, setLiveTranscript] = useState("");
   const [isFinalizingTranscript, setIsFinalizingTranscript] = useState(false);
@@ -2603,22 +2609,24 @@ export default function AIAgentWorkspace() {
                 )}
               </p>
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
-                  onClick={() => {
-                    setPendingPickerMode("online");
-                    setIsSourcePickerOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  <Headphones className="w-4 h-4" />
-                  {tr(
-                    "ai.recordOnline",
-                    "Rapat Online (Mic + Peserta)",
-                    "Online Meeting (Mic + Participants)"
-                  )}
-                </button>
+                {isDesktopApp && (
+                  <button
+                    type="button"
+                    disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
+                    onClick={() => {
+                      setPendingPickerMode("online");
+                      setIsSourcePickerOpen(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Headphones className="w-4 h-4" />
+                    {tr(
+                      "ai.recordOnline",
+                      "Rapat Online (Mic + Peserta)",
+                      "Online Meeting (Mic + Participants)"
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={isRecording || isFinalizingTranscript || isSavingMeeting}
@@ -2633,6 +2641,16 @@ export default function AIAgentWorkspace() {
                   )}
                 </button>
               </div>
+
+              {!isDesktopApp && (
+                <p className="mt-3 max-w-md text-[11px] leading-relaxed text-gray-500 dark:text-slate-400">
+                  {tr(
+                    "ai.desktopOnlyNote",
+                    "Perekaman rapat online (mic + suara peserta) dan Dynamic Island hanya ada di aplikasi Windows. Di web, rekaman mikrofon dan unggah berkas tetap bisa dipakai.",
+                    "Online-meeting capture (mic + system audio) and the Dynamic Island are available in the Windows app only. On the web you can still record from the microphone and upload files."
+                  )}
+                </p>
+              )}
 
               {/* M-04 & M-08: Pre-Recording Project & MoM Style Selectors */}
               <div className="mt-5 w-full max-w-lg rounded-2xl border border-gray-200 dark:border-slate-700/80 bg-gray-50/80 dark:bg-slate-800/60 p-3.5 text-left space-y-3">
