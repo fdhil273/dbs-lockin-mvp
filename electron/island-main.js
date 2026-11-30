@@ -57,7 +57,12 @@ if (!gotIslandLock) {
 
 function runIslandMain() {
   const IS_PROD = app.isPackaged;
-  const APP_URL = process.env.LOCKIN_URL || (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001");
+  const HOSTED_URL = "https://lockin.web.id";
+  const PAKAI_SERVER_LOKAL =
+    !IS_PROD || process.env.LOCKIN_LOCAL_SERVER === "1" || !!process.env.LOCKIN_LOCAL_SERVER;
+  const APP_URL =
+    process.env.LOCKIN_URL ||
+    (PAKAI_SERVER_LOKAL ? (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001") : HOSTED_URL);
 
   const PREFS_PATH = path.join(SHARED_DIR, "pill-prefs.json");
   const SHARED_PREFS_PATH = path.join(SHARED_DIR, "shared-prefs.json");
