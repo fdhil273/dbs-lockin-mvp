@@ -37,11 +37,41 @@ fs.rmSync(path.join(out, "public", "uploads"), { recursive: true, force: true })
 copyDir(path.join(root, ".next", "static"), path.join(out, ".next", "static"));
 copyDir(path.join(root, "node_modules", ".prisma"), path.join(out, "node_modules", ".prisma"));
 
-// .env: JANGAN pernah menyalin rahasia (.env dev) ke dalam installer.
-// pack-next/.env hanya memuat placeholder kosong + default model non-sensitif.
+// .env: default = placeholder kosong (installer publik tidak boleh bawa rahasia).
+// LOCKIN_BAKE_ENV=1 memaksa kredensial ikut, khusus build yang dikirim ke penguji
+// yang tidak boleh mengisi .env sendiri. PERINGATAN: siapa pun yang memegang
+// installer hasil mode ini dapat membaca dan memakai kredensial tersebut.
 const outEnv = path.join(out, ".env");
-fs.writeFileSync(outEnv, 'SESSION_SECRET=""\nGEMINI_MODEL="gemini-3.5-flash-lite"\n', "utf8");
-console.log("tulis: .env placeholder aman (tanpa rahasia)");
+const BAKE_ENV = String(process.env.LOCKIN_BAKE_ENV || "") === "1";
+if (BAKE_ENV) {
+  const src = path.join(root, ".env");
+  if (!fs.existsSync(src)) {
+    console.error("LOCKIN_BAKE_ENV=1 tetapi .env repo tidak ditemukan.");
+    process.exit(1);
+  }
+  const isi = fs
+    .readFileSync(src, "utf8")
+    .split(/\r?\n/)
+    .filter((b) => b.trim() && !/^SESSION_SECRET\s*=/.test(b))
+    .join("\n");
+  fs.writeFileSync(outEnv, isi + '\nSESSION_SECRET=""\nGEMINI_MODEL="gemini-3.5-flash-lite"\n', "utf8");
+  fs.writeFileSync(
+    path.join(out, "PERINGATAN-KREDENSIAL.txt"),
+    [
+      "Installer ini memuat kredensial database dan API key secara terbuka.",
+      "Siapa pun yang memiliki berkas .exe ini dapat membacanya (buka dengan 7-Zip),",
+      "lalu memakai, menghapus, atau menagih atas nama pemilik kunci.",
+      "",
+      "Dibuat: " + new Date().toISOString(),
+      "Rotasi seluruh kunci setelah masa penjurian selesai.",
+    ].join("\n"),
+    "utf8"
+  );
+  console.log("BAKE_ENV: kredensial .env ikut ke paket (mode penguji)");
+} else {
+  fs.writeFileSync(outEnv, 'SESSION_SECRET=""\nGEMINI_MODEL="gemini-3.5-flash-lite"\n', "utf8");
+  console.log("tulis: .env placeholder aman (tanpa rahasia)");
+}
 
 // Penjaga: pastikan tidak ada rahasia atau upload user yang ikut terbawa.
 const bocor = [];
@@ -61,7 +91,7 @@ try {
 } catch (err) {
   bocor.push(err && err.message ? err.message : String(err));
 }
-if (bocor.length) {
+if (bocor.length && !BAKE_ENV) {
   console.error("PEMBUNGKUSAN DIBATALKAN:\n - " + bocor.join("\n - "));
   process.exit(1);
 }
