@@ -46,15 +46,7 @@ function startMainApp() {
   log("=== main mulai (packaged=" + app.isPackaged + ", pid=" + process.pid + ") ===");
 
   const IS_PROD = app.isPackaged;
-  // Build juri = klien tipis: aplikasi membuka server publik, bukan menjalankan
-  // server+DB sendiri (itu yang memaksa user mengisi DATABASE_URL).
-  // Mode lokal tetap tersedia lewat LOCKIN_LOCAL_SERVER=1 untuk dev/demo offline.
-  const HOSTED_URL = "https://lockin.web.id";
-  const PAKAI_SERVER_LOKAL =
-    !IS_PROD || process.env.LOCKIN_LOCAL_SERVER === "1" || !!process.env.LOCKIN_LOCAL_SERVER;
-  const APP_URL =
-    process.env.LOCKIN_URL ||
-    (PAKAI_SERVER_LOKAL ? (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001") : HOSTED_URL);
+  const APP_URL = process.env.LOCKIN_URL || (IS_PROD ? "http://127.0.0.1:3001" : "http://localhost:3001");
 
   function isSameAppOrigin(targetUrl) {
     try {
@@ -77,7 +69,7 @@ function startMainApp() {
   let serverRetries = 0;
   let serverResetTimer = null;
   let serverStartingPromise = null;
-  let serverReady = !IS_PROD || !PAKAI_SERVER_LOKAL;
+  let serverReady = !IS_PROD;
   let pendingSecondRoute = null;
   let pickedMeetingSourceId = null;
   let pickedMeetingSourceAt = 0;
@@ -246,7 +238,6 @@ function startMainApp() {
   }
 
   async function startServer() {
-    if (!PAKAI_SERVER_LOKAL) return;
     if (!IS_PROD) return;
     if (serverStartingPromise) return serverStartingPromise;
     serverStartingPromise = (async () => {
@@ -264,7 +255,7 @@ function startMainApp() {
 
         const runtimeEnv = runtimeSecrets.getServerEnvOverrides();
         const dbUrl = String(runtimeEnv.DATABASE_URL || process.env.DATABASE_URL || "").trim();
-        if (!dbUrl && PAKAI_SERVER_LOKAL) {
+        if (!dbUrl) {
           // Instalasi baru tidak membawa kredensial DB (sengaja, lihat
           // prepare-standalone.js). Tanpa ini halaman cuma menampilkan
           // "server error" tanpa petunjuk.
@@ -355,7 +346,7 @@ function startMainApp() {
   }
 
   async function restartServer() {
-    if (!PAKAI_SERVER_LOKAL || !IS_PROD) return;
+    if (!IS_PROD) return;
     if (serverStartingPromise) {
       try { await serverStartingPromise; } catch {}
     }
